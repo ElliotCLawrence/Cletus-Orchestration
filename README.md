@@ -2,6 +2,10 @@
 
 Coordinate software projects across **Codex, Claude Code, and Google Antigravity**. One lead manages the work in Herdr. By default the team reviews one technical design from three perspectives, assigns each patch to a different platform for review, and brings release decisions back to you.
 
+<img src="docs/how-my-ai-team-works.png" width="560" alt="A person asks for a recipe app. One AI coordinates design, building and testing. A shared notebook lets another AI pick up the work when the first reaches its usage limit.">
+
+The shared notebook in the comic is a set of local project files. When checkpoints are enabled, the team records the plan, completed work and next steps. If the lead runs out of time on its subscription, you can approve a new lead to pick up where it left off.
+
 This repository contains 12 portable Agent Skills. Six workers can be invoked directly without starting a team.
 
 | Skill | Purpose |
