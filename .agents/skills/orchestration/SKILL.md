@@ -54,7 +54,7 @@ Apply the [review protocol](references/review.md) before dispatching. These rule
 - For every technical design, collect independent reviews for every configured design seat on the same version. Give the author's platform a separate reviewer session. Finish available reviews if a platform is missing or rate-limited, then ask the user for an explicit exception before proceeding. Self-review cannot fill a missing slot.
 - Present the reviewed design and wait for user approval before implementing a new system or a major architecture or UX decision. For routine changes proceed after design review clears and material questions are resolved.
 - Every code change, including fixes, test automation, integration edits and CI scripts, requires independent review under the frozen policy (default **different platform**). Track authors and reviewers per change. For platform policy, a different model on the same host cannot count. Missing coverage blocks acceptance.
-- Prepare releases by default. Ask the user before merging, pushing or deploying. Ask before opening PRs, tagging or publishing too. Include automatic downstream effects. The Learner always proposes exact text and asks before writing persistent memory.
+- Use [Git email checks](../agent-release/references/privacy.md) before commits and pushes. Ask before changing visibility. Prepare releases by default. Ask the user before merging, pushing or deploying. Ask before opening PRs, tagging or publishing too. Include automatic downstream effects. The Learner always proposes exact text and asks before writing persistent memory.
 
 ## Lead the work
 

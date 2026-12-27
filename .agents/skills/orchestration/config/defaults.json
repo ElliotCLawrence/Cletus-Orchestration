@@ -1,5 +1,6 @@
 {
   "version": 2,
+  "gitPrivacy": "ask",
   "platforms": ["codex", "claude", "agy"],
   "activation": "ask",
   "execution": "adaptive",

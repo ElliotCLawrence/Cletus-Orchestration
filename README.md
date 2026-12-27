@@ -35,7 +35,23 @@ The orchestrator offers [portable instructions](.agents/skills/orchestration/ref
 
 > Use orchestration in Pair mode. Keep one worker active at a time and use fresh reviewers in sequence.
 
-Run **node configure.cjs** at setup or whenever your tools change. Choose one, two or three clients. The default asks before recruiting workers. Adaptive mode picks Solo for quick questions, Pair for small changes, Team for features and Full for projects. See [settings, review options, usage and project resume](.agents/skills/orchestration/references/profile.md). Use **node configure.cjs --show** to inspect effective settings.
+The first install walks you through configuration. Rerun **node configure.cjs** whenever your tools change. Choose one, two or three clients. The default asks before recruiting workers. Adaptive mode picks Solo for quick questions, Pair for small changes, Team for features and Full for projects. See [settings, review options, usage and project resume](.agents/skills/orchestration/references/profile.md). Use **node configure.cjs --show** to inspect effective settings.
+
+## Keep your Git email private
+
+The first install asks whether to use GitHub noreply (recommended), retain the existing email or ask for each repository. Run **node configure.cjs --privacy** to revisit that decision. Existing installations without a choice ask per repository. Setup leaves Git settings and history untouched.
+
+> Use agent-release to check whether this repository is ready to make public. Report findings without changing anything.
+
+Run these checks from the target repository using the installed [privacy helper](.agents/skills/agent-release/scripts/privacy.cjs). In this checkout use the following paths.
+
+```sh
+node .agents/skills/agent-release/scripts/privacy.cjs commit
+node .agents/skills/agent-release/scripts/privacy.cjs push BASE TIP
+node .agents/skills/agent-release/scripts/privacy.cjs public
+```
+
+Replace BASE and TIP with the actual remote and outgoing object IDs. Use new for a confirmed new branch. See the [Release Engineer checklist](.agents/skills/agent-release/references/privacy.md) for what is checked and what requires manual review. These offline checks guide agents. They do not install Git hooks or change repository visibility.
 
 ## Resume a project from another client
 
@@ -52,9 +68,8 @@ The same Node commands run in PowerShell, Bash and Zsh. The setup and sync tests
 See [the bootstrap checklist](.agents/skills/agent-setup/references/bootstrap.md) for the archive and GitHub paths. Run these commands from the extracted package or checkout with Node installed.
 
 ```sh
-node configure.cjs       # Confirm platforms and personal settings
 node setup.cjs           # Preview software and skill folders
-node setup.cjs --install # Install missing skills only
+node setup.cjs --install # Configure once, install missing skills and verify
 node sync.cjs --check    # Confirm selected copies match
 ```
 

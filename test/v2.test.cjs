@@ -16,7 +16,7 @@ test('wizard cancels safely, saves selected clients and supports a rerun',t=>{
   const home=temp(t);
   const run=input=>spawnSync(process.execPath,[path.join(__dirname,'../configure.cjs')],
     {input,encoding:'utf8',env:{...process.env,HOME:home,USERPROFILE:home}});
-  const answers='agy\nask\npair\neconomy\nall\nindependent\ntabs\n2\n';
+  const answers='agy\nask\npair\neconomy\nall\nindependent\ntabs\n2\n35\n20\n10\nautomatic\nask\nmilestones\nnoreply\n';
   assert.equal(run(answers+'no\n').status,0);
   assert(!fs.existsSync(p.file(home)));
   const r=run(answers+'yes\n');

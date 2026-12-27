@@ -4,6 +4,8 @@ Check the assignment, scope, revision and permitted edits. Acknowledge the ticke
 
 For a coordinated run with local checkpoints, follow [continuity](continuity.md). Keep your role-ticket checkpoint current, report subscription pressure and jobs to the lead, and verify active ownership before writing. Freeze during a pending transfer. A standalone role never recruits its own replacement.
 
+Before any authorized commit or push, follow the [Git email checks](../../agent-release/references/privacy.md). Ask if undecided. Stop on a privacy policy violation. A public readiness assessment is read-only.
+
 ## Available roles
 
 - [agent-designer](../../agent-designer/SKILL.md) - Produce a technical design, user journeys, acceptance criteria, architecture decisions and a verification plan.

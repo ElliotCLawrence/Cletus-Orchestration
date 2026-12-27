@@ -22,6 +22,7 @@ function validate(p){
   if(!Number.isSafeInteger(p.maxWorkers)||p.maxWorkers<1) throw Error('Choose a positive worker limit');
   if(p.platforms.length===1 && p.codeReview==='platform')
     throw Error('Cross-platform review requires two platforms. Choose independent or model explicitly.');
+  if(p.gitPrivacy!==undefined&&!['noreply','existing','ask'].includes(p.gitPrivacy)) throw Error('Invalid Git email policy');
   const h=p.handoff===undefined?defaults.handoff:p.handoff;
   if(!h || Object.keys(h).some(k=>!Object.hasOwn(defaults.handoff,k)) ||
      ![h.prefer,h.prepare,h.transfer].every(Number.isFinite) ||
@@ -57,4 +58,9 @@ function capacity(p,{size='feature',mode=p.execution,approved=false,explicit=fal
     approved===true||p.activation==='automatic'?'authorized':'ask';
   return {mode,decision,limit,slots:decision==='authorized'?Math.max(0,limit-active):0,visibility:p.visibility};
 }
-module.exports={read,save,file,options,hosts,validate,capacity,defaults};
+// A personal email policy must never be frozen in a shared project ledger.
+function projectPolicy(p){
+  const {gitPrivacy,...policy}=validate(p);
+  return {handoff:defaults.handoff,...policy};
+}
+module.exports={projectPolicy,read,save,file,options,hosts,validate,capacity,defaults};

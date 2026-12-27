@@ -9,7 +9,7 @@ const check=(ok,msg)=>{if(!ok) throw Error(msg);};
 const text=x=>typeof x==='string' && !!x.trim();
 const roles=['designer','builder','reviewer','tester','learner','release'];
 const fields=['objective','plan','design','revision','progress','agents','decisions','reviews','tests','approvals','next'];
-const effective=p=>({handoff:prefs.defaults.handoff,...prefs.validate(p)});
+const effective=prefs.projectPolicy;
 function validateKey(key){
   check(key==='orchestrator'||(typeof key==='string' && roles.includes(key.split('-')[0]) &&
     /^[a-z]+-[a-z0-9][a-z0-9_-]{0,63}$/.test(key)),'Use orchestrator or lowercase role-ticket');

@@ -5,7 +5,7 @@ This checkout distributes reusable skills for Codex, Claude Code and Antigravity
 ## First use
 
 1. For setup, follow [agent-setup](../.agents/skills/agent-setup/SKILL.md). If a client cannot discover a skill yet, read the linked file directly. Use Node.js 18 or later. Run `node configure.cjs --show` and `node setup.cjs` for a read-only preview.
-2. When setup is requested, confirm the user's platforms and preferences with `node configure.cjs`. Review the selected destinations before `node setup.cjs --install`. This installs missing skills. Keep existing edits.
+2. For setup use `node setup.cjs --install`. Confirm the first-run wizard choices including Git privacy. Keep existing preferences unless asked to reconfigure. This installs missing skills. Keep existing edits.
 3. Verify with `node sync.cjs --check`. Start fresh client sessions and use [agent-readiness](../.agents/skills/agent-readiness/SKILL.md) for discovery and access checks. Report untested capabilities separately. Never start live workers as a side effect of setup.
 
 ## Choosing a workflow
@@ -13,6 +13,8 @@ This checkout distributes reusable skills for Codex, Claude Code and Antigravity
 - Answer ordinary questions directly. For a single named role use its [worker skill](../.agents/skills/orchestration/references/roles.md) in this session.
 - For coordinated work use [orchestration](../.agents/skills/orchestration/SKILL.md). Follow the user's activation settings. By default ask before recruiting unless already requested. For new projects confirm the location first and offer [project instructions](../.agents/skills/orchestration/references/project-instructions.md).
 - For “Where did we leave off?” stay read-only. Check any local `.orchestration/CURRENT.md`, plan, technical design, decisions and `run.json` against available Git history and working changes. Report progress, blockers, unknowns and the next safe step. Missing project records are normal in a fresh clone. For an actual takeover follow [continuity](../.agents/skills/orchestration/references/continuity.md) and verify ownership before acting.
+
+Follow [Git privacy checks](../.agents/skills/agent-release/references/privacy.md) before committing or pushing. Keep publication audits read-only. Ask for explicit confirmation before changing visibility.
 
 ## Maintaining the skills
 

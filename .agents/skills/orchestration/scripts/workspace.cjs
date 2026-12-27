@@ -15,14 +15,14 @@ function init(root,p=prefs.read()){
   for(const item of ['project','technical-design','decisions'])
     fs.writeFileSync(path.join(dir,item+'.md'),'# '+item+'\n');
   const seats=p.designReview==='all'?p.platforms:['independent'];
-  const state={policy:p,design:{revision:'',authors:[],reviews:seats.map(seat=>({seat}))},patches:[],workers:[]};
+  const state={policy:prefs.projectPolicy(p),design:{revision:'',authors:[],reviews:seats.map(seat=>({seat}))},patches:[],workers:[]};
   fs.writeFileSync(path.join(dir,'run.json'),JSON.stringify(state,null,2)+'\n',{flag:'wx'});
   return state;
 }
 function report(state,profile=prefs.read()){
   const p=prefs.validate(state.policy);
   const pending=[];
-  const effective=x=>({handoff:prefs.defaults.handoff,...x});
+  const effective=prefs.projectPolicy;
   if (!require('node:util').isDeepStrictEqual(effective(p),effective(profile))) pending.push('Profile changed. Reconcile with the approved project policy before continuing.');
   const seats=p.designReview==='all'?p.platforms:['independent'];
   function inspect(item,required,label,isCode){
