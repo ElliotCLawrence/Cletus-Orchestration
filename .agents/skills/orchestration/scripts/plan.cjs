@@ -1,0 +1,130 @@
+'use strict';
+
+// Offline recommendations only. No providers are contacted and no commands are run.
+const fs = require('node:fs');
+const policy = require('../config/models.json');
+const hosts = ['codex', 'claude', 'agy'];
+const efforts = ['low', 'medium', 'high', 'xhigh'];
+const roles = ['orchestrator','designer','builder','reviewer','tester','learner','release','design-review'];
+const valid = (ok, message) => { if (!ok) throw new Error(message); };
+const record = value => value && typeof value === 'object' && !Array.isArray(value);
+const keys = (obj, allowed) => valid(record(obj) && Object.keys(obj).every(k => allowed.includes(k)), 'Invalid or unknown field');
+const levelList = levels => Array.isArray(levels) && levels.every(l => efforts.includes(l));
+
+function validatePolicy(p) {
+  valid(['balanced','adaptive'].includes(p.mode), 'Invalid mode');
+  valid(Number.isFinite(p.maxAgeMinutes) && p.maxAgeMinutes > 0, 'Invalid maxAgeMinutes');
+  for (const model of Object.values(p.models)) {
+    valid(hosts.includes(model.host) && /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(model.id)
+      && typeof model.id === 'string' && levelList(model.efforts), 'Invalid model or effort');
+  }
+  for (const rule of Object.values(p.balanced)) {
+    valid(efforts.includes(rule.effort) && Array.isArray(rule.order)
+      && rule.order.every(key => typeof key === 'string' && Object.hasOwn(p.models,key)), 'Invalid role settings');
+  }
+}
+
+function signals(snapshot, p, now, notes) {
+  if (snapshot === undefined) return {};
+  keys(snapshot,['observedAt','hosts']);
+  keys(snapshot.hosts,hosts);
+  for (const item of Object.values(snapshot.hosts)) {
+    keys(item,['available','quota','models']);
+    if ('available' in item) valid(typeof item.available === 'boolean','Invalid availability');
+    if ('quota' in item) valid(['ok','low','exhausted','unknown'].includes(item.quota),'Invalid quota');
+    if ('models' in item) valid(record(item.models) && Object.values(item.models).every(levelList),'Invalid capabilities');
+  }
+  const stamp = snapshot.observedAt;
+  valid(typeof stamp === 'string' && /^\d{4}-\d\d-\d\dT.*(Z|[+-]\d\d:\d\d)$/.test(stamp)
+    && Number.isFinite(Date.parse(stamp)), 'Expected a timestamp with timezone');
+  const age = now - Date.parse(stamp);
+  if (age < 0 || age > p.maxAgeMinutes * 60000) {
+    notes.push('Expired or future observations ignored. Recheck availability before launch.');
+    return {};
+  }
+  return snapshot.hosts;
+}
+
+function argsFor(host,id,effort) {
+  if (host === 'codex') return ['--no-daemon','--model',id,'-c','model_reasoning_effort='+effort];
+  if (host === 'agy') return ['--model',id+'-'+effort];
+  return ['--model',id,'--effort',effort];
+}
+
+function plan(request, p = policy, now = Date.now()) {
+  validatePolicy(p);
+  keys(request,['role','authors','host','level','signals','prefer']);
+  const {role,authors = [],host,level,prefer} = request;
+  valid(roles.includes(role),'Unknown role');
+  valid(Array.isArray(authors) && authors.every(h => hosts.includes(h)), 'Unknown author host');
+  valid(role === 'reviewer' ? authors.length > 0 : !authors.length, 'Specify all author hosts for code review only');
+  valid(host === undefined || (hosts.includes(host) && role !== 'design-review'), 'Invalid host or incomplete design panel');
+  valid(prefer === undefined || (typeof prefer === 'string' && Object.hasOwn(p.models,prefer)), 'Unknown preference');
+  valid(level === undefined || efforts.includes(level), 'Invalid effort. Persistent is never automatic.');
+  const notes = [];
+  const evidence = signals(request.signals,p,now,notes);
+  const panel = role === 'design-review';
+  const complex = role === 'builder' && ['high','xhigh'].includes(level);
+  const rule = p.balanced[panel ? 'reviewer' : complex ? 'complexBuilder' : role];
+  valid(rule,'Missing role settings');
+  const effort = level ?? rule.effort;
+  if (['reviewer','designer','design-review'].includes(role)) {
+    valid(efforts.indexOf(effort) >= efforts.indexOf('high'),'Design and review require at least high effort');
+  }
+  const adaptive = p.mode === 'adaptive';
+  const blocked = [];
+  const assignments = [];
+  for (const target of panel ? hosts : [host]) {
+    const choices = [];
+    for (const key of rule.order) {
+      const {host:h,id,efforts:levels} = p.models[key];
+      if ((target && h !== target) || authors.includes(h)) continue;
+      const live = evidence[h] || {};
+      if (live.available === false || live.quota === 'exhausted') continue;
+      if (!levels.includes(effort) || (live.models && !live.models[id]?.includes(effort))) continue;
+      // Stable ties preserve Balanced order. Unknown quota is never treated as measured capacity.
+      const rank = adaptive ? (live.quota === 'low' ? 2 : 0) + (key === prefer ? 0 : 1) : 0;
+      choices.push({rank,key,h,id,live});
+    }
+    choices.sort((a,b)=>a.rank-b.rank);
+    const best = choices[0];
+    if (!best) {
+      blocked.push({host:target || 'any',reason:authors.length && hosts.every(h => authors.includes(h))
+        ? 'All platforms authored this patch. Independent review blocked.'
+        : 'No eligible configured candidate. Check availability, author exclusions and effort.'});
+      continue;
+    }
+    const {key,h,id,live} = best;
+    assignments.push({role,host:h,model:id,effort,quota:live.quota || 'unknown',
+      basis:adaptive && key === prefer ? 'verified preference' : 'role order after constraints',
+      args:argsFor(h,id,effort)});
+    if (live.quota === 'low') notes.push(h+' has low quota. Confirm capacity or defer.');
+  }
+  return {mode:p.mode, assignments, blocked, notes,
+    verify:'Check availability, permissions, CLI flags and actual model/effort before accepting a handoff.'};
+}
+
+if (require.main === module) {
+  const [role,...args] = process.argv.slice(2);
+  if (role === '--help') {
+    console.log('node plan.cjs ROLE [--authors codex,claude] [--host agy] [--level low|medium|high|xhigh] [--signals file.json] [--prefer alias]\nRoles: '+roles.join(', '));
+  } else {
+    try {
+      const request = {role};
+      for (let i=0;i<args.length;i+=2) {
+        const flag=args[i], value=args[i+1];
+        valid(['--authors','--host','--level','--signals','--prefer'].includes(flag)
+          && value && !value.startsWith('--') && !Object.hasOwn(request,flag.slice(2)), 'Invalid or repeated option. See --help.');
+        request[flag.slice(2)] = flag === '--authors' ? value.split(',') :
+          flag === '--signals' ? JSON.parse(fs.readFileSync(value,'utf8')) : value;
+      }
+      const result=plan(request);
+      console.log(JSON.stringify(result,null,2));
+      if (result.blocked.length) process.exitCode=1;
+    } catch (e) {
+      console.error(e instanceof SyntaxError ? 'Malformed JSON input.' : e.message);
+      process.exitCode=2;
+    }
+  }
+}
+module.exports = plan;

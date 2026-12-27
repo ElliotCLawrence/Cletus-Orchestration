@@ -1,0 +1,33 @@
+# Model selection
+
+Use the [versioned preferences](../config/models.json) bundled with this skill. The lead applies them when staffing a ticket. Do not silently change an active session, a user's saved settings or the models required by the project. The planner recommends candidates and argument arrays. It never contacts a provider or starts an agent.
+
+## Choose a team
+
+1. Honor explicit user assignments and provider restrictions first. Use the smallest team that satisfies [review requirements](review.md). Before assigning writers reserve a different reviewer host for each patch. If all three contributed to one indivisible patch, block and separate contributions for independent review. A design waiver cannot waive code review.
+2. Start with Balanced role order and explicit effort. Routine builder and tester use Helium Medium. Complex builder uses Astra High. Designer uses Opus High. Lead and release use Astra Medium. Learner uses Opus Medium. Code review chooses a different platform at High. For design review launch three independent readers, including a fresh session on the designer's own host.
+3. Use Low for simple coordination or mechanical work, Medium for normal implementation, and High for consequential decisions, integration risks, design and review. If a concrete failure persists after a new diagnostic, raise one step only when additional reasoning could resolve it. Reserve XHigh for a difficult, bounded case. Reduce effort again after that ticket. Never increase effort to fix an expired login or unavailable tool. Never start Persistent automatically. An explicit user choice of Persistent stays outside this planner.
+4. Follow [usage management](usage-management.md) before dispatch. Reuse a suitable existing worker when it owns the same task. Preserve fresh reviewer independence. For each new desktop worker follow [visible tabs](worker-tabs.md).
+5. Record the requested host, model, effort and reason. Confirm the actual model and effort from the worker or client when possible. Report unknowns and substitutions. If the effective settings violate a user constraint, pause that assignment. Supply the smallest context needed for the ticket.
+
+## Offline planning
+
+Run these from the orchestration skill folder. If Node is unavailable, read the JSON and apply the same rules manually.
+
+```sh
+node scripts/plan.cjs orchestrator
+node scripts/plan.cjs builder
+node scripts/plan.cjs builder --level high
+node scripts/plan.cjs design-review
+node scripts/plan.cjs reviewer --authors codex,claude
+node scripts/plan.cjs tester --host agy
+node scripts/plan.cjs release --signals observations.json
+```
+
+Role names are orchestrator, designer, builder, reviewer, tester, learner, release and design-review. Use --host only for a required platform, --authors for every contributor to a code patch, and --level for a justified override. --prefer takes one configured alias for a verified lesson, never a provider constraint. If exact model selection is required, verify the result or stop. Exit 0 means candidates, 1 means blocked slots (complete the available independent design reviews), 2 means invalid input. No output proves readiness or approval.
+
+## Preflight before launching
+
+- Check current CLI help and availability in the worker's actual environment. Codex exposes `codex debug models` on supported versions. Claude Code supports `--model` and `--effort`. Use its model picker to verify access. Check `agy models` for exact combinations.
+- Use the returned arguments as separate literal values. Codex Core workers need `--no-daemon`. The installed CLI accepts `-c model_reasoning_effort=medium` as a per-session override. If a later build removes this option, check the supported equivalent before starting. AGY uses a combined model-effort ID. For direct Core launches use the initial prompt form required by each CLI. For desktop tabs pass the initial assignment through the app's task field only.
+- If a requested combination is unavailable, exclude it and replan. Never silently let a more expensive saved effort take over. A model switch inside the same platform cannot satisfy cross-platform review. Do not replace a missing design seat with an extra session on another host.

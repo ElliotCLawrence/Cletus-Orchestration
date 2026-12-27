@@ -7,7 +7,7 @@ The lead keeps one record per run. Update it when scope, ownership, evidence or 
 | B2 | B1 interface v2 | Builder, Claude Code | editor view and its unit test | base plus current diff | A1 | Ready after interface review |
 | T1 | B1 and B2 | Tester, Antigravity | retry integration test only | integrated candidate | A1 | Waiting for candidate |
 
-Track the live worker ID separately from the role. Record approvals with their scope. Link findings to the ticket and revision. A worker's handoff means ready for evaluation. Only the lead marks acceptance.
+Record the launch ID before dispatch. Track the live worker ID, desktop tab and actual parent separately from the role. Include requested and observed model/effort, fallback reasons and unresolved usage limits. Record approvals with their scope. Link findings to the ticket and revision. A worker's handoff means ready for evaluation. Only the lead marks acceptance.
 
 ## Example dispatch
 

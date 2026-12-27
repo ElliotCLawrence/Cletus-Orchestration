@@ -1,0 +1,20 @@
+{
+  "mode": "adaptive",
+  "maxAgeMinutes": 15,
+  "models": {
+    "astra":  { "host": "codex",  "id": "gpt-6.3-astra",   "efforts": ["low", "medium", "high", "xhigh"] },
+    "opus":   { "host": "claude", "id": "claude-opus-5-6", "efforts": ["low", "medium", "high"] },
+    "helium": { "host": "agy",    "id": "gemini-helium",   "efforts": ["low", "medium", "high", "xhigh"] },
+    "neon":   { "host": "agy",    "id": "gemini-4-neon",   "efforts": ["low", "medium", "high", "xhigh"] }
+  },
+  "balanced": {
+    "orchestrator": { "effort": "medium", "order": ["astra", "opus", "neon"] },
+    "designer":     { "effort": "high",   "order": ["opus", "astra", "neon"] },
+    "builder":      { "effort": "medium", "order": ["helium", "astra", "opus"] },
+    "complexBuilder": { "effort": "high", "order": ["astra", "opus", "neon"] },
+    "reviewer":     { "effort": "high",   "order": ["opus", "astra", "neon"] },
+    "tester":       { "effort": "medium", "order": ["helium", "astra", "opus"] },
+    "learner":      { "effort": "medium", "order": ["opus", "neon", "astra"] },
+    "release":      { "effort": "medium", "order": ["astra", "helium", "opus"] }
+  }
+}

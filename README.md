@@ -57,6 +57,18 @@ For an existing repository, try this one.
 
 > Use Herdr and orchestration in this repository to fix duplicate saves. Assign the builder and reviewer to different platforms. Test rapid clicks and retry after failure. Prepare a release handoff and leave the changes local.
 
+## Model selection and visible workers
+
+The [role preferences](.agents/skills/orchestration/config/models.json) travel with the orchestration skill. Adaptive starts from Balanced, uses only [fresh usage signals](.agents/skills/orchestration/references/usage-management.md) and preserves independent reviews. It never automatically selects Persistent or changes saved client settings. The [offline planner](.agents/skills/orchestration/references/model-selection.md) recommends candidates without launching workers or querying accounts. From the repository root:
+
+```sh
+node .agents/skills/orchestration/scripts/plan.cjs builder
+node .agents/skills/orchestration/scripts/plan.cjs reviewer --authors codex,claude
+node .agents/skills/orchestration/scripts/plan.cjs design-review
+```
+
+On Herdr desktop, the lead opens [a named tab for each new worker](.agents/skills/orchestration/references/worker-tabs.md) in its verified space, preserving focus. Ask for background workers to opt out. This controls launches through the skill. It does not change the app globally or move existing sessions.
+
 ## Who does what
 
 | Role | Responsibility | Handoff |
@@ -94,7 +106,7 @@ This one-way sync uses the current working tree, including uncommitted files. It
 | `node sync.cjs --check` | Preview all eighteen destinations without writing. Exit 0 means current, 1 means differences, and 2 means an error. |
 | `node sync.cjs` | Check for local edits, stage changes, back up previous folders, install and verify. |
 | `node sync.cjs --replace-local` | After reviewing differences, explicitly back up and replace even locally edited copies. |
-| `node --test test/setup.test.cjs test/sync.test.cjs test/runtime.test.cjs` | Test setup, diagnostics and sync in temporary directories. |
+| `node --test test/setup.test.cjs test/sync.test.cjs test/runtime.test.cjs test/models.test.cjs` | Test setup, diagnostics and sync in temporary directories. |
 
 The first successful sync or all-client install records the baseline in `~/.cache/herdr-orchestration/installed.json`. Run it before editing if you have an older installation. Missing history or unexpected local edits stop the entire update when existing copies differ. Review those changes and move anything worth keeping into the repository before replacing copies.
 

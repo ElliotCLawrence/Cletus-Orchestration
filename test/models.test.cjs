@@ -1,0 +1,149 @@
+'use strict';
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const {spawnSync} = require('node:child_process');
+const plan = require('../.agents/skills/orchestration/scripts/plan.cjs');
+const policy = require('../.agents/skills/orchestration/config/models.json');
+const tab = require('../.agents/skills/orchestration/scripts/tab.cjs');
+const now = Date.parse('2026-12-27T02:00:00Z');
+const signals = (hosts,minutes=0)=>({hosts,observedAt:new Date(now-minutes*60000).toISOString()});
+const pick = request=>plan(request,policy,now).assignments[0];
+function fixture(){
+  return {
+    lead:{address:'t7',state:'live',identityVerified:true},
+    layout:{spaces:[
+      {id:'elsewhere',machine:null,active:true,tabs:[]},
+      {id:'lead-space',machine:null,tabs:[{name:'Lead',terminals:[{terminal:'t7'}]}]}
+    ]},
+    folder:__dirname,ticket:'B2',launchId:'r7a',task:'Read "one file" & report. No edits.',
+    request:{role:'builder'}
+  };
+}
+
+test('new tab belongs to the lead space, preserves focus and supplies the task once',()=>{
+  const input=fixture();
+  const {payload}=tab(input);
+  assert.deepEqual(payload,{space:'lead-space',folder:__dirname,focus:false,name:'B2 builder agy r7a',
+    argv:['agy','--model','gemini-helium-medium'],task:input.task});
+  input.layout.spaces[1].tabs.push({name:payload.name,terminals:[]});
+  assert.throws(()=>tab(input),/existing tab/);
+  input.request.host='codex';
+  assert.throws(()=>tab(input),/existing tab/);
+});
+
+test('tab previews preserve expiry and capacity warnings outside app arguments',()=>{
+  const input=fixture();
+  input.request.signals={observedAt:new Date(Date.now()-3600000).toISOString(),hosts:{agy:{available:false}}};
+  assert.match(tab(input).notes[0],/ignored/);
+  input.request.host='agy';
+  input.request.signals={observedAt:new Date().toISOString(),hosts:{agy:{quota:'low'}}};
+  const {notes,payload}=tab(input);
+  assert.match(notes[0],/low quota/);
+  assert(!Object.hasOwn(payload,'notes'));
+});
+
+test('desktop planner refuses unknown, stale, remote and ambiguous leads',()=>{
+  for(const edit of [
+    x=>delete x.lead.identityVerified, x=>x.lead.state='finished', x=>x.lead.address='t2',
+    x=>x.layout.spaces[1].machine='other', x=>x.layout.spaces.push(x.layout.spaces[1])
+  ]) {
+    const input=fixture();
+    edit(input);
+    assert.throws(()=>tab(input));
+  }
+});
+
+test('one tab per independent design seat and no substitute for missing hosts',()=>{
+  const input={...fixture(),request:{role:'design-review'}};
+  assert.throws(()=>tab(input));
+  const tabs=['codex','claude','agy'].map(seat=>{
+    const {payload}=tab({...input,seat});
+    input.layout.spaces[1].tabs.push({name:payload.name,terminals:[]});
+    return payload;
+  });
+  assert.equal(new Set(tabs.map(t=>t.name)).size,3);
+  assert.deepEqual(tabs.map(t=>t.argv[0]),['codex','claude','agy']);
+  assert(tabs[0].argv.includes('--no-daemon'));
+  input.request.signals={observedAt:new Date().toISOString(),hosts:{agy:{available:false}}};
+  assert.throws(()=>tab({...input,seat:'agy'}));
+});
+
+test('Balanced defaults cover every role and explicitly set worker effort',()=>{
+  const cases = [
+    ['orchestrator','codex','medium'], ['designer','claude','high'],
+    ['builder','agy','medium'], ['reviewer','claude','high'],
+    ['tester','agy','medium'], ['learner','claude','medium'], ['release','codex','medium']
+  ];
+  for (const [role,host,effort] of cases) {
+    const a=pick({role,authors:role==='reviewer'?['codex']:[]});
+    assert.deepEqual([a.host,a.effort,a.quota],[host,effort,'unknown']);
+    assert(a.args.join(' ').includes(effort));
+  }
+  assert.deepEqual(pick({role:'builder'}).args,['--model','gemini-helium-medium']);
+  assert.deepEqual(pick({role:'designer'}).args,['--model','claude-opus-5-6','--effort','high']);
+  assert.deepEqual(pick({role:'builder',level:'high'}).args,
+    ['--no-daemon','--model','gpt-6.3-astra','-c','model_reasoning_effort=high']);
+  assert.equal(pick({role:'orchestrator',level:'low'}).effort,'low');
+});
+
+test('fresh pressure moves eligible work, stale and future data do not',()=>{
+  const hosts={agy:{quota:'low'},codex:{quota:'ok'}};
+  const req={role:'builder',signals:signals(hosts)};
+  assert.equal(pick(req).host,'codex');
+  assert.equal(plan(req,{...policy,mode:'balanced'},now).assignments[0].host,'agy');
+  for(const age of [-1,16]) {
+    const result=plan({...req,signals:signals(hosts,age)},policy,now);
+    assert.equal(result.assignments[0].host,'agy');
+    assert.equal(result.notes.length,1);
+  }
+});
+
+test('verified preferences never override host choice, capacity, or independence',()=>{
+  assert.equal(pick({role:'builder',prefer:'opus'}).host,'claude');
+  assert.equal(pick({role:'builder',prefer:'opus',host:'codex'}).host,'codex');
+  assert.equal(pick({role:'builder',prefer:'opus',signals:signals({claude:{quota:'exhausted'}})}).host,'agy');
+  assert.equal(pick({role:'reviewer',authors:['claude'],prefer:'opus'}).host,'codex');
+});
+
+test('design panel keeps all three distinct hosts, and reports missing slots',()=>{
+  const panel=plan({role:'design-review'});
+  assert.deepEqual(panel.assignments.map(a=>a.host),['codex','claude','agy']);
+  assert.equal(panel.assignments[2].model,'gemini-4-neon');
+  const partial=plan({role:'design-review',signals:signals({agy:{available:false}})},policy,now);
+  assert.equal(partial.assignments.length,2);
+  assert.equal(partial.blocked[0].host,'agy');
+  assert.throws(()=>pick({role:'design-review',host:'codex'}));
+});
+
+test('code review requires attribution and blocks when no independent host remains',()=>{
+  assert.throws(()=>pick({role:'reviewer'}));
+  const r={role:'reviewer',authors:['codex','claude']};
+  assert.equal(pick(r).host,'agy');
+  assert.equal(pick({...r,host:'claude'}),undefined);
+  assert.equal(pick({...r,signals:signals({agy:{quota:'exhausted'}})}),undefined);
+  const all = plan({...r,authors:[...r.authors,'agy']});
+  assert.equal(all.assignments.length,0);
+  assert.match(all.blocked[0].reason,/All platforms/);
+});
+
+test('unsupported effort and models never silently downgrade',()=>{
+  const restricted=signals({codex:{models:{'gpt-6.3-astra':['medium']}},claude:{models:{}}});
+  assert.equal(pick({role:'designer',signals:restricted}).model,'gemini-4-neon');
+  assert.equal(pick({role:'designer',host:'claude',level:'xhigh'}),undefined);
+  assert.throws(()=>pick({role:'reviewer',authors:['agy'],level:'low'}));
+  assert.throws(()=>pick({role:'builder',level:'persistent'}));
+  assert.throws(()=>pick({role:'builder',signals:signals({agy:{quota:'infinite'}})}));
+  assert.throws(()=>pick({role:'builder',signals:{observedAt:'yesterday',hosts:{}}}));
+  assert.throws(()=>pick({role:'builder',signals:signals({fake:{}})}));
+  const bad=structuredClone(policy);
+  bad.balanced.builder.effort='persistent';
+  assert.throws(()=>plan({role:'builder'},bad));
+});
+
+test('CLI distinguishes blocked and invalid requests',()=>{
+  const run=(...args)=>spawnSync(process.execPath,[require.resolve('../.agents/skills/orchestration/scripts/plan.cjs'),...args],{encoding:'utf8'});
+  assert.equal(run('builder').status,0);
+  assert.equal(run('reviewer','--authors','codex,agy,claude').status,1);
+  assert.equal(run('reviewer','--authors','codex','--authors','agy').status,2);
+  assert.equal(run('designer','--level','persistent').status,2);
+});
