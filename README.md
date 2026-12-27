@@ -1,0 +1,71 @@
+# Herdr Orchestration
+
+Coordinate software projects across **Codex, Claude Code, and Google Antigravity**. One lead manages the work in Herdr. The team reviews one technical design from three perspectives, assigns each patch to a different platform for review, and brings release decisions back to you.
+
+This repository contains two portable Agent Skills.
+
+| Skill | Purpose |
+| --- | --- |
+| [herdr](.agents/skills/herdr/SKILL.md) | Herdr's official instructions for working with panes, agents, prompts, and agent state. |
+| [orchestration](.agents/skills/orchestration/SKILL.md) | The team's roles, approval rules, handoffs, and verification process. |
+
+## Quick start
+
+Install [Herdr](https://github.com/herdrdev/herdr) and the agent clients you plan to use. Sign in to each client separately. The installers below copy Markdown files only. They require Node.js 18 or later and have no package dependencies.
+
+From the repository root, install both skills for all three clients.
+
+```sh
+node install-all.cjs
+```
+
+For Codex alone, run `node install-codex.cjs`. Alternatively, copy both complete folders under `.agents/skills/` into the relevant directories below. The tilde represents your home folder.
+
+| Client | Personal skills directory | Documentation |
+| --- | --- | --- |
+| Codex | `~/.agents/skills/` | [Skills](https://developers.openai.com/codex/skills/) |
+| Claude Code | `~/.claude/skills/` | [Skills](https://code.claude.com/docs/en/skills) |
+| Antigravity | `~/.gemini/config/skills/` | [Skill discovery](https://antigravity.google/docs/customization-discovery/) |
+
+Start a fresh conversation in a Herdr-managed pane. Use this read-only check in each client.
+
+> Load the official herdr skill and the orchestration skill. Check whether HERDR_ENV is 1. List the seven roles and explain which actions need my approval. Do not start agents or edit files.
+
+For a new project, try this prompt.
+
+> Use Herdr and orchestration to start Field Notes, a desktop journal. Ask where to put the code, draft the technical design, and collect reviews from all three platforms. Bring the reviewed design back to me before coding.
+
+For an existing repository, try this one.
+
+> Use Herdr and orchestration in this repository to fix duplicate saves. Assign the builder and reviewer to different platforms. Test rapid clicks and retry after failure. Prepare a release handoff and leave the changes local.
+
+## Who does what
+
+| Role | Responsibility | Handoff |
+| --- | --- | --- |
+| Orchestrator | Asks where new code belongs, assigns tickets, routes questions, and retires workers | Acceptance decisions, evidence, and open risks |
+| Designer | Defines requirements, UX, architecture, interfaces, and test strategy | [Technical design](.agents/skills/orchestration/references/design.md) |
+| Builder | Implements a bounded ticket and focused regression tests | Changed files, checks, and limitations |
+| Reviewer | Examines the design or another platform's patch | Prioritized findings and rechecks |
+| Tester | Exercises the integrated result against acceptance criteria | Reproduction steps, observed results, and gaps |
+| Release Engineer | Handles Git integration, CI/CD, release preparation, and recovery planning | [Release procedure](.agents/skills/orchestration/references/release.md) |
+| Learner | Examines verified mistakes and corrections | Proposed lesson and destination for approval |
+
+The lead can assign multiple roles to one host where independence permits. Each worker receives the project root, ticket, role, allowed edits, and required evidence. See the [worker instructions](.agents/skills/orchestration/references/roles.md) and [handoff examples](.agents/skills/orchestration/references/handoffs.md).
+
+## Decisions and approvals
+
+1. **Project location.** The lead suggests `~/git/<project-name>` and waits for your choice before creating files or starting workers. Existing projects stay in place.
+2. **Design.** Codex checks implementation and tests, Claude Code examines architecture and requirements, and Antigravity traces user journeys and end-to-end behavior. Each independently reviews the same design version. If a platform is unavailable, the lead completes available reviews and asks whether to wait or waive that review for this version.
+3. **Implementation.** New systems and major architecture or UX changes require your approval before coding. Every patch, including fixes and automated tests, needs review by a platform that did not write it. See the [review protocol](.agents/skills/orchestration/references/review.md).
+4. **Verification.** The tester checks the integrated revision. A worker appearing idle does not prove its tests finished. The lead records missing coverage.
+5. **Release and learning.** The team prepares a release and asks before merging, pushing, opening a PR, tagging, publishing, or deploying. The Learner asks before writing persistent memory.
+
+## Troubleshooting and updates
+
+- **Outside Herdr** — Start the lead client inside a Herdr pane. Never set `HERDR_ENV` manually. See [Herdr coordination](.agents/skills/orchestration/references/herdr.md).
+- **Missing client** — Confirm that the client is installed, signed in, and available to the shell in the pane. Installing a skill alone cannot start a client.
+- **Existing skill differs** — The installer stops to protect local edits. Compare the installed folder with the repository, back up any changes, then replace the intended folder and rerun the installer to verify. Identical installs are safe to repeat. Pulling this repository does not update installed copies.
+- **Version mismatch** — The bundled official skill came from `herdr --skill` in Herdr 0.9.5 for Windows. Compare it with the output of your installed version before updating. Keep workflow customizations in the orchestration folder.
+
+These skills guide agent behavior. Enforce required reviews and deployment restrictions through your repository and CI settings when you need independent enforcement.
