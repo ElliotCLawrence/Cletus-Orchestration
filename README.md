@@ -2,24 +2,38 @@
 
 Coordinate software projects across **Codex, Claude Code, and Google Antigravity**. One lead manages the work in Herdr. The team reviews one technical design from three perspectives, assigns each patch to a different platform for review, and brings release decisions back to you.
 
-This repository contains two portable Agent Skills.
+This repository contains four portable Agent Skills.
 
 | Skill | Purpose |
 | --- | --- |
 | [herdr](.agents/skills/herdr/SKILL.md) | Herdr's official instructions for working with panes, agents, prompts, and agent state. |
 | [orchestration](.agents/skills/orchestration/SKILL.md) | The team's roles, approval rules, handoffs, and verification process. |
+| [agent-readiness](.agents/skills/agent-readiness/SKILL.md) | Checks skills, local Git, permissions and team readiness without launching workers. |
+| [agent-setup](.agents/skills/agent-setup/SKILL.md) | Guides a fresh install or repair and verifies the result. |
+
+## Set up a new computer
+
+See [the bootstrap checklist](.agents/skills/agent-setup/references/bootstrap.md) for the archive and GitHub paths. Run these commands from the extracted package or checkout with Node installed.
+
+```sh
+node setup.cjs           # Preview software and skill folders
+node setup.cjs --install # Install missing skills only
+node sync.cjs --check    # Confirm all 12 copies match
+```
+
+The setup script does not install applications or sign in. For guided installation, ask a client to read .agents/skills/agent-setup/SKILL.md from the package. For an existing two-skill installation, use node sync.cjs to update the workflow and add the new skills together.
 
 ## Quick start
 
-Install [Herdr](https://github.com/herdrdev/herdr) and the agent clients you plan to use. Sign in to each client separately. The installers below copy Markdown files only. They require Node.js 18 or later and have no package dependencies.
+Install [Herdr](https://github.com/herdrdev/herdr) and the agent clients you plan to use. Sign in to each client separately. The installers below copy the skill folders, including a local Node.js diagnostic helper. They require Node.js 18 or later and have no package dependencies.
 
-From the repository root, install both skills for all three clients.
+From the repository root, install all four skills for all three clients.
 
 ```sh
 node install-all.cjs
 ```
 
-For Codex alone, run `node install-codex.cjs`. Alternatively, copy both complete folders under `.agents/skills/` into the relevant directories below. The tilde represents your home folder.
+For Codex alone, run `node install-codex.cjs`. Alternatively, copy all four complete folders under `.agents/skills/` into the relevant directories below. The tilde represents your home folder.
 
 | Client | Personal skills directory | Documentation |
 | --- | --- | --- |
@@ -63,7 +77,7 @@ The lead can assign multiple roles to one host where independence permits. Each 
 
 ## Sync changes to all three clients
 
-Edit the two skill folders in this checkout. From the repository root, run:
+Edit the skill folders in this checkout. From the repository root, run:
 
 ```sh
 node sync.cjs
@@ -73,10 +87,10 @@ This one-way sync uses the current working tree, including uncommitted files. It
 
 | Command | Behavior |
 | --- | --- |
-| `node sync.cjs --check` | Preview all six destinations without writing. Exit 0 means current, 1 means differences, and 2 means an error. |
+| `node sync.cjs --check` | Preview all twelve destinations without writing. Exit 0 means current, 1 means differences, and 2 means an error. |
 | `node sync.cjs` | Check for local edits, stage changes, back up previous folders, install and verify. |
 | `node sync.cjs --replace-local` | After reviewing differences, explicitly back up and replace even locally edited copies. |
-| `node --test test/sync.test.cjs` | Exercise the sync in temporary directories. |
+| `node --test test/setup.test.cjs test/sync.test.cjs` | Test setup, diagnostics and sync in temporary directories. |
 
 The first successful sync or all-client install records the baseline in `~/.cache/herdr-orchestration/installed.json`. Run it before editing if you have an older installation. Missing history or unexpected local edits stop the entire update when existing copies differ. Review those changes and move anything worth keeping into the repository before replacing copies.
 

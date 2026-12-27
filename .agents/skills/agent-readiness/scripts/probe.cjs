@@ -1,0 +1,77 @@
+'use strict';
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {execFileSync} = require('node:child_process');
+
+function onPath(name) {
+  const extensions = process.platform === 'win32' ? ['.exe','.cmd','.bat','.com'] : [''];
+  for(const directory of (process.env.PATH || '').split(path.delimiter)) {
+    if (!path.isAbsolute(directory)) continue;
+    for(const ext of extensions) {
+      const p = path.join(directory, name + ext);
+      try {
+        fs.accessSync(p, fs.constants.X_OK);
+        if(fs.statSync(p).isFile()) return p;
+      } catch { /* continue searching */ }
+    }
+  }
+  return null;
+}
+
+function inspect() {
+  const names = ['git','gh','herdr','codex','claude','agy','npm','python','python3','py','rustc','cargo','dotnet'];
+  return {os:process.platform, arch:process.arch, node:process.version,
+    inHerdr:process.env.HERDR_ENV === '1',
+    tools:Object.fromEntries(names.map(name=>[name,onPath(name)]))};
+}
+
+function probe() {
+  const report = inspect();
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'agent-readiness-'));
+  let step = 'file execution';
+  try {
+    // No inherited repository, index, author, signing, hooks or global Git config.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) =>
+      /^(PATH|PATHEXT|SYSTEMROOT|WINDIR|TEMP|TMP|TMPDIR|COMSPEC)$/i.test(k)));
+    Object.assign(env, {HOME:root,USERPROFILE:root,GIT_CONFIG_NOSYSTEM:'1',
+      GIT_CONFIG_GLOBAL:path.join(root,'empty.config'),GIT_TERMINAL_PROMPT:'0'});
+    const run = (exe,args)=>execFileSync(exe,args,{cwd:root,env,encoding:'utf8',
+      windowsHide:true,timeout:15000,stdio:['ignore','pipe','pipe']}).trim();
+    fs.writeFileSync(path.join(root,'check.cjs'),"process.stdout.write('ok')");
+    if(run(process.execPath,['check.cjs'])!=='ok') throw Error('unexpected output');
+    report.fileExecution = 'PASS';
+    if(!report.tools.git) { report.localGit = 'UNTESTED'; return report; }
+    const git = (...args)=>run(report.tools.git,['-c','user.name=Local Probe',
+      '-c','user.email=probe@example.invalid','-c','commit.gpgSign=false',...args]);
+    step = 'git init';
+    git('init','--template=','-b','main');
+    step = 'git commit';
+    git('add','check.cjs');
+    git('commit','-m','Probe base');
+    step = 'git branch';
+    git('checkout','-b','trial');
+    fs.appendFileSync(path.join(root,'check.cjs'),'\n// edit\n');
+    git('commit','-am','Probe edit');
+    const expected = git('rev-parse','HEAD');
+    step = 'git merge';
+    git('checkout','main');
+    git('merge','--ff-only','trial');
+    if(git('rev-parse','HEAD')!==expected || git('status','--porcelain')) throw Error('merge mismatch');
+    report.localGit = 'PASS';
+  } catch(e) {
+    report.error = {step,code:e.code || e.status || 'unexpected result'};
+    if(!report.fileExecution) report.fileExecution = 'FAIL';
+    report.localGit = report.fileExecution === 'PASS' ? 'FAIL' : 'UNTESTED';
+  } finally {
+    fs.rmSync(root,{recursive:true,force:true,maxRetries:3});
+  }
+  return report;
+}
+
+if(require.main === module) {
+  const result = probe();
+  console.log(JSON.stringify(result,null,2));
+  if(result.error) process.exitCode = 1;
+}
+module.exports = {inspect,probe};

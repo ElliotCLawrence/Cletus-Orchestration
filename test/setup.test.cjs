@@ -1,0 +1,69 @@
+'use strict';
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const {spawnSync} = require('node:child_process');
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+
+function envForTest(t) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(),'new workstation '));
+  t.after(()=>fs.rmSync(home,{recursive:true,force:true}));
+  const env = {...process.env, HOME:home, USERPROFILE:home};
+  const run = (...args) => spawnSync(process.execPath,args,{cwd:path.join(__dirname,'..'),env,encoding:'utf8'});
+  assert.equal(run('-p','require("os").homedir()').stdout.trim(),home);
+  return {home,run};
+}
+
+test('preview, fresh install and re-run from a home with spaces',t=>{
+  const {home,run} = envForTest(t);
+  assert.equal(run('setup.cjs').status,0);
+  assert.equal(run('setup.cjs','--bad-option').status,2);
+  assert.deepEqual(fs.readdirSync(home),[]);
+  for(let n=0;n<2;n++) {
+    const result=run('setup.cjs','--install');
+    assert.equal(result.status,0,result.stderr);
+    assert.equal(run('sync.cjs','--check').status,0);
+  }
+  for(const folder of ['.agents/skills','.claude/skills','.gemini/config/skills']) {
+    for(const name of ['herdr','orchestration','agent-setup','agent-readiness']) {
+      assert(fs.existsSync(path.join(home,folder,name,'SKILL.md')));
+    }
+  }
+  const target=path.join(home,'.claude/skills/agent-setup/SKILL.md');
+  fs.writeFileSync(target,'custom');
+  assert.equal(run('setup.cjs','--install').status,2);
+  assert.equal(fs.readFileSync(target,'utf8'),'custom');
+});
+
+test('Codex-only installer includes the helper and does not install other clients',t=>{
+  const {home,run}=envForTest(t);
+  assert.equal(run('install-codex.cjs').status,0);
+  assert(!fs.existsSync(path.join(home,'.claude')));
+  assert(!fs.existsSync(path.join(home,'.gemini')));
+  const script=path.join(home,'.agents/skills/agent-readiness/scripts/probe.cjs');
+  const result=run(script);
+  assert.equal(result.status,0,result.stderr);
+  const report=JSON.parse(result.stdout);
+  assert.equal(report.fileExecution,'PASS');
+  assert.equal(report.localGit,report.tools.git?'PASS':'UNTESTED');
+});
+
+test('older two-skill installation upgrades without replacing unrelated data',t=>{
+  const {home,run}=envForTest(t);
+  const old=path.join(home,'previous');
+  fs.mkdirSync(old);
+  fs.copyFileSync(path.join(__dirname,'../sync.cjs'),path.join(old,'sync.cjs'));
+  fs.cpSync(path.join(__dirname,'../.agents'),path.join(old,'.agents'),{recursive:true});
+  const previous=path.join(old,'sync.cjs');
+  fs.writeFileSync(previous,fs.readFileSync(previous,'utf8').replace(", 'agent-readiness', 'agent-setup'",''));
+  fs.appendFileSync(path.join(old,'.agents/skills/orchestration/SKILL.md'),'\nEarlier edition');
+  assert.equal(run(previous).status,0);
+  fs.writeFileSync(path.join(home,'.claude/skills/unrelated.txt'),'preserve');
+  const preview=run('sync.cjs','--check');
+  assert.equal(preview.status,1);
+  assert.equal(preview.stdout.split(': install').length-1,6);
+  assert.equal(run('sync.cjs').status,0);
+  assert.equal(run('sync.cjs','--check').status,0);
+  assert.equal(fs.readFileSync(path.join(home,'.claude/skills/unrelated.txt'),'utf8'),'preserve');
+});

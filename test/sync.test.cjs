@@ -19,7 +19,7 @@ function fixture(t) {
 
 test('preview is read-only, fresh install is repeatable, and unrelated skills survive', t=>{
   const {home,run,targets} = fixture(t);
-  assert.equal(run({check:true}),6);
+  assert.equal(run({check:true}),12);
   assert(!fs.existsSync(home));
   run();
   fs.writeFileSync(path.join(targets[1],'unrelated'),'preserve');

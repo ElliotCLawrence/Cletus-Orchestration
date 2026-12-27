@@ -8,7 +8,7 @@ const clients = [
   ['Claude Code', '.claude/skills'],
   ['Antigravity', '.gemini/config/skills']
 ];
-const skills = ['herdr', 'orchestration'];
+const skills = ['herdr', 'orchestration', 'agent-readiness', 'agent-setup'];
 const stat = file => fs.lstatSync(file, { throwIfNoEntry: false });
 
 function checkPath(dir) {
@@ -123,7 +123,7 @@ function sync({home = os.homedir(), repo = __dirname, check = false,
       throw error;
     }
     if (changes.some(c => c.current)) log('Previous copies: ' + run);
-    log('Verified both skills for all three clients.');
+    log('Verified all four skills for all three clients.');
     return 0;
   } finally {
     if (!check) fs.rmSync(lock, {recursive:true, force:true});

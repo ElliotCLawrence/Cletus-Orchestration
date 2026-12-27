@@ -29,7 +29,7 @@ For a worker assignment, read the applicable section in [role instructions](refe
 
 ## Maintaining these skills
 
-When asked to update this workflow, edit the canonical `.agents/skills/orchestration/` in the user's herdr-orchestration checkout (normally `~/git/herdr-orchestration`). Keep vendor instructions in `.agents/skills/herdr/` separate. Never treat another project's similarly named folder as the source. Run `node --test test/sync.test.cjs` and preview with `node sync.cjs --check` from the checkout. After verifying the intended changes, run `node sync.cjs` and repeat the preview to confirm all six copies are current. If installed files diverged, preserve them and ask before replacing local edits. Report any sync failure separately from Git status. Synchronization is local and does not authorize a push.
+When asked to update this workflow, edit the canonical `.agents/skills/orchestration/` in the user's herdr-orchestration checkout (normally `~/git/herdr-orchestration`). Keep vendor instructions in `.agents/skills/herdr/` separate. Never treat another project's similarly named folder as the source. Run `node --test test/setup.test.cjs test/sync.test.cjs` and preview with `node sync.cjs --check` from the checkout. After verifying the intended changes, run `node sync.cjs` and repeat the preview to confirm all twelve copies are current. If installed files diverged, preserve them and ask before replacing local edits. Report any sync failure separately from Git status. Synchronization is local and does not authorize a push.
 
 ## Review and approval rules
 

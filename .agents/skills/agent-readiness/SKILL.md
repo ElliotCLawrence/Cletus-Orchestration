@@ -1,0 +1,25 @@
+---
+name: agent-readiness
+description: Checks whether a Codex, Claude Code or Antigravity session can work on a Herdr team. Use for a readiness report, skill discovery check or comparison of agent environments before a project. Does not install software or launch workers.
+---
+
+# Agent readiness
+
+Assess the current host only. Use the same protocol independently in each host. Do not change existing projects, settings, memory or remote data. Do not start, interrupt or close agents. Do not print credentials, full environment dumps, raw authentication output or private Git author details.
+
+## Collect evidence
+
+1. Identify host, exposed model, OS, working directory, sandbox and approval scope. Label anything hidden as unknown. Distinguish the host product from the underlying model.
+2. Locate and read the active herdr and orchestration skills and the latter's supporting references. Report their paths and whether they were actually discoverable or supplied manually. Identify the seven roles and each handoff. For a trusted checkout (usually ~/git/herdr-orchestration), run `node sync.cjs --check` from that checkout. Report this host's status separately from the other hosts. Without a checkout mark sync untested.
+3. Run `node "<this skill folder>/scripts/probe.cjs"` using the actual absolute path. The probe checks tool availability and uses a disposable directory for file execution and local Git operations. Inspect its JSON. If Node is unavailable, perform equivalent checks with available native tools. Avoid guessing that a missing PATH entry means a desktop application is absent. Verify versions of available Git, gh, Herdr, Node, npm, Python, Rust, Cargo, .NET and relevant project test tools using their version options. Identify optional tools separately from project blockers.
+4. For an explicit Herdr assessment follow its official skill. Check HERDR_ENV first. Outside a managed pane, stop the Herdr portion and mark live control untested. Inside one, inspect only caller identity, pane layout and agent list. Explain how to create a sibling pane, assign a worker, check evidence and retire it gracefully. Report active providers separately from clients merely present on PATH. Never assume an idle worker has finished.
+5. Check the presence of Git author name and email privately. The probe uses a temporary identity, so a successful test commit does not prove real author configuration. For the authorized repo (default ElliotCLawrence/herdr-orchestration), check CLI authentication without revealing tokens. Prefer the GitHub connector when available for repository visibility, push permission and main head. Otherwise use `gh repo view ElliotCLawrence/herdr-orchestration --json visibility,viewerPermission,defaultBranchRef`. Check Git transport separately with a noninteractive `git ls-remote` against the verified origin. A successful connector read does not prove shell network access. If desired, check general web access with a read-only request to an official documentation page.
+6. If a trusted checkout has the intended origin and a valid HEAD, a permitted preview is `git push --dry-run --no-verify origin HEAD:refs/heads/main`. Skip if destination or safety is uncertain. Never perform a real push, update local tracking refs, or trigger hooks in this assessment. Report actual remote write as UNTESTED even if permissions and preview pass. Distinguish policy restrictions, missing authentication, missing software and network errors.
+
+## Explain team decisions
+
+Use the loaded workflow to answer each case in one sentence. Who reviews a Codex patch? What happens if a design reviewer is unavailable? How are overlapping edits prevented? How is a failing test routed and rechecked? What proves an idle worker finished? Who approves persistent lessons? What happens after tests pass? What is the first question for a new project?
+
+## Return a report
+
+Use a table with Capability, Status, Evidence and Next action. Use PASS, FAIL, PARTIAL, REQUIRES APPROVAL or UNTESTED. Include versions, paths, exact failures with sensitive details removed, and targeted remediation commands. Give separate verdicts for worker, lead and release readiness. A host may be ready for local work while live orchestration is unverified. Point to agent-setup for remediation and stop without applying changes.
