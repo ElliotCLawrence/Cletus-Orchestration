@@ -19,7 +19,7 @@ function fixture(t) {
 
 test('preview is read-only, fresh install is repeatable, and unrelated skills survive', t=>{
   const {home,run,targets} = fixture(t);
-  assert.equal(run({check:true}),12);
+  assert.equal(run({check:true}),18);
   assert(!fs.existsSync(home));
   run();
   fs.writeFileSync(path.join(targets[1],'unrelated'),'preserve');
@@ -73,15 +73,38 @@ test('install-only preserves older versions and sync refuses untracked differenc
   assert.equal(run({check:true}),3);
 });
 
+test('a denied inbound move stops before any original is moved', t=>{
+  const {run,source,targets} = fixture(t);
+  run();
+  fs.appendFileSync(path.join(source,'orchestration/SKILL.md'),'updated');
+  const rename = fs.renameSync;
+  let originalsMoved = 0;
+  fs.renameSync = (a,b)=>{
+    if (targets.includes(path.dirname(a))) originalsMoved++;
+    if (path.dirname(b)===targets[2]) throw Error('inbound move denied');
+    return rename(a,b);
+  };
+  try { assert.throws(()=>run(),/inbound move denied/); }
+  finally { fs.renameSync=rename; }
+  assert.equal(originalsMoved,0);
+  assert.equal(run({check:true}),3);
+});
+
 test('a failed move rolls all clients back to their previous versions', t=>{
   const {run,source,targets} = fixture(t);
   run();
-  const before = fs.readFileSync(path.join(source,'orchestration/SKILL.md'));
-  fs.appendFileSync(path.join(source,'orchestration/SKILL.md'),'changed');
+  const names = fs.readdirSync(source);
+  const before = new Map();
+  for(const name of names) {
+    const file = path.join(source,name,'SKILL.md');
+    before.set(name,fs.readFileSync(file));
+    fs.appendFileSync(file,'changed');
+  }
+  assert.equal(run({check:true}),18);
   const rename = fs.renameSync;
   let fail = true;
   fs.renameSync = (a,b)=>{
-    if (fail && b===path.join(targets[2],'orchestration')) {
+    if (fail && b===path.join(targets[2],'herdr-app')) {
       fail=false;
       throw Error('simulated busy folder');
     }
@@ -89,7 +112,9 @@ test('a failed move rolls all clients back to their previous versions', t=>{
   };
   try { assert.throws(()=>run(),/busy folder/); }
   finally { fs.renameSync=rename; }
-  for(const target of targets) assert.deepEqual(fs.readFileSync(path.join(target,'orchestration/SKILL.md')),before);
+  for(const target of targets) for(const name of names) {
+    assert.deepEqual(fs.readFileSync(path.join(target,name,'SKILL.md')),before.get(name));
+  }
   run();
   assert.equal(run({check:true}),0);
 });

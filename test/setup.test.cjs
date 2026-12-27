@@ -26,7 +26,7 @@ test('preview, fresh install and re-run from a home with spaces',t=>{
     assert.equal(run('sync.cjs','--check').status,0);
   }
   for(const folder of ['.agents/skills','.claude/skills','.gemini/config/skills']) {
-    for(const name of ['herdr','orchestration','agent-setup','agent-readiness']) {
+    for(const name of ['herdr', 'orchestration', 'agent-readiness', 'agent-setup', 'herdr-core', 'herdr-app']) {
       assert(fs.existsSync(path.join(home,folder,name,'SKILL.md')));
     }
   }
@@ -56,13 +56,14 @@ test('older two-skill installation upgrades without replacing unrelated data',t=
   fs.copyFileSync(path.join(__dirname,'../sync.cjs'),path.join(old,'sync.cjs'));
   fs.cpSync(path.join(__dirname,'../.agents'),path.join(old,'.agents'),{recursive:true});
   const previous=path.join(old,'sync.cjs');
-  fs.writeFileSync(previous,fs.readFileSync(previous,'utf8').replace(", 'agent-readiness', 'agent-setup'",''));
+  fs.writeFileSync(previous,fs.readFileSync(previous,'utf8').replace(/^const skills = .*;$/m,
+    "const skills = ['herdr', 'orchestration'];"));
   fs.appendFileSync(path.join(old,'.agents/skills/orchestration/SKILL.md'),'\nEarlier edition');
   assert.equal(run(previous).status,0);
   fs.writeFileSync(path.join(home,'.claude/skills/unrelated.txt'),'preserve');
   const preview=run('sync.cjs','--check');
   assert.equal(preview.status,1);
-  assert.equal(preview.stdout.split(': install').length-1,6);
+  assert.equal(preview.stdout.split(': install').length-1,12);
   assert.equal(run('sync.cjs').status,0);
   assert.equal(run('sync.cjs','--check').status,0);
   assert.equal(fs.readFileSync(path.join(home,'.claude/skills/unrelated.txt'),'utf8'),'preserve');

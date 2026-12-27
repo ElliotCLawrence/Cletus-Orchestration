@@ -10,13 +10,15 @@ if(args.length > 1 || (args.length && !['--install','--help'].includes(args[0]))
   console.log(usage + '\nPreview by default. --install adds missing skills for all three clients without replacing edits.');
 } else {
   try {
-    const {os,arch,node,tools} = inspect();
+    const {os,arch,node,tools,herdr} = inspect();
     console.log('Platform:',os,arch,'Node:',node);
     const missing = [];
-    for(const name of ['git','gh','herdr','codex','claude','agy']) {
+    for(const name of ['git','gh','hc','herdr-app','herdr','codex','claude','agy']) {
       console.log(name,tools[name] || 'not on PATH');
-      if(!tools[name]) missing.push(name);
+      if(!tools[name] && !['hc','herdr-app','herdr'].includes(name)) missing.push(name);
     }
+    if(!tools.hc && !tools.herdr) missing.push('hc (Core) or herdr (TUI)');
+    console.log('Runtime markers:',herdr.runtime,herdr.check,'(no terminal commands run)');
     console.log('Checking skill folders. This does not install applications or sign in.');
     const changes = sync({check:true});
     if(args[0] === '--install') {

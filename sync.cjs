@@ -8,7 +8,7 @@ const clients = [
   ['Claude Code', '.claude/skills'],
   ['Antigravity', '.gemini/config/skills']
 ];
-const skills = ['herdr', 'orchestration', 'agent-readiness', 'agent-setup'];
+const skills = ['herdr', 'orchestration', 'agent-readiness', 'agent-setup', 'herdr-core', 'herdr-app'];
 const stat = file => fs.lstatSync(file, { throwIfNoEntry: false });
 
 function checkPath(dir) {
@@ -88,13 +88,24 @@ function sync({home = os.homedir(), repo = __dirname, check = false,
     fs.writeFileSync(staged, data, {flag:'wx'});
     const applied = [];
     try {
+      // Some sandboxes allow moving an old folder out but block its replacement.
+      // Test the same inbound move into each parent before touching any skill.
+      const parents = new Set(changes.map(c => path.dirname(c.to)));
+      for (const parent of parents) {
+        fs.mkdirSync(parent, {recursive:true});
+        const name = '.sync-check-' + randomUUID();
+        const probe = path.join(lock,name);
+        const destination = path.join(parent,name);
+        fs.mkdirSync(probe);
+        fs.renameSync(probe,destination);
+        fs.rmdirSync(destination);
+      }
       // Stage and verify every replacement before moving any existing installation.
       for (const c of changes) {
         c.stage = path.join(lock, c.root, c.name);
         c.backup = path.join(run, c.root, c.name);
         fs.cpSync(c.from, c.stage, {recursive:true, errorOnExist:true, force:false});
         if (fingerprint(c.stage) !== c.desired) throw Error('Source changed: ' + c.from);
-        fs.mkdirSync(path.dirname(c.to), {recursive:true});
         if (c.current) fs.mkdirSync(path.dirname(c.backup), {recursive:true});
       }
       for (const c of changes) {
@@ -123,7 +134,7 @@ function sync({home = os.homedir(), repo = __dirname, check = false,
       throw error;
     }
     if (changes.some(c => c.current)) log('Previous copies: ' + run);
-    log('Verified all four skills for all three clients.');
+    log('Verified all six skills for all three clients.');
     return 0;
   } finally {
     if (!check) fs.rmSync(lock, {recursive:true, force:true});

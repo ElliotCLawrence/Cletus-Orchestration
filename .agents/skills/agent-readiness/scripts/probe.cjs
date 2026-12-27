@@ -20,9 +20,9 @@ function onPath(name) {
 }
 
 function inspect() {
-  const names = ['git','gh','herdr','codex','claude','agy','npm','python','python3','py','rustc','cargo','dotnet'];
+  const names = ['git','gh','hc','herdr-app','herdr','codex','claude','agy','npm','python','python3','py','rustc','cargo','dotnet'];
   return {os:process.platform, arch:process.arch, node:process.version,
-    inHerdr:process.env.HERDR_ENV === '1',
+    herdr:require('./runtime.cjs').detect(process.env),
     tools:Object.fromEntries(names.map(name=>[name,onPath(name)]))};
 }
 

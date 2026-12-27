@@ -22,10 +22,14 @@ Use the official instructions for the target computer. Desktop apps and CLI exec
 
 | Software | Verification |
 | --- | --- |
-| [Herdr](https://herdr.dev/tui/docs/install/) | `herdr --version` |
+| [Herdr Core](https://herdr.dev/core/) | `hc --version` and `hc --skill` |
+| [Herdr desktop](https://herdr.dev/) | `herdr-app --version` and `herdr-app --skill` |
+| [Herdr TUI (alternative)](https://herdr.dev/tui/docs/install/) | `herdr --version` |
 | [Codex CLI](https://developers.openai.com/codex/cli/) | `codex --version` |
 | [Claude Code](https://code.claude.com/docs/en/setup) | `claude --version` |
 | [Antigravity CLI](https://antigravity.google/docs/getting-started/?tab=cli) | `agy --version` |
+
+Prefer Core for desktop agent communication. Use the app CLI only for requested layout changes. Start Codex in a fresh Core terminal with `codex --no-daemon`. The older TUI is an alternative. Do not require all three executables. Compare both bundled Core and desktop manuals with the local --skill outputs before relying on version-specific syntax.
 
 Sign in to each client with its own supported flow. On different Herdr versions compare the bundled skill with `herdr --skill` and defer to the installed CLI for syntax. Do not silently change the shared vendor copy.
 

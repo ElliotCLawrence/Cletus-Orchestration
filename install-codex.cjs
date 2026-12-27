@@ -1,10 +1,10 @@
-// Install packaged skills for this Windows user. Requires Node.js 18+.
+// Install packaged skills for the current user. Requires Node.js 18+.
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const source = path.join(__dirname, '.agents', 'skills');
 const target = path.join(os.homedir(), '.agents', 'skills');
-const names = ['herdr', 'orchestration', 'agent-readiness', 'agent-setup'];
+const names = ['herdr', 'orchestration', 'agent-readiness', 'agent-setup', 'herdr-core', 'herdr-app'];
 
 function files(dir, relative = '') {
   return fs.readdirSync(path.join(dir, relative), {withFileTypes: true}).flatMap(entry => {

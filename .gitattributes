@@ -1,2 +1,4 @@
 * text=auto eol=lf
 .agents/skills/herdr/SKILL.md -text
+.agents/skills/herdr-core/references/manual.md -text whitespace=cr-at-eol
+.agents/skills/herdr-app/references/manual.md -text whitespace=cr-at-eol

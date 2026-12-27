@@ -1,6 +1,17 @@
 # Herdr coordination
 
-Use only for an explicit Herdr request. Check HERDR_ENV in the current process first. In PowerShell evaluate `$env:HERDR_ENV -eq '1'`. In a POSIX shell use `test "${HERDR_ENV:-}" = 1`. If false, report that this session is outside Herdr and stop Herdr operations. Never set the variable yourself or attach to the user's focused session.
+Only act on explicit Herdr requests. Check both markers in the actual execution environment. Never fabricate markers or guess a caller from the focused window.
+
+- Both HC_TERMINAL_ID and HERDR_ENV=1 present — require explicit runtime selection before control. Validate only the selected runtime. Never silently fall back.
+- Core marker only — use [Core coordination](core.md) after verifying a matching, live terminal and independent caller identity. The TUI gate below does not apply to Core.
+- TUI marker only — follow the TUI steps below.
+- Neither — stop terminal control. Provide setup guidance.
+
+For a separate explicit window request use herdr-app. Never infer worker authority from a visible window.
+
+## TUI control only
+
+Require HERDR_ENV=1 before any TUI command. In PowerShell use $env:HERDR_PANE_ID and other environment variables with the env: prefix.
 
 Read the official herdr skill or obtain it with `herdr --skill`. Use its current rules and the installed CLI's help. If unavailable, report the limitation. Never launch bare herdr from a managed pane.
 
