@@ -7,7 +7,7 @@ Only act on explicit Herdr requests. Check both markers in the actual execution 
 - TUI marker only — follow the TUI steps below.
 - Neither — stop terminal control. Provide setup guidance.
 
-For the standing desktop worker tab preference follow [worker tabs](worker-tabs.md). For a separate explicit window request use herdr-app. Never infer worker authority from a visible window.
+For the desktop tabs setting follow [worker tabs](worker-tabs.md). For a separate explicit window request use herdr-app. Never infer worker authority from a visible window.
 
 ## TUI control only
 
@@ -25,7 +25,7 @@ Read the official herdr skill or obtain it with `herdr --skill`. Use its current
 3. Capture the returned `.result.pane.pane_id`. Verify the new pane is at an available shell. Start the selected kind there. Pass the planned model and effort flags using the installed CLI passthrough syntax. Verify the effective settings, especially if the saved client default is Persistent. For example, substitute the returned ID in `herdr agent start run7-review --kind codex --pane <id>`. Track name, pane ID, client, ticket and ownership. Confirm readiness before sending one self-contained assignment as a literal prompt argument. Do not interpolate untrusted content into shell commands.
 4. Begin every Herdr dispatch on Codex, Claude Code and AGY with the following instruction, filling in the role, root and ticket. Append the actual task, boundaries and evidence needed.
 
-   > Use both the official herdr skill and the orchestration skill. You are the [role] for [ticket] in [root]. Verify HERDR_ENV is 1 and confirm your role, project root and skill availability in your handoff. If the herdr skill is missing, read herdr --skill inside the pane. If instructions are inaccessible or the root is wrong, report the gap before acting. Return results to the lead here. Only the lead manages agents and panes.
+   > Use both the official herdr skill and the assigned [agent-role] skill. You are the [role] for [ticket] in [root]. Verify HERDR_ENV is 1 and confirm your role, project root and skill availability in your handoff. If the herdr skill is missing, read herdr --skill inside the pane. If instructions are inaccessible or the root is wrong, report the gap before acting. Return results to the lead here. Only the lead manages agents and panes.
 
    For a single worker use `herdr agent prompt run7-review "..." --wait --timeout 120000`. For concurrent work, submit independent assignments without waiting, then wait on each with bounded timeouts. Verify submission and actual progress. Inspect `herdr agent get run7-review` and `herdr agent read run7-review --source recent-unwrapped --lines 120` as needed. On timeout inspect progress before retrying. Never duplicate a live assignment.
 5. Treat blocked prompts as a reason to inspect and consult the user before answering the UI. Never blindly send approval keys. Unknown, idle and done states alone prove nothing about completion. Match the returned ticket and revision, inspect artifacts and check remaining jobs, especially for Antigravity.

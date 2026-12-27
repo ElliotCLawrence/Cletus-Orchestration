@@ -11,7 +11,7 @@ Record the launch ID before dispatch. Track the live worker ID, desktop tab and 
 
 ## Example dispatch
 
-> Use orchestration as Builder for run 7, ticket B2 only. Do not delegate. Work in the current repo against design v2, criterion A1. A failed save must retain the draft and allow retry. B1 owns the API. Edit only the editor view and its unit test. Do not commit or push. Report any interface mismatch before changing it. Return changed paths, checks and outcomes, remaining risks and open jobs to the lead.
+> Use agent-builder for run 7, ticket B2 only. Do not delegate. Work in the current repo against design v2, criterion A1. A failed save must retain the draft and allow retry. B1 owns the API. Edit only the editor view and its unit test. Do not commit or push. Report any interface mismatch before changing it. Return changed paths, checks and outcomes, remaining risks and open jobs to the lead.
 
 ## Message forms
 

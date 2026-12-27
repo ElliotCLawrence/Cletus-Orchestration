@@ -2,6 +2,7 @@
 
 // Offline recommendations only. No providers are contacted and no commands are run.
 const fs = require('node:fs');
+const settings = require('./preferences.cjs');
 const policy = require('../config/models.json');
 const hosts = ['codex', 'claude', 'agy'];
 const efforts = ['low', 'medium', 'high', 'xhigh'];
@@ -51,9 +52,10 @@ function argsFor(host,id,effort) {
   return ['--model',id,'--effort',effort];
 }
 
-function plan(request, p = policy, now = Date.now()) {
+function plan(request, p = policy, now = Date.now(), prefs = settings.read()) {
+  settings.validate(prefs);
   validatePolicy(p);
-  keys(request,['role','authors','host','level','signals','prefer']);
+  keys(request,['role','authors','host','level','signals','prefer','authorModels','run']);
   const {role,authors = [],host,level,prefer} = request;
   valid(roles.includes(role),'Unknown role');
   valid(Array.isArray(authors) && authors.every(h => hosts.includes(h)), 'Unknown author host');
@@ -61,24 +63,40 @@ function plan(request, p = policy, now = Date.now()) {
   valid(host === undefined || (hosts.includes(host) && role !== 'design-review'), 'Invalid host or incomplete design panel');
   valid(prefer === undefined || (typeof prefer === 'string' && Object.hasOwn(p.models,prefer)), 'Unknown preference');
   valid(level === undefined || efforts.includes(level), 'Invalid effort. Persistent is never automatic.');
+  const review = role === 'reviewer';
+  const authorModels = request.authorModels || [];
+  valid(Array.isArray(authorModels) && authorModels.every(id=>typeof id==='string' && Object.values(p.models).some(m=>m.id===id)), 'Provide known author model IDs');
+  if (review && prefs.codeReview === 'model') {
+    valid(authorModels.length > 0 && authors.every(h=>Object.values(p.models).some(m=>m.host===h && authorModels.includes(m.id))), 'List actual base model IDs for all authors');
+  }
+  const run = request.run ?? {};
+  keys(run,['active','approved','explicit','size','mode']);
+  const dispatch = settings.capacity(prefs,run);
   const notes = [];
+  if (prefs.codeReview !== 'platform') notes.push('Independent review requires a fresh, non-author session. Verify session identities before acceptance.');
   const evidence = signals(request.signals,p,now,notes);
   const panel = role === 'design-review';
   const complex = role === 'builder' && ['high','xhigh'].includes(level);
   const rule = p.balanced[panel ? 'reviewer' : complex ? 'complexBuilder' : role];
   valid(rule,'Missing role settings');
-  const effort = level ?? rule.effort;
+  const strategy = prefs.strategy==='adaptive' ? p.mode : prefs.strategy;
+  const effort = level ?? (strategy==='quality' ? 'high' :
+    strategy==='economy' && ['orchestrator','learner'].includes(role) ? 'low' : rule.effort);
   if (['reviewer','designer','design-review'].includes(role)) {
     valid(efforts.indexOf(effort) >= efforts.indexOf('high'),'Design and review require at least high effort');
   }
-  const adaptive = p.mode === 'adaptive';
+  const adaptive = strategy === 'adaptive';
   const blocked = [];
   const assignments = [];
-  for (const target of panel ? hosts : [host]) {
+  for (const target of panel && prefs.designReview==='all' ? prefs.platforms : [host]) {
     const choices = [];
-    for (const key of rule.order) {
+    const order = [...new Set([...rule.order,...Object.keys(p.models)])];
+    if (strategy==='economy') order.sort((a,b)=>Number(b==='helium')-Number(a==='helium'));
+    for (const key of order) {
       const {host:h,id,efforts:levels} = p.models[key];
-      if ((target && h !== target) || authors.includes(h)) continue;
+      if (!prefs.platforms.includes(h) || (target && h !== target)) continue;
+      if (review && prefs.codeReview==='platform' && authors.includes(h)) continue;
+      if (review && prefs.codeReview==='model' && authorModels.includes(id)) continue;
       const live = evidence[h] || {};
       if (live.available === false || live.quota === 'exhausted') continue;
       if (!levels.includes(effort) || (live.models && !live.models[id]?.includes(effort))) continue;
@@ -89,30 +107,43 @@ function plan(request, p = policy, now = Date.now()) {
     choices.sort((a,b)=>a.rank-b.rank);
     const best = choices[0];
     if (!best) {
-      blocked.push({host:target || 'any',reason:authors.length && hosts.every(h => authors.includes(h))
+      blocked.push({host:target || 'any',reason:review && prefs.codeReview==='platform' && prefs.platforms.every(h => authors.includes(h))
         ? 'All platforms authored this patch. Independent review blocked.'
         : 'No eligible configured candidate. Check availability, author exclusions and effort.'});
       continue;
     }
     const {key,h,id,live} = best;
-    assignments.push({role,host:h,model:id,effort,quota:live.quota || 'unknown',
+    assignments.push({role,skill:role==='orchestrator'?'orchestration':'agent-'+(panel?'reviewer':role),freshSession:review || panel,
+      wave:dispatch.slots ? 1+Math.floor(assignments.length/dispatch.slots) : null,host:h,model:id,effort,quota:live.quota || 'unknown',
       basis:adaptive && key === prefer ? 'verified preference' : 'role order after constraints',
       args:argsFor(h,id,effort)});
     if (live.quota === 'low') notes.push(h+' has low quota. Confirm capacity or defer.');
   }
-  return {mode:p.mode, assignments, blocked, notes,
+  return {mode:strategy, dispatch, assignments, blocked, notes,
     verify:'Check availability, permissions, CLI flags and actual model/effort before accepting a handoff.'};
 }
 
 if (require.main === module) {
   const [role,...args] = process.argv.slice(2);
   if (role === '--help') {
-    console.log('node plan.cjs ROLE [--authors codex,claude] [--host agy] [--level low|medium|high|xhigh] [--signals file.json] [--prefer alias]\nRoles: '+roles.join(', '));
+    console.log('node plan.cjs ROLE [--authors codex,claude] [--host agy] [--level low|medium|high|xhigh] [--signals file.json] [--prefer alias] [--author-models id,id] [--size quick|small|feature|project] [--mode solo|pair|team|full] [--active count] [--approved | --explicit]\nRoles: '+roles.join(', '));
   } else {
     try {
-      const request = {role};
-      for (let i=0;i<args.length;i+=2) {
-        const flag=args[i], value=args[i+1];
+      const request = {role,run:{}};
+      for (let i=0;i<args.length;i++) {
+        const flag=args[i];
+        if (['--approved','--explicit'].includes(flag)) {request.run[flag.slice(2)]=true; continue;}
+        const value=args[++i];
+        if (['--mode','--size','--active'].includes(flag)) {
+          valid(value && !Object.hasOwn(request.run,flag.slice(2)),'Missing or repeated run option');
+          request.run[flag.slice(2)]=flag==='--active'?Number(value):value;
+          continue;
+        }
+        if (flag==='--author-models') {
+          valid(value && !request.authorModels,'Missing or repeated author models');
+          request.authorModels=value.split(',');
+          continue;
+        }
         valid(['--authors','--host','--level','--signals','--prefer'].includes(flag)
           && value && !value.startsWith('--') && !Object.hasOwn(request,flag.slice(2)), 'Invalid or repeated option. See --help.');
         request[flag.slice(2)] = flag === '--authors' ? value.split(',') :

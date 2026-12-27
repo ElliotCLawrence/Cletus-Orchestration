@@ -3,12 +3,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { createHash, randomUUID } = require('node:crypto');
-const clients = [
+const prefs = require('./.agents/skills/orchestration/scripts/preferences.cjs');
+const allClients = [
   ['Codex', '.agents/skills'],
   ['Claude Code', '.claude/skills'],
   ['Antigravity', '.gemini/config/skills']
 ];
-const skills = ['herdr', 'orchestration', 'agent-readiness', 'agent-setup', 'herdr-core', 'herdr-app'];
+const skills = ['herdr', 'orchestration', 'agent-readiness', 'agent-setup', 'herdr-core', 'herdr-app', 'agent-designer', 'agent-builder', 'agent-reviewer', 'agent-tester', 'agent-learner', 'agent-release'];
 const stat = file => fs.lstatSync(file, { throwIfNoEntry: false });
 
 function checkPath(dir) {
@@ -40,6 +41,8 @@ function fingerprint(dir) {
 
 function sync({home = os.homedir(), repo = __dirname, check = false,
                replace = false, installOnly = false, log = console.log} = {}) {
+  const chosen = prefs.read(home).platforms;
+  const clients = allClients.filter((_,i)=>chosen.includes(prefs.hosts[i]));
   const state = path.join(home, '.cache', 'herdr-orchestration');
   const manifest = path.join(state, 'installed.json');
   const lock = path.join(state, 'sync.lock');
@@ -53,7 +56,10 @@ function sync({home = os.homedir(), repo = __dirname, check = false,
     if (stat(manifest) && !stat(manifest).isFile()) throw Error('Invalid manifest: ' + manifest);
     const raw = stat(manifest) ? fs.readFileSync(manifest, 'utf8') : '';
     const previous = raw ? JSON.parse(raw) : {};
-    const next = {};
+    // Legacy baselines were shared across the three clients. Preserve inactive copies.
+    const next = {version:2,clients:{}};
+    for(const [,root] of allClients)
+      next.clients[root] = previous.version===2 ? {...previous.clients[root]} : {...previous};
     const destinations = [];
     const changes = [];
     for (const name of skills) {
@@ -64,14 +70,16 @@ function sync({home = os.homedir(), repo = __dirname, check = false,
           !fs.readFileSync(main, 'utf8').replaceAll('\r', '').startsWith('---\nname: ' + name + '\n')) {
         throw Error('Missing or invalid source: ' + main);
       }
-      next[name] = desired;
+
       for (const [client, root] of clients) {
+        const baseline = next.clients[root][name];
+        next.clients[root][name] = desired;
         const to = path.join(home, root, name);
         if (path.resolve(to) === path.resolve(from)) throw Error('Run sync from a separate repository checkout.');
         destinations.push({to, desired});
         const current = fingerprint(to);
         const status = current === desired ? 'current' : !current ? 'install' :
-          current === previous[name] ? 'update' : 'local differences';
+          current === baseline ? 'update' : 'local differences';
         log(client + ' / ' + name + ': ' + status);
         if (current !== desired) changes.push({from, to, root, name, current, desired, status});
       }
@@ -134,7 +142,7 @@ function sync({home = os.homedir(), repo = __dirname, check = false,
       throw error;
     }
     if (changes.some(c => c.current)) log('Previous copies: ' + run);
-    log('Verified all six skills for all three clients.');
+    log('Verified '+skills.length+' skills across '+clients.length+' selected clients.');
     return 0;
   } finally {
     if (!check) fs.rmSync(lock, {recursive:true, force:true});

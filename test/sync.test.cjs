@@ -19,7 +19,7 @@ function fixture(t) {
 
 test('preview is read-only, fresh install is repeatable, and unrelated skills survive', t=>{
   const {home,run,targets} = fixture(t);
-  assert.equal(run({check:true}),18);
+  assert.equal(run({check:true}),36);
   assert(!fs.existsSync(home));
   run();
   fs.writeFileSync(path.join(targets[1],'unrelated'),'preserve');
@@ -100,11 +100,11 @@ test('a failed move rolls all clients back to their previous versions', t=>{
     before.set(name,fs.readFileSync(file));
     fs.appendFileSync(file,'changed');
   }
-  assert.equal(run({check:true}),18);
+  assert.equal(run({check:true}),36);
   const rename = fs.renameSync;
   let fail = true;
   fs.renameSync = (a,b)=>{
-    if (fail && b===path.join(targets[2],'herdr-app')) {
+    if (fail && b===path.join(targets[2],'agent-release')) {
       fail=false;
       throw Error('simulated busy folder');
     }
@@ -129,4 +129,22 @@ test('missing source, links and concurrent runs fail safely', t=>{
   assert.throws(()=>run({replace:true}),/link or special/);
   fs.unlinkSync(path.join(source,'herdr/SKILL.md'));
   assert.throws(()=>run(),/invalid source/);
+});
+
+test('legacy baselines survive partial updates and protect edits on reactivation',t=>{
+  const {home,source,targets,state,run}=fixture(t);
+  const p=require('../.agents/skills/orchestration/scripts/preferences.cjs');
+  run();
+  const f=path.join(state,'installed.json');
+  fs.writeFileSync(f,JSON.stringify(JSON.parse(fs.readFileSync(f)).clients['.agents/skills']));
+  p.save({...p.defaults,platforms:['agy'],codeReview:'independent'},home);
+  fs.appendFileSync(path.join(source,'agent-builder/SKILL.md'),'update');
+  assert.equal(run({check:true}),1);
+  run();
+  p.save(p.defaults,home);
+  assert.equal(run({check:true}),2);
+  const edited=path.join(targets[0],'agent-builder/SKILL.md');
+  fs.appendFileSync(edited,'personal');
+  assert.throws(()=>run());
+  assert.ok(fs.readFileSync(edited,'utf8').endsWith('personal'));
 });

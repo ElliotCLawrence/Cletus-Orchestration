@@ -1,8 +1,8 @@
 # Herdr Orchestration
 
-Coordinate software projects across **Codex, Claude Code, and Google Antigravity**. One lead manages the work in Herdr. The team reviews one technical design from three perspectives, assigns each patch to a different platform for review, and brings release decisions back to you.
+Coordinate software projects across **Codex, Claude Code, and Google Antigravity**. One lead manages the work in Herdr. By default the team reviews one technical design from three perspectives, assigns each patch to a different platform for review, and brings release decisions back to you.
 
-This repository contains six portable Agent Skills.
+This repository contains 12 portable Agent Skills. Six workers can be invoked directly without starting a team.
 
 | Skill | Purpose |
 | --- | --- |
@@ -12,6 +12,20 @@ This repository contains six portable Agent Skills.
 | [orchestration](.agents/skills/orchestration/SKILL.md) | The team's roles, approval rules, handoffs, and verification process. |
 | [agent-readiness](.agents/skills/agent-readiness/SKILL.md) | Checks skills, local Git, permissions and team readiness without launching workers. |
 | [agent-setup](.agents/skills/agent-setup/SKILL.md) | Guides a fresh install or repair and verifies the result. |
+| [agent-designer](.agents/skills/agent-designer/SKILL.md) | Write a technical design and testing plan. |
+| [agent-builder](.agents/skills/agent-builder/SKILL.md) | Implement a ticket. |
+| [agent-reviewer](.agents/skills/agent-reviewer/SKILL.md) | Review design or code independently. |
+| [agent-tester](.agents/skills/agent-tester/SKILL.md) | Check acceptance criteria. |
+| [agent-learner](.agents/skills/agent-learner/SKILL.md) | Propose a lesson for approval. |
+| [agent-release](.agents/skills/agent-release/SKILL.md) | Prepare release and recovery steps. |
+
+## Choose how much help to use
+
+> Use agent-reviewer to check the current diff for duplicate saves. Return findings only.
+
+> Use orchestration in Pair mode. Keep one worker active at a time and use fresh reviewers in sequence.
+
+Run **node configure.cjs** at setup or whenever your tools change. Choose one, two or three clients. The default asks before recruiting workers. Adaptive mode picks Solo for quick questions, Pair for small changes, Team for features and Full for projects. See [settings, review options, usage and project resume](.agents/skills/orchestration/references/profile.md). Use **node configure.cjs --show** to inspect effective settings.
 
 ## Set up a new computer
 
@@ -20,9 +34,10 @@ The same Node commands run in PowerShell, Bash and Zsh. The setup and sync tests
 See [the bootstrap checklist](.agents/skills/agent-setup/references/bootstrap.md) for the archive and GitHub paths. Run these commands from the extracted package or checkout with Node installed.
 
 ```sh
+node configure.cjs       # Confirm platforms and personal settings
 node setup.cjs           # Preview software and skill folders
 node setup.cjs --install # Install missing skills only
-node sync.cjs --check    # Confirm all 18 copies match
+node sync.cjs --check    # Confirm selected copies match
 ```
 
 The setup script does not install applications or sign in. For guided installation, ask a client to read .agents/skills/agent-setup/SKILL.md from the package. For an existing two-skill installation, use node sync.cjs to update the workflow and add the new skills together.
@@ -31,13 +46,13 @@ The setup script does not install applications or sign in. For guided installati
 
 Install [Herdr desktop](https://herdr.dev/) with [Core](https://herdr.dev/core/) or the [older TUI](https://herdr.dev/tui/docs/install/) and the agent clients you plan to use. Sign in to each client separately. The installers below copy the skill folders, including a local Node.js diagnostic helper. They require Node.js 18 or later and have no package dependencies.
 
-From the repository root, install all six skills for all three clients.
+From the repository root, install all twelve skills for the selected clients.
 
 ```sh
 node install-all.cjs
 ```
 
-For Codex alone, run `node install-codex.cjs`. Alternatively, copy all six complete folders under `.agents/skills/` into the relevant directories below. The tilde represents your home folder.
+For Codex alone, run `node install-codex.cjs`. Alternatively, copy all twelve complete folders under `.agents/skills/` into the relevant directories below. The tilde represents your home folder.
 
 | Client | Personal skills directory | Documentation |
 | --- | --- | --- |
@@ -67,7 +82,7 @@ node .agents/skills/orchestration/scripts/plan.cjs reviewer --authors codex,clau
 node .agents/skills/orchestration/scripts/plan.cjs design-review
 ```
 
-On Herdr desktop, the lead opens [a named tab for each new worker](.agents/skills/orchestration/references/worker-tabs.md) in its verified space, preserving focus. Ask for background workers to opt out. This controls launches through the skill. It does not change the app globally or move existing sessions.
+By default on Herdr desktop, the lead opens [a named tab for each new worker](.agents/skills/orchestration/references/worker-tabs.md) in its verified space, preserving focus. Use the wizard to select split panes or background workers. This controls launches through the skill. It does not change the app globally or move existing sessions.
 
 ## Who does what
 
@@ -86,12 +101,12 @@ The lead can assign multiple roles to one host where independence permits. Each 
 ## Decisions and approvals
 
 1. **Project location.** The lead suggests `~/git/<project-name>` and waits for your choice before creating files or starting workers. Existing projects stay in place.
-2. **Design.** Codex checks implementation and tests, Claude Code examines architecture and requirements, and Antigravity traces user journeys and end-to-end behavior. Each independently reviews the same design version. If a platform is unavailable, the lead completes available reviews and asks whether to wait or waive that review for this version.
-3. **Implementation.** New systems and major architecture or UX changes require your approval before coding. Every patch, including fixes and automated tests, needs review by a platform that did not write it. See the [review protocol](.agents/skills/orchestration/references/review.md).
+2. **Design.** With the default profile, Codex checks implementation and tests, Claude Code examines architecture and requirements, and Antigravity traces user journeys and end-to-end behavior. Each independently reviews the same design version. If a platform is unavailable, the lead completes available reviews and asks whether to wait or waive that review for this version.
+3. **Implementation.** New systems and major architecture or UX changes require your approval before coding. Every patch, including fixes and automated tests, by default needs review by a platform that did not write it. See the [review protocol](.agents/skills/orchestration/references/review.md).
 4. **Verification.** The tester checks the integrated revision. A worker appearing idle does not prove its tests finished. The lead records missing coverage.
 5. **Release and learning.** The team prepares a release and asks before merging, pushing, opening a PR, tagging, publishing, or deploying. The Learner asks before writing persistent memory.
 
-## Sync changes to all three clients
+## Sync changes to selected clients
 
 Edit the skill folders in this checkout. From the repository root, run:
 
@@ -103,12 +118,12 @@ This one-way sync uses the current working tree, including uncommitted files. It
 
 | Command | Behavior |
 | --- | --- |
-| `node sync.cjs --check` | Preview all eighteen destinations without writing. Exit 0 means current, 1 means differences, and 2 means an error. |
+| `node sync.cjs --check` | Preview selected destinations (36 with all three clients) without writing. Exit 0 means current, 1 means differences, and 2 means an error. |
 | `node sync.cjs` | Check for local edits, stage changes, back up previous folders, install and verify. |
 | `node sync.cjs --replace-local` | After reviewing differences, explicitly back up and replace even locally edited copies. |
-| `node --test test/setup.test.cjs test/sync.test.cjs test/runtime.test.cjs test/models.test.cjs` | Test setup, diagnostics and sync in temporary directories. |
+| `node --test` | Test setup, diagnostics and sync in temporary directories. |
 
-The first successful sync or all-client install records the baseline in `~/.cache/herdr-orchestration/installed.json`. Run it before editing if you have an older installation. Missing history or unexpected local edits stop the entire update when existing copies differ. Review those changes and move anything worth keeping into the repository before replacing copies.
+The first successful sync or selected-client install records the baseline in `~/.cache/herdr-orchestration/installed.json`. Run it before editing if you have an older installation. Missing history or unexpected local edits stop the entire update when existing copies differ. Review those changes and move anything worth keeping into the repository before replacing copies.
 
 Previous versions are retained under `~/.cache/herdr-orchestration/backups/<run>/` with their original paths relative to home. A failed update attempts to restore changed folders. If manual recovery is needed, compare the backup with the destination before restoring it. A leftover `sync.lock` directory after an interruption should be inspected only after confirming no sync is running.
 

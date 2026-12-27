@@ -14,7 +14,7 @@ gh repo clone ElliotCLawrence/herdr-orchestration
 cd herdr-orchestration
 ```
 
-Check that the checkout contains setup.cjs. Older revisions may only contain the original two skills. Never paste access tokens into chat.
+Run `node configure.cjs` before installation to select clients and confirm review rules. Check that the checkout contains setup.cjs and configure.cjs. Older revisions may only contain the original two skills. Never paste access tokens into chat.
 
 ## Agent software
 

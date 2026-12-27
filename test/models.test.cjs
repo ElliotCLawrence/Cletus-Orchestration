@@ -2,6 +2,9 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {spawnSync} = require('node:child_process');
+const settings = require('../.agents/skills/orchestration/scripts/preferences.cjs');
+// Prevent personal preferences from affecting this isolated test process.
+settings.read = () => structuredClone(settings.defaults);
 const plan = require('../.agents/skills/orchestration/scripts/plan.cjs');
 const policy = require('../.agents/skills/orchestration/config/models.json');
 const tab = require('../.agents/skills/orchestration/scripts/tab.cjs');
@@ -16,7 +19,7 @@ function fixture(){
       {id:'lead-space',machine:null,tabs:[{name:'Lead',terminals:[{terminal:'t7'}]}]}
     ]},
     folder:__dirname,ticket:'B2',launchId:'r7a',task:'Read "one file" & report. No edits.',
-    request:{role:'builder'}
+    request:{role:'builder',run:{explicit:true,active:0}}
   };
 }
 
@@ -54,7 +57,7 @@ test('desktop planner refuses unknown, stale, remote and ambiguous leads',()=>{
 });
 
 test('one tab per independent design seat and no substitute for missing hosts',()=>{
-  const input={...fixture(),request:{role:'design-review'}};
+  const input={...fixture(),request:{role:'design-review',run:{explicit:true,active:0}}};
   assert.throws(()=>tab(input));
   const tabs=['codex','claude','agy'].map(seat=>{
     const {payload}=tab({...input,seat});
@@ -140,10 +143,23 @@ test('unsupported effort and models never silently downgrade',()=>{
   assert.throws(()=>plan({role:'builder'},bad));
 });
 
-test('CLI distinguishes blocked and invalid requests',()=>{
-  const run=(...args)=>spawnSync(process.execPath,[require.resolve('../.agents/skills/orchestration/scripts/plan.cjs'),...args],{encoding:'utf8'});
+test('CLI distinguishes blocked and invalid requests',t=>{
+  const fs=require('node:fs');
+  const home=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'plan-'));
+  t.after(()=>fs.rmSync(home,{recursive:true,force:true}));
+  const run=(...args)=>spawnSync(process.execPath,[require.resolve('../.agents/skills/orchestration/scripts/plan.cjs'),...args],{encoding:'utf8',env:{...process.env,HOME:home,USERPROFILE:home}});
   assert.equal(run('builder').status,0);
   assert.equal(run('reviewer','--authors','codex,agy,claude').status,1);
   assert.equal(run('reviewer','--authors','codex','--authors','agy').status,2);
   assert.equal(run('designer','--level','persistent').status,2);
+});
+
+test('tab creation requires activation and an explicit available slot',()=>{
+  const input=fixture();
+  input.request.run={explicit:true};
+  assert.throws(()=>tab(input),/count/);
+  input.request.run={active:0};
+  assert.throws(()=>tab(input),/approval/);
+  input.request.run={active:1,approved:true,mode:'pair'};
+  assert.throws(()=>tab(input),/slot/);
 });

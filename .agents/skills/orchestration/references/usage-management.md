@@ -1,6 +1,6 @@
 # Adaptive usage management
 
-The default is Adaptive with a Balanced starting point. Set mode to balanced in config/models.json for fixed preference order. Both modes respect author exclusions, availability, exhausted capacity, explicit host requirements and supported effort. A role's ordered aliases represent the team's preferred tradeoff among suitability and cost. They are not a price list.
+The default is Adaptive with a Balanced starting point. Select balanced in the personal profile for fixed preference order. All strategies respect author exclusions, availability, exhausted capacity, explicit host requirements and supported effort. A role's ordered aliases represent the team's preferred tradeoff among suitability and cost. They are not a price list.
 
 ## Use only observed signals
 

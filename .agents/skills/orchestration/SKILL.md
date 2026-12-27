@@ -1,6 +1,6 @@
 ---
 name: orchestration
-description: Coordinates software projects across Codex, Claude Code and Google Antigravity, or performs one assigned team role. Use for explicit team orchestration, Herdr project delegation or a role assignment under this workflow. Ordinary coding, design or review requests alone do not trigger it.
+description: Coordinates software projects across Codex, Claude Code and Google Antigravity, routes direct assignments to individual role skills. Use for explicit team orchestration, Herdr project delegation or a role assignment under this workflow. Ordinary coding, design or review requests alone do not trigger it.
 ---
 
 # Orchestration
@@ -12,6 +12,10 @@ First determine the assignment. A named worker performs only its assigned role a
 The orchestrator asks **"Where would you like the code to live? I suggest ~/git/<project-name>. Would you like that folder or another location?"** Replace the placeholder with a proposed folder name. On Windows show the expanded path under the user's home directory. If the user already gave an exact path for this project, treat that as their answer. The suggested parent folder alone is not permission to choose a destination.
 
 Wait for their choice before creating files, initializing or cloning a repository, or starting project workers. Check the selected path for an existing project or unrelated content. Clarify unexpected conflicts before writing. Record the resolved project root in the run ledger and every dispatch. Make sure each worker uses that root or an explicitly requested worktree. For an existing project, preserve its location and do not repeat the question unless the target is unclear.
+
+## Before staffing
+
+Read the [personal profile and run rules](references/profile.md) before recruitment. Direct role requests load just the [assigned skill](references/roles.md) and shared worker rules. Ordinary questions and solo tasks need no workers. For an eligible task, default to asking once before delegation. Explain the scope, expected workers and review rounds, usage uncertainty and cheaper option. Respect explicit requests and narrower budgets. No slots means no launches. Do not silently increase scope, worker limits or effort. Solo cannot claim independent verification.
 
 ## Roles
 
@@ -25,25 +29,25 @@ Wait for their choice before creating files, initializing or cloning a repositor
 | Learner | Analysis of mistakes and successful corrections | A proposed, evidence-backed lesson or a finding that none is warranted |
 | Release Engineer (CI/CD) | Git integration, pipelines, release execution and recovery | Revision, checks, authorization, outcome and rollback plan |
 
-For a worker assignment, read the applicable section in [role instructions](references/roles.md). If the skill is unavailable to a worker, the lead includes that section and the relevant constraints in the dispatch. Roles describe responsibilities. Any supported host can perform any role.
+Use the [role index](references/roles.md). Send the specific worker skill name, assignment and shared constraints. If unavailable, provide the relevant instructions inline.
 
 ## Model and visibility defaults
 
-Before each assignment use [model selection](references/model-selection.md) and [usage management](references/usage-management.md). Apply Adaptive routing with Balanced defaults from [models.json](config/models.json). Reserve a non-author platform for code review before assigning writers. Start with Medium effort for routine work and High for design, complex implementation and review. Set explicit supported effort on new sessions. Never enable Persistent automatically. Report requested and actual settings separately.
+Before each assignment use [model selection](references/model-selection.md) and [usage management](references/usage-management.md). Apply the selected strategy, normally Adaptive with Balanced defaults from [models.json](config/models.json). Reserve an eligible independent reviewer for code review before assigning writers. Start with Medium effort for routine work and High for design, complex implementation and review. Set explicit supported effort on new sessions. Never enable Persistent automatically. Report requested and actual settings separately.
 
-For Herdr desktop, open [one named tab per new worker](references/worker-tabs.md) in the verified lead space without changing focus. This is a standing request for visible worker tabs. Reuse that tab on follow-up. Only use hidden desktop workers when requested.
+For the default Herdr desktop tabs setting, open [one named tab per new worker](references/worker-tabs.md) in the verified lead space without changing focus. Reuse that tab on follow-up. Follow the profile for other layouts.
 
 ## Maintaining these skills
 
-When asked to update this workflow, edit the canonical `.agents/skills/orchestration/` in the user's herdr-orchestration checkout (normally `~/git/herdr-orchestration`). Keep the TUI skill and both vendor manuals separate from local policy. Never treat another project's similarly named folder as the source. Run `node --test test/setup.test.cjs test/sync.test.cjs test/runtime.test.cjs test/models.test.cjs` and preview with `node sync.cjs --check` from the checkout. After verifying the intended changes, run `node sync.cjs` and repeat the preview to confirm all eighteen copies are current. If installed files diverged, preserve them and ask before replacing local edits. Report any sync failure separately from Git status. Synchronization is local and does not authorize a push.
+When asked to update this workflow, edit the canonical `.agents/skills/` in the user's herdr-orchestration checkout (normally `~/git/herdr-orchestration`). Keep the TUI skill and both vendor manuals separate from local policy. Never treat another project's similarly named folder as the source. Run `node --test` and preview with `node sync.cjs --check` from the checkout. After verifying the intended changes, run `node sync.cjs` and repeat the preview to confirm all selected copies are current. If installed files diverged, preserve them and ask before replacing local edits. Report any sync failure separately from Git status. Synchronization is local and does not authorize a push.
 
 ## Review and approval rules
 
 Apply the [review protocol](references/review.md) before dispatching. These rules apply across hosts, including when more than one role runs in a single session.
 
-- For every technical design, collect independent reviews from **Codex, Claude Code and Google Antigravity** on the same version. Give the author's platform a separate reviewer session. Finish available reviews if a platform is missing or rate-limited, then ask the user for an explicit exception before proceeding. Self-review cannot fill a missing slot.
+- For every technical design, collect independent reviews for every configured design seat on the same version. Give the author's platform a separate reviewer session. Finish available reviews if a platform is missing or rate-limited, then ask the user for an explicit exception before proceeding. Self-review cannot fill a missing slot.
 - Present the reviewed design and wait for user approval before implementing a new system or a major architecture or UX decision. For routine changes proceed after design review clears and material questions are resolved.
-- Every code change, including fixes, test automation, integration edits and CI scripts, requires review by a **different platform** from its author. Track authors and reviewers per change. Do not count a different session or model in the same platform. Missing coverage blocks acceptance.
+- Every code change, including fixes, test automation, integration edits and CI scripts, requires independent review under the frozen policy (default **different platform**). Track authors and reviewers per change. For platform policy, a different model on the same host cannot count. Missing coverage blocks acceptance.
 - Prepare releases by default. Ask the user before merging, pushing or deploying. Ask before opening PRs, tagging or publishing too. Include automatic downstream effects. The Learner always proposes exact text and asks before writing persistent memory.
 
 ## Lead the work

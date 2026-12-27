@@ -1,0 +1,73 @@
+'use strict';
+// Explicit opt-in only. No remote operations or automatic decisions.
+const fs=require('node:fs');
+const path=require('node:path');
+const prefs=require('./preferences.cjs');
+const assert=(value,message)=>{if(!value) throw Error(message);};
+const text=v=>typeof v==='string' && !!v.trim();
+const knownModel=a=>Object.values(require('../config/models.json').models).some(m=>m.host===a.host && m.id===a.model);
+function init(root,p=prefs.read()){
+  prefs.validate(p);
+  const dir=path.join(root,'.orchestration');
+  fs.mkdirSync(dir,{mode:0o700}); // refuse an existing directory or symlink
+  fs.writeFileSync(path.join(dir,'.gitignore'),'*'+String.fromCharCode(10));
+  for(const item of ['tasks','reviews','testing','lessons']) fs.mkdirSync(path.join(dir,item));
+  for(const item of ['project','technical-design','decisions'])
+    fs.writeFileSync(path.join(dir,item+'.md'),'# '+item+'\n');
+  const seats=p.designReview==='all'?p.platforms:['independent'];
+  const state={policy:p,design:{revision:'',authors:[],reviews:seats.map(seat=>({seat}))},patches:[],workers:[]};
+  fs.writeFileSync(path.join(dir,'run.json'),JSON.stringify(state,null,2)+'\n',{flag:'wx'});
+  return state;
+}
+function report(state,profile=prefs.read()){
+  const p=prefs.validate(state.policy);
+  const pending=[];
+  if (!require('node:util').isDeepStrictEqual(p,profile)) pending.push('Profile changed. Reconcile with the approved project policy before continuing.');
+  const seats=p.designReview==='all'?p.platforms:['independent'];
+  function inspect(item,required,label,isCode){
+    const seen=new Set();
+    const authors=item.authors;
+    if(!text(item.revision)||!Array.isArray(authors)||!authors.length||
+      !authors.every(a=>text(a.session)&&prefs.hosts.includes(a.host))) {
+      pending.push(label+' needs revision and authors'); return;
+    }
+    for(const seat of required){
+      const matches=item.reviews.filter(r=>r.seat===seat);
+      const r=matches[0];
+      if(!isCode && seat!=='independent' && matches.length===1 && r.verdict==='waived' &&
+         r.revision===item.revision && text(r.userApproval) && text(r.reason)) continue;
+      const eligible=matches.length===1 && text(r.session) && p.platforms.includes(r.host) &&
+        (seat==='independent'||seat===r.host) && !seen.has(r.session) &&
+        !authors.some(a=>a.session===r.session) &&
+        (!isCode || p.codeReview!=='platform' || !authors.some(a=>a.host===r.host)) &&
+        (!isCode || p.codeReview!=='model' || (knownModel(r)&&authors.every(a=>knownModel(a)&&a.model!==r.model)));
+      if(!eligible || r.verdict!=='clear' || r.revision!==item.revision || !text(r.evidence))
+        pending.push(label+' needs '+seat+' review');
+      else seen.add(r.session);
+    }
+    if(item.reviews.some(r=>!required.includes(r.seat))) pending.push(label+' has unexpected seats');
+  }
+  inspect(state.design,seats,'design',false);
+  for(const item of state.patches) inspect(item,['independent'],item.ticket||'patch',true);
+  const active=state.workers.filter(w=>w.status!=='closed').length;
+  if(active>p.maxWorkers) pending.push('Worker limit exceeded');
+  const usage={};
+  for(const w of state.workers){
+    assert(prefs.hosts.includes(w.host),'Unknown worker platform');
+    const entry=usage[w.host]??={reportedTokens:0,unknown:0};
+    if(w.tokens==null) entry.unknown++;
+    else {assert(Number.isSafeInteger(w.tokens)&&w.tokens>=0,'Invalid token count');entry.reportedTokens+=w.tokens;}
+  }
+  return {pending,active,usage,reminder:'Check the actual diff, review evidence, live workers, acceptance tests and approvals. No release authority.'};
+}
+if(require.main===module){
+  try{
+    const [action,root,...args]=process.argv.slice(2);
+    assert(['init','status'].includes(action)&&root&&!args.length,'Usage: node workspace.cjs init|status PROJECT_ROOT');
+    if(action==='init') init(root);
+    const result=report(JSON.parse(fs.readFileSync(path.join(root,'.orchestration','run.json'),'utf8')));
+    console.log(JSON.stringify(result,null,2));
+    if(action==='status' && result.pending.length) process.exitCode=1;
+  }catch(e){console.error(e.message);process.exitCode=2;}
+}
+module.exports={init,report};

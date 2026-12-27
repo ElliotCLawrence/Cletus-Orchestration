@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "platforms": ["codex", "claude", "agy"],
+  "activation": "ask",
+  "execution": "adaptive",
+  "strategy": "adaptive",
+  "maxWorkers": 4,
+  "designReview": "all",
+  "codeReview": "platform",
+  "visibility": "tabs"
+}

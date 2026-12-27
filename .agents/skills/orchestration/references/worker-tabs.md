@@ -1,6 +1,6 @@
 # Visible Herdr desktop workers
 
-The user's standing preference for this workflow is one named tab per new worker in the lead's current project space, keeping the selected tab and focus unchanged. This covers worker tabs only. Do not create new spaces, change settings, move existing terminals or split panes. Honor an explicit background request. Native tasks, one-shot CLI calls and TUI agents are separate from desktop tabs.
+The default tabs profile uses one named tab per new worker in the lead's current project space, keeping the selected tab and focus unchanged. This covers worker tabs only. Do not create new spaces, change settings, move existing terminals or split panes. Apply this procedure only to tabs. For other layouts see [profile](profile.md). Native tasks, one-shot CLI calls and TUI agents are separate from desktop tabs.
 
 ## Launch once
 
@@ -19,7 +19,7 @@ The user's standing preference for this workflow is one named tab per new worker
 }
 ```
 
-   The optional [tab helper](../scripts/tab.cjs) exports a pure Node function. Pass the verified lead record with identityVerified set to true only after independent verification, the fresh layout from herdr-app ls, folder, ticket, launchId, full task and planner request. For design-review include seat (codex, claude or agy). Read the returned notes, refresh expired evidence and confirm low capacity before launch. Use only the returned payload field as the app argument. Reconcile against the run ledger even if a tab was renamed. For a verified request, the Node call is `execFileSync("herdr-app", ["do", "tab.new", JSON.stringify(payload)], {encoding:"utf8"})` from node:child_process. Never use shell interpolation.
+   The optional [tab helper](../scripts/tab.cjs) exports a pure Node function. Pass the verified lead record with identityVerified set to true only after independent verification, the fresh layout from herdr-app ls, folder, ticket, launchId, full task and planner request. Include request.run.active from a fresh live count (including zero) and the authorized run settings. For design-review include seat (codex, claude or agy). Read the returned notes, refresh expired evidence and confirm low capacity before launch. Use only the returned payload field as the app argument. Reconcile against the run ledger even if a tab was renamed. For a verified request, the Node call is `execFileSync("herdr-app", ["do", "tab.new", JSON.stringify(payload)], {encoding:"utf8"})` from node:child_process. Never use shell interpolation.
 
    Use the task field for initial delivery only. Do not also run hc run, supply a second initial prompt or immediately issue hc send. For Codex include --no-daemon. Never include credentials or untrusted flags. Use the verified executable path if the desktop environment cannot resolve the name.
 

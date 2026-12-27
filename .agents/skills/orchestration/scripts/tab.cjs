@@ -18,7 +18,9 @@ function tab({lead,layout,folder,ticket,launchId,task,request,seat}) {
   if (!path.isAbsolute(folder) || typeof task !== 'string' || !task.trim()) throw Error('Require root and task');
   const panel = request.role === 'design-review';
   if (!panel && seat !== undefined) throw Error('Only design reviews select a seat');
-  const {assignments,notes} = plan(request);
+  if(!Number.isSafeInteger(request.run?.active)) throw Error("Supply the current active worker count");
+  const {assignments,notes,dispatch} = plan(request);
+  if(dispatch.visibility !== 'tabs' || !dispatch.slots) throw Error('Worker tab requires approval, tabs and an available slot');
   const worker = assignments.find(a=>!panel || a.host === seat);
   if (!worker || worker.role==='orchestrator') throw Error('No eligible worker for this slot');
   const name = [ticket,worker.role,worker.host,launchId].join(' ');
