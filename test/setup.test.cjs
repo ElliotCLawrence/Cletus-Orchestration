@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 function envForTest(t) {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(),'new workstation '));
+  const home = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'new workstation '));
   t.after(()=>fs.rmSync(home,{recursive:true,force:true}));
   const env = {...process.env, HOME:home, USERPROFILE:home};
   const run = (...args) => spawnSync(process.execPath,args,{cwd:path.join(__dirname,'..'),env,encoding:'utf8'});

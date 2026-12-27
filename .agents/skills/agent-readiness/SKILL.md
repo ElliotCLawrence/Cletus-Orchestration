@@ -18,6 +18,8 @@ Assess the current host only. Use the same protocol independently in each host. 
 
 ## Explain team decisions
 
+When running inside the skill repository, distinguish workspace discovery from personal discovery. To confirm global installation, use a fresh session outside the checkout and report the paths actually loaded. Do not infer missing software or failed authentication from a sandbox denial. Record each permission boundary separately. Test only the current host's own sign-in. Do not change system policy to run a version command. On Windows, try npm.cmd when PowerShell blocks npm.ps1. Treat Python as optional unless the project requires it.
+
 Use the loaded workflow to answer each case in one sentence. Who reviews a Codex patch? What happens if a design reviewer is unavailable? How are overlapping edits prevented? How is a failing test routed and rechecked? What proves an idle worker finished? Who approves persistent lessons? What happens after tests pass? What is the first question for a new project?
 
 ## Return a report

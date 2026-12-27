@@ -6,7 +6,7 @@ const os = require('node:os');
 const sync = require('../sync.cjs');
 
 function fixture(t) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'skill sync '));
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'skill sync '));
   t.after(() => fs.rmSync(root, {recursive:true, force:true}));
   const home = path.join(root, 'home');
   const repo = path.join(root, 'source');

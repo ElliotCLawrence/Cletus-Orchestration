@@ -13,6 +13,8 @@ This repository contains four portable Agent Skills.
 
 ## Set up a new computer
 
+The same Node commands run in PowerShell, Bash and Zsh. The setup and sync tests have passed on Windows and Ubuntu (WSL). Native macOS testing is pending. On macOS and Linux, extract the archive under your own home directory, preserving the hidden .agents folder. Use a normal user account, with the skill directories and ~/.cache on the same filesystem. The installer rejects symbolic links in managed directory paths and uses same-filesystem moves for rollback.
+
 See [the bootstrap checklist](.agents/skills/agent-setup/references/bootstrap.md) for the archive and GitHub paths. Run these commands from the extracted package or checkout with Node installed.
 
 ```sh
