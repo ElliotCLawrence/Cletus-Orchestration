@@ -119,9 +119,13 @@ function run(){
     result.scope='Local reachable Git objects and HEAD license filenames only. Verify remote refs, assets, licensing and skipped content manually. No publication approval.';
     return;
   }
-  const policy=prefs.read().gitPrivacy??'ask';
   const local=config('--local','--get','herdr.emailPolicy');
-  result.policy=local==='noreply'?'noreply':policy==='ask'&&local==='existing'?'existing':policy;
+  // The strictest local choice already determines the outcome for every profile.
+  if(local==='noreply') result.policy='noreply';
+  else {
+    const policy=prefs.read().gitPrivacy??'ask';
+    result.policy=policy==='ask'&&local==='existing'?'existing':policy;
+  }
   const expected=checkIdentity(result.policy);
   if(mode==='push'){
     const [base,tip]=args;

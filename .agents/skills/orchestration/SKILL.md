@@ -17,6 +17,8 @@ Once the new root is ready, [offer portable project instructions](references/pro
 
 ## Before staffing
 
+For a Herdr team run, follow [readiness before dispatch](references/herdr.md#readiness-before-dispatch) in the lead's own shell once the project root is confirmed. Run the installed `agent-readiness/scripts/client.cjs` with the current host name (`codex`, `claude` or `agy`) from that root. Read the report before launching workers. Repeat after an environment change. Skip the write probe for read-only requests.
+
 Read the [personal profile and run rules](references/profile.md) before recruitment. Direct role requests load just the [assigned skill](references/roles.md) and shared worker rules. Ordinary questions and solo tasks need no workers. For an eligible task, default to asking once before delegation. Explain the scope, expected workers and review rounds, usage uncertainty and cheaper option. Respect explicit requests and narrower budgets. No slots means no launches. Do not silently increase scope, worker limits or effort. Solo cannot claim independent verification.
 
 ## Project dashboard

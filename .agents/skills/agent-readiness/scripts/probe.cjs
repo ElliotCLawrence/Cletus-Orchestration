@@ -4,26 +4,29 @@ const os = require('node:os');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
 
-function onPath(name) {
+function locate(name, search = process.env.PATH || '', access = fs.accessSync) {
+  let denied;
   const extensions = process.platform === 'win32' ? ['.exe','.cmd','.bat','.com'] : [''];
-  for(const directory of (process.env.PATH || '').split(path.delimiter)) {
+  for(const directory of search.split(path.delimiter)) {
     if (!path.isAbsolute(directory)) continue;
     for(const ext of extensions) {
       const p = path.join(directory, name + ext);
       try {
-        fs.accessSync(p, fs.constants.X_OK);
-        if(fs.statSync(p).isFile()) return p;
-      } catch { /* continue searching */ }
+        access(p, fs.constants.X_OK);
+        if(fs.statSync(p).isFile()) return {path:p};
+      } catch (e) {
+        if(e.code==='EACCES'||e.code==='EPERM') denied=e.code;
+      }
     }
   }
-  return null;
+  return {path:null,code:denied||'ENOENT'};
 }
 
 function inspect() {
   const names = ['git','gh','hc','herdr-app','herdr','codex','claude','agy','npm','python','python3','py','rustc','cargo','dotnet'];
   return {os:process.platform, arch:process.arch, node:process.version,
     herdr:require('./runtime.cjs').detect(process.env),
-    tools:Object.fromEntries(names.map(name=>[name,onPath(name)]))};
+    tools:Object.fromEntries(names.map(name=>[name,locate(name).path]))};
 }
 
 function probe() {
@@ -74,4 +77,4 @@ if(require.main === module) {
   console.log(JSON.stringify(result,null,2));
   if(result.error) process.exitCode = 1;
 }
-module.exports = {inspect,probe};
+module.exports = {inspect,probe,locate};

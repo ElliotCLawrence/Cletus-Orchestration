@@ -36,4 +36,4 @@ if (require.main === module) {
     console.log(JSON.stringify(detect(process.env, args.length ? lookup : undefined)));
   }
 }
-module.exports = {detect};
+module.exports = {detect,lookup};

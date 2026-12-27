@@ -88,6 +88,20 @@ node sync.cjs --check    # Confirm selected copies match
 
 The setup script does not install applications or sign in. For guided installation, ask a client to read .agents/skills/agent-setup/SKILL.md from the package. For an existing two-skill installation, use node sync.cjs to update the workflow and add the new skills together.
 
+### Check each client's permissions
+
+Run the matching command **inside each selected client** in the intended Herdr terminal. The name labels the current shell and selects troubleshooting advice. It does not start the client. To test a different project folder, run from that folder using the absolute path to this checkout's `setup.cjs`.
+
+```sh
+node setup.cjs --check-client codex
+node setup.cjs --check-client claude
+node setup.cjs --check-client agy
+```
+
+The report checks the saved profile, command lookup, Git execution and a temporary read/write round trip in the current directory. With only the Core marker present it also queries the inherited terminal using `hc get`. The report leaves actual worker launches untested. Verify caller identity and client sign-in separately. Exit zero means the report ran. Inspect its blockers and individual results.
+
+Append `--network` to request an HTTPS HEAD from github.com without Git credentials. An HTTP response alone cannot establish repository access. A PATH search that encounters a denied folder can report `EPERM` or `EACCES` even if a terminal lookup returns `ENOENT`. Check the expected installation path and follow the [Herdr readiness steps](.agents/skills/orchestration/references/herdr.md#readiness-before-dispatch).
+
 ## Quick start
 
 Install [Herdr desktop](https://herdr.dev/) with [Core](https://herdr.dev/core/) or the [older TUI](https://herdr.dev/tui/docs/install/) and the agent clients you plan to use. Sign in to each client separately. The installers below copy the skill folders, including a local Node.js diagnostic helper. They require Node.js 18 or later and have no package dependencies.

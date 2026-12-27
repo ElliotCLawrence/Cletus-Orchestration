@@ -9,7 +9,7 @@ const path = require('node:path');
 function envForTest(t) {
   const home = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'new workstation '));
   t.after(()=>fs.rmSync(home,{recursive:true,force:true}));
-  const env = {...process.env, HOME:home, USERPROFILE:home};
+  const env = {...process.env, HOME:home, USERPROFILE:home, HC_TERMINAL_ID:'', HERDR_ENV:''};
   const run = (...args) => spawnSync(process.execPath,args,{cwd:path.join(__dirname,'..'),env,input:args.includes('--install')?'codex,claude,agy\n'+ '\n'.repeat(14)+'yes\n':'',encoding:'utf8'});
   assert.equal(run('-p','require("os").homedir()').stdout.trim(),home);
   return {home,run};
@@ -17,7 +17,11 @@ function envForTest(t) {
 
 test('preview, fresh install and re-run from a home with spaces',t=>{
   const {home,run} = envForTest(t);
-  assert.equal(run('setup.cjs').status,0);
+  const preview=run('setup.cjs');
+  assert.equal(preview.status,0);
+  for(const host of ['codex','claude','agy']){
+    assert.ok(preview.stdout.includes('node setup.cjs --check-client '+host));
+  }
   assert.equal(run('setup.cjs','--bad-option').status,2);
   assert.deepEqual(fs.readdirSync(home),[]);
   for(let n=0;n<2;n++) {
@@ -26,6 +30,10 @@ test('preview, fresh install and re-run from a home with spaces',t=>{
     assert.equal(run('sync.cjs','--check').status,0);
   }
   for(const folder of ['.agents/skills','.claude/skills','.gemini/config/skills']) {
+    const host=folder.startsWith('.agents')?'codex':folder.startsWith('.claude')?'claude':'agy';
+    const check=run(path.join(home,folder,'agent-readiness/scripts/client.cjs'),host);
+    assert.equal(check.status,0,check.stderr);
+    assert.equal(JSON.parse(check.stdout).profile,'SELECTED');
     for(const name of ['herdr', 'orchestration', 'agent-readiness', 'agent-setup', 'herdr-core', 'herdr-app', 'agent-designer', 'agent-builder', 'agent-reviewer', 'agent-tester', 'agent-learner', 'agent-release']) {
       assert(fs.existsSync(path.join(home,folder,name,'SKILL.md')));
     }
@@ -34,6 +42,16 @@ test('preview, fresh install and re-run from a home with spaces',t=>{
   fs.writeFileSync(target,'custom');
   assert.equal(run('setup.cjs','--install').status,2);
   assert.equal(fs.readFileSync(target,'utf8'),'custom');
+});
+
+test('setup restricts the diagnostic checklist to selected clients',t=>{
+  const {home,run}=envForTest(t);
+  const prefs=require('../.agents/skills/orchestration/scripts/preferences.cjs');
+  prefs.save({...prefs.defaults,platforms:['claude'],codeReview:'independent'},home);
+  const preview=run('setup.cjs');
+  assert.equal(preview.status,0,preview.stderr);
+  assert.match(preview.stdout,/--check-client claude/);
+  assert.doesNotMatch(preview.stdout,/--check-client (codex|agy)/);
 });
 
 test('Codex-only installer includes the helper and does not install other clients',t=>{

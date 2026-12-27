@@ -72,6 +72,15 @@ test('effective identities, per-repository choices and old profiles',t=>{
   save('ask');
   assert.ok(!workspace.report(state,prefs.read(home)).pending.some(x=>x.includes('Profile changed')));
 });
+test('only the strict local noreply rule can resolve policy without a readable profile',t=>{
+  const {home,git,check}=repo(t);
+  fs.writeFileSync(prefs.file(home),'invalid');
+  git('config','--local','herdr.emailPolicy','existing');
+  assert.equal(check(['commit']).exit,2);
+  git('config','--local','herdr.emailPolicy','noreply');
+  assert.equal(check(['commit']).exit,0);
+  assert.equal(check(['commit'],{GIT_AUTHOR_EMAIL:personal}).exit,1);
+});
 test('check exact outgoing history, trailers and annotated taggers',t=>{
   const {git,check}=repo(t);
   const start=git('rev-parse','HEAD');
