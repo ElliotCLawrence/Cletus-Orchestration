@@ -156,3 +156,7 @@ Sync never pulls, commits, pushes, or starts a background process. To receive up
 - **Version mismatch** — The bundled official skill came from `herdr --skill` in Herdr 0.9.5 for Windows. Compare it with the output of your installed version before updating. Keep workflow customizations in the orchestration folder.
 
 These skills guide agent behavior. Enforce required reviews and deployment restrictions through your repository and CI settings when you need independent enforcement.
+
+## License and attribution
+
+Herdr Orchestration is licensed under the [Apache License 2.0](LICENSE). This independent project includes the Herdr TUI skill and the Core and desktop manuals under the same license. See [third-party notices](THIRD_PARTY_NOTICES.md) for the exact releases, original sources and attribution.
