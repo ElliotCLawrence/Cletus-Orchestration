@@ -23,6 +23,12 @@ This repository contains 12 portable Agent Skills. Six workers can be invoked di
 | [agent-learner](.agents/skills/agent-learner/SKILL.md) | Propose a lesson for approval. |
 | [agent-release](.agents/skills/agent-release/SKILL.md) | Prepare release and recovery steps. |
 
+## Instructions for AI clients
+
+[AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) and [GEMINI.md](GEMINI.md) point to the [shared guide](docs/agent-guide.md). Each reusable skill has its own SKILL.md. A fresh client can read the guide directly before setup.
+
+The orchestrator offers [portable instructions](.agents/skills/orchestration/references/project-instructions.md) when starting a new project. Choose all, some or none. The helper preserves existing files. Ask ?Where did we leave off?? for a read-only summary using available checkpoints and Git history. Local handoffs require separate setup.
+
 ## Choose how much help to use
 
 > Use agent-reviewer to check the current diff for duplicate saves. Return findings only.

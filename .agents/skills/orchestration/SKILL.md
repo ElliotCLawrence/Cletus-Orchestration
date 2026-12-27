@@ -13,6 +13,8 @@ The orchestrator asks **"Where would you like the code to live? I suggest ~/git/
 
 Wait for their choice before creating files, initializing or cloning a repository, or starting project workers. Check the selected path for an existing project or unrelated content. Clarify unexpected conflicts before writing. Record the resolved project root in the run ledger and every dispatch. Make sure each worker uses that root or an explicitly requested worktree. For an existing project, preserve its location and do not repeat the question unless the target is unclear.
 
+Once the new root is ready, [offer portable project instructions](references/project-instructions.md) once. Preview first and create only explicitly approved missing files. Keep existing instructions intact. A status-only question such as "Where did we leave off?" calls for a read-only summary, without a takeover or delegation.
+
 ## Before staffing
 
 Read the [personal profile and run rules](references/profile.md) before recruitment. Direct role requests load just the [assigned skill](references/roles.md) and shared worker rules. Ordinary questions and solo tasks need no workers. For an eligible task, default to asking once before delegation. Explain the scope, expected workers and review rounds, usage uncertainty and cheaper option. Respect explicit requests and narrower budgets. No slots means no launches. Do not silently increase scope, worker limits or effort. Solo cannot claim independent verification.
