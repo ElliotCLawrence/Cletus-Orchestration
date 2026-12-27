@@ -4,7 +4,7 @@ The default is Adaptive with a Balanced starting point. Select balanced in the p
 
 ## Use only observed signals
 
-Use the client's current quota display, an explicit rate-limit response or the user's current report. Never infer a remaining percentage from session length, compare unrelated providers' units, or ask for credentials. Refresh only at assignment boundaries when useful. Omit missing data.
+Use the client's current quota display, an explicit rate-limit response or the user's current report. Never infer a remaining percentage from session length, compare unrelated providers' units, or ask for credentials. Refresh at milestones, warnings and before long assignments. Omit missing data.
 
 The optional --signals file is a short-lived snapshot supplied by the lead. Use a trusted location outside the repository. Avoid saving raw account data. Use a current timestamp with timezone instead of the illustrative date below.
 
@@ -12,7 +12,7 @@ The optional --signals file is a short-lived snapshot supplied by the lead. Use 
 {
   "observedAt": "2026-12-27T05:00:00Z",
   "hosts": {
-    "codex": { "available": true, "quota": "low" },
+    "codex": { "available": true, "quota": "low", "remaining": [24, 83] },
     "claude": { "quota": "unknown" },
     "agy": {
       "available": true, "quota": "ok",
@@ -29,6 +29,12 @@ The optional --signals file is a short-lived snapshot supplied by the lead. Use 
 - available=false means unavailable to this task. Quota is ok, unknown, low (provider warning or user says conserve) or exhausted (usage blocked). If a limit is model-specific, remove only the affected combination from the eligible models. The optional models object is an allowlist of configured base IDs and supported efforts for that host. Omit the object if unverified. An empty object excludes all models there.
 - Adaptive defers low-quota hosts when an eligible alternative exists. Missing data preserves Balanced order without claiming capacity. Avoid optional agents under pressure. If only a low-quota host can fill a required seat, check capacity and keep its work focused. If exhausted, complete the available reviews and follow the missing-review procedure.
 - For an equivalent task, use --prefer only when supported by a verified outcome in this run or previously approved guidance. It breaks ties within eligible capacity, never overrides a blocked seat. The Learner may propose updating the role order or efforts after comparing correctness, rework and observed usage. Ask before saving any lesson or policy change.
+
+## Subscription windows
+
+Use remaining for an array of current remaining percentages for applicable subscription windows on one host. For example, [24, 83] means the tighter window has 24 percent left. Omit the array when unknown. Never include context percentages. Use the oldest observation timestamp and discard a snapshot after any window resets. Never assume that a reset restored capacity. Apply host-wide limits only to the relevant host.
+
+Run `node scripts/plan.cjs orchestrator --signals SNAPSHOT.json` from the skill folder. Read usage for each enabled host, even when no worker is planned. Follow [continuity](continuity.md) for prefer-other, checkpoint, transfer and recover. Explicit exhaustion takes precedence. At or below the preparation threshold the planner withholds new assignments. Low percentage warnings favor alternatives across strategies. Use `node configure.cjs --handoffs` in the trusted checkout to change the thresholds and automation preferences.
 
 ## Report
 

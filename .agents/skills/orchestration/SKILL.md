@@ -1,6 +1,6 @@
 ---
 name: orchestration
-description: Coordinates software projects across Codex, Claude Code and Google Antigravity, routes direct assignments to individual role skills. Use for explicit team orchestration, Herdr project delegation or a role assignment under this workflow. Ordinary coding, design or review requests alone do not trigger it.
+description: Coordinates software projects across Codex, Claude Code and Google Antigravity, routes direct assignments to individual role skills. Use for explicit team orchestration, project recovery or orchestrator transfer, Herdr project delegation or a role assignment under this workflow. Ordinary coding, design or review requests alone do not trigger it.
 ---
 
 # Orchestration
@@ -16,6 +16,10 @@ Wait for their choice before creating files, initializing or cloning a repositor
 ## Before staffing
 
 Read the [personal profile and run rules](references/profile.md) before recruitment. Direct role requests load just the [assigned skill](references/roles.md) and shared worker rules. Ordinary questions and solo tasks need no workers. For an eligible task, default to asking once before delegation. Explain the scope, expected workers and review rounds, usage uncertainty and cheaper option. Respect explicit requests and narrower budgets. No slots means no launches. Do not silently increase scope, worker limits or effort. Solo cannot claim independent verification.
+
+## Project continuity
+
+For coordinated projects include [milestone checkpoints and subscription handoffs](references/continuity.md) in the staffing plan. Keep .orchestration/CURRENT.md up to date through the helper when local records are enabled. On resume or transfer, read that brief and check ownership status before directing agents. Never assume leadership from a pasted brief. Check fresh subscription signals before long work and at milestones. Context usage never triggers a transfer. Workers can transfer within approved scope. Ask before changing leads.
 
 ## Roles
 

@@ -1,6 +1,6 @@
 # Handoffs
 
-The lead keeps one record per run. Update it when scope, ownership, evidence or decisions change. Reconcile it with live work before resuming an interrupted run.
+For milestone briefs, transfer or recovery use [continuity](continuity.md). The lead keeps one record per run. Update it when scope, ownership, evidence or decisions change. Reconcile it with live work before resuming an interrupted run.
 
 | Ticket | Depends on | Owner and host | Allowed writes | Revision | Criteria | State and evidence |
 | --- | --- | --- | --- | --- | --- | --- |

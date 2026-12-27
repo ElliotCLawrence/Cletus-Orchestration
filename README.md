@@ -27,6 +27,14 @@ This repository contains 12 portable Agent Skills. Six workers can be invoked di
 
 Run **node configure.cjs** at setup or whenever your tools change. Choose one, two or three clients. The default asks before recruiting workers. Adaptive mode picks Solo for quick questions, Pair for small changes, Team for features and Full for projects. See [settings, review options, usage and project resume](.agents/skills/orchestration/references/profile.md). Use **node configure.cjs --show** to inspect effective settings.
 
+## Resume a project from another client
+
+> Use orchestration to resume this project. Read .orchestration/CURRENT.md, check handoff status, reconcile the plan, design, open reviews and live agents, then tell me the next safe step.
+
+For coordinated projects with local records enabled, the lead keeps a short brief at meaningful milestones. Workers can checkpoint their own tickets. Use **node configure.cjs --handoffs** to change the subscription thresholds. Defaults favor another platform at 30% remaining, prepare a handoff at 20%, transfer below 10% and recover at exhaustion. The lead asks before transferring leadership. Workers can switch within approved scope.
+
+Agents use fresh reported subscription data when available. There is no background polling or context-window trigger. The local [handoff guide](.agents/skills/orchestration/references/continuity.md) covers manual transfers, recovery, ownership checks and limits. The project folder stays on this machine unless you separately transfer it.
+
 ## Set up a new computer
 
 The same Node commands run in PowerShell, Bash and Zsh. The setup and sync tests have passed on Windows and Ubuntu (WSL). Native macOS testing is pending. On macOS and Linux, extract the archive under your own home directory, preserving the hidden .agents folder. Use a normal user account, with the skill directories and ~/.cache on the same filesystem. The installer rejects symbolic links in managed directory paths and uses same-filesystem moves for rollback.

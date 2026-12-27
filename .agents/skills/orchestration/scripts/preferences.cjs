@@ -22,6 +22,12 @@ function validate(p){
   if(!Number.isSafeInteger(p.maxWorkers)||p.maxWorkers<1) throw Error('Choose a positive worker limit');
   if(p.platforms.length===1 && p.codeReview==='platform')
     throw Error('Cross-platform review requires two platforms. Choose independent or model explicitly.');
+  const h=p.handoff===undefined?defaults.handoff:p.handoff;
+  if(!h || Object.keys(h).some(k=>!Object.hasOwn(defaults.handoff,k)) ||
+     ![h.prefer,h.prepare,h.transfer].every(Number.isFinite) ||
+     !(100>=h.prefer && h.prefer>h.prepare && h.prepare>h.transfer && h.transfer>0) ||
+     !['automatic','ask','manual'].includes(h.workers) || !['ask','manual'].includes(h.lead) ||
+     !['milestones','manual'].includes(h.frequency)) throw Error('Invalid handoff settings');
   return p;
 }
 function read(home){

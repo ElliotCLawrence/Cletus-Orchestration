@@ -7,5 +7,6 @@
   "maxWorkers": 4,
   "designReview": "all",
   "codeReview": "platform",
-  "visibility": "tabs"
+  "visibility": "tabs",
+  "handoff": {"prefer":30,"prepare":20,"transfer":10,"workers":"automatic","lead":"ask","frequency":"milestones"}
 }

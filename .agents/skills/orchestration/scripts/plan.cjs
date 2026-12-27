@@ -30,7 +30,9 @@ function signals(snapshot, p, now, notes) {
   keys(snapshot,['observedAt','hosts']);
   keys(snapshot.hosts,hosts);
   for (const item of Object.values(snapshot.hosts)) {
-    keys(item,['available','quota','models']);
+    keys(item,['available','quota','models','remaining']);
+    if ('remaining' in item) valid(Array.isArray(item.remaining) && item.remaining.length>0 &&
+      item.remaining.every(v=>Number.isFinite(v)&&v>=0&&v<=100),'Expected remaining subscription percentages');
     if ('available' in item) valid(typeof item.available === 'boolean','Invalid availability');
     if ('quota' in item) valid(['ok','low','exhausted','unknown'].includes(item.quota),'Invalid quota');
     if ('models' in item) valid(record(item.models) && Object.values(item.models).every(levelList),'Invalid capabilities');
@@ -44,6 +46,18 @@ function signals(snapshot, p, now, notes) {
     return {};
   }
   return snapshot.hosts;
+}
+
+function pressure(live,h){
+  const remaining=live.remaining ? Math.min(...live.remaining) : null;
+  const action=live.quota==='exhausted'||remaining===0 ? 'recover' :
+    remaining!==null && remaining<h.transfer ? 'transfer' :
+    remaining!==null && remaining<=h.prepare ? 'checkpoint' :
+    live.quota==='low'||(remaining!==null && remaining<=h.prefer) ? 'prefer-other' :
+    remaining!==null || live.quota==='ok' ? 'normal' : 'unknown';
+  const quota=action==='recover'?'exhausted':['transfer','checkpoint','prefer-other'].includes(action)?'low':
+    action==='normal'?'ok':'unknown';
+  return {remaining,action,quota};
 }
 
 function argsFor(host,id,effort) {
@@ -75,6 +89,8 @@ function plan(request, p = policy, now = Date.now(), prefs = settings.read()) {
   const notes = [];
   if (prefs.codeReview !== 'platform') notes.push('Independent review requires a fresh, non-author session. Verify session identities before acceptance.');
   const evidence = signals(request.signals,p,now,notes);
+  const usage={};
+  for(const h of prefs.platforms) usage[h]=pressure(evidence[h]||{},prefs.handoff||settings.defaults.handoff);
   const panel = role === 'design-review';
   const complex = role === 'builder' && ['high','xhigh'].includes(level);
   const rule = p.balanced[panel ? 'reviewer' : complex ? 'complexBuilder' : role];
@@ -97,11 +113,11 @@ function plan(request, p = policy, now = Date.now(), prefs = settings.read()) {
       if (!prefs.platforms.includes(h) || (target && h !== target)) continue;
       if (review && prefs.codeReview==='platform' && authors.includes(h)) continue;
       if (review && prefs.codeReview==='model' && authorModels.includes(id)) continue;
-      const live = evidence[h] || {};
-      if (live.available === false || live.quota === 'exhausted') continue;
+      const live = {...evidence[h],...usage[h]};
+      if (live.available === false || ['recover','transfer','checkpoint'].includes(live.action)) continue;
       if (!levels.includes(effort) || (live.models && !live.models[id]?.includes(effort))) continue;
       // Stable ties preserve Balanced order. Unknown quota is never treated as measured capacity.
-      const rank = adaptive ? (live.quota === 'low' ? 2 : 0) + (key === prefer ? 0 : 1) : 0;
+      const rank = (live.quota === 'low' && (adaptive || live.remaining!==null) ? 2 : 0) + (adaptive && key === prefer ? 0 : 1);
       choices.push({rank,key,h,id,live});
     }
     choices.sort((a,b)=>a.rank-b.rank);
@@ -119,7 +135,7 @@ function plan(request, p = policy, now = Date.now(), prefs = settings.read()) {
       args:argsFor(h,id,effort)});
     if (live.quota === 'low') notes.push(h+' has low quota. Confirm capacity or defer.');
   }
-  return {mode:strategy, dispatch, assignments, blocked, notes,
+  return {mode:strategy, usage, dispatch, assignments, blocked, notes,
     verify:'Check availability, permissions, CLI flags and actual model/effort before accepting a handoff.'};
 }
 

@@ -11,7 +11,7 @@ function init(root,p=prefs.read()){
   const dir=path.join(root,'.orchestration');
   fs.mkdirSync(dir,{mode:0o700}); // refuse an existing directory or symlink
   fs.writeFileSync(path.join(dir,'.gitignore'),'*'+String.fromCharCode(10));
-  for(const item of ['tasks','reviews','testing','lessons']) fs.mkdirSync(path.join(dir,item));
+  for(const item of ['tasks','reviews','testing','lessons','handoffs']) fs.mkdirSync(path.join(dir,item));
   for(const item of ['project','technical-design','decisions'])
     fs.writeFileSync(path.join(dir,item+'.md'),'# '+item+'\n');
   const seats=p.designReview==='all'?p.platforms:['independent'];
@@ -22,7 +22,8 @@ function init(root,p=prefs.read()){
 function report(state,profile=prefs.read()){
   const p=prefs.validate(state.policy);
   const pending=[];
-  if (!require('node:util').isDeepStrictEqual(p,profile)) pending.push('Profile changed. Reconcile with the approved project policy before continuing.');
+  const effective=x=>({handoff:prefs.defaults.handoff,...x});
+  if (!require('node:util').isDeepStrictEqual(effective(p),effective(profile))) pending.push('Profile changed. Reconcile with the approved project policy before continuing.');
   const seats=p.designReview==='all'?p.platforms:['independent'];
   function inspect(item,required,label,isCode){
     const seen=new Set();

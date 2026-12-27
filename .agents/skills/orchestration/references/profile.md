@@ -19,7 +19,7 @@ Code always needs a fresh non-author session. **Platform** excludes every author
 
 ## Optional local record
 
-Use only when the user wants project files for coordination. Otherwise maintain the ledger in context or an approved tracker. Run from the orchestration skill folder with the chosen project root.
+For coordinated projects include [continuity](continuity.md) in the staffing proposal. Use only when the user wants project files for coordination. Otherwise maintain the ledger in context or an approved tracker. Run from the orchestration skill folder with the chosen project root.
 
 ```sh
 node scripts/workspace.cjs init "/path/to/project"
