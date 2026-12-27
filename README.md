@@ -1,5 +1,7 @@
 # Herdr Orchestration
 
+[![CI](https://github.com/ElliotCLawrence/herdr-orchestration-public/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ElliotCLawrence/herdr-orchestration-public/actions/workflows/ci.yml)
+
 Coordinate software projects across **Codex, Claude Code, and Google Antigravity**. One lead manages the work in Herdr. By default the team reviews one technical design from three perspectives, assigns each patch to a different platform for review, and brings release decisions back to you.
 
 <img src="docs/how-my-ai-team-works.png" width="560" alt="A person asks for a recipe app. One AI coordinates design, building and testing. A shared notebook lets another AI pick up the work when the first reaches its usage limit.">
@@ -28,6 +30,17 @@ This repository contains 12 portable Agent Skills. Six workers can be invoked di
 [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) and [GEMINI.md](GEMINI.md) point to the [shared guide](docs/agent-guide.md). Each reusable skill has its own SKILL.md. A fresh client can read the guide directly before setup.
 
 The orchestrator offers [portable instructions](.agents/skills/orchestration/references/project-instructions.md) when starting a new project. Choose all, some or none. The helper preserves existing files. Ask ?Where did we leave off?? for a read-only summary using available checkpoints and Git history. Local handoffs require separate setup.
+
+## Project dashboard
+
+Try a sample team in any terminal. For a project with local checkpoints, open a Herdr tab and run the second command with its path.
+
+```sh
+node .agents/skills/orchestration/scripts/dashboard.cjs --demo
+node .agents/skills/orchestration/scripts/dashboard.cjs "/path/to/project" --watch
+```
+
+The [dashboard](.agents/skills/orchestration/references/dashboard.md) shows recorded tasks, agents, blockers, reviews, handoffs and remaining subscription usage when known. Watch refreshes the local view every three seconds. It uses no model calls. Press Ctrl+C to exit.
 
 ## Choose how much help to use
 
@@ -63,7 +76,7 @@ Agents use fresh reported subscription data when available. There is no backgrou
 
 ## Set up a new computer
 
-The same Node commands run in PowerShell, Bash and Zsh. The setup and sync tests have passed on Windows and Ubuntu (WSL). Native macOS testing is pending. On macOS and Linux, extract the archive under your own home directory, preserving the hidden .agents folder. Use a normal user account, with the skill directories and ~/.cache on the same filesystem. The installer rejects symbolic links in managed directory paths and uses same-filesystem moves for rollback.
+The same Node commands run in PowerShell, Bash and Zsh. CI runs the test suite and dashboard demo on Windows, macOS and Ubuntu using Node 24. On macOS and Linux, extract the archive under your own home directory, preserving the hidden .agents folder. Use a normal user account, with the skill directories and ~/.cache on the same filesystem. The installer rejects symbolic links in managed directory paths and uses same-filesystem moves for rollback.
 
 See [the bootstrap checklist](.agents/skills/agent-setup/references/bootstrap.md) for the archive and GitHub paths. Run these commands from the extracted package or checkout with Node installed.
 
@@ -139,7 +152,13 @@ The lead can assign multiple roles to one host where independence permits. Each 
 4. **Verification.** The tester checks the integrated revision. A worker appearing idle does not prove its tests finished. The lead records missing coverage.
 5. **Release and learning.** The team prepares a release and asks before merging, pushing, opening a PR, tagging, publishing, or deploying. The Learner asks before writing persistent memory.
 
+## Development and releases
+
+[Public main](https://github.com/ElliotCLawrence/herdr-orchestration-public/tree/main) is the canonical version. Develop on feature branches, review the exact change in a pull request and wait for all three operating systems to pass before merging. Keep local preferences, credentials and project records outside version control. GitHub Actions tests pull requests and main updates with read-only repository permissions. It does not deploy or update installed skills.
+
 ## Sync changes to selected clients
+
+For routine updates, use a clean checkout of the public repository on main. Confirm the origin before pulling with `git pull --ff-only`. Use `node sync.cjs --check` to preview before applying changes. Never alternate sync between independent checkouts.
 
 Edit the skill folders in this checkout. From the repository root, run:
 

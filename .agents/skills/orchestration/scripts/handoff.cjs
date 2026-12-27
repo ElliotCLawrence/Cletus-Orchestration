@@ -55,6 +55,9 @@ function save(file,content){
 }
 function status(root,profile=prefs.read()){
   const {dir,run}=context(root,profile);
+  return {...ownership(dir),ledger:report(run,profile),workers:run.workers};
+}
+function ownership(dir){
   const folder=path.join(dir,'handoffs');
   const records=[],ignored=[];
   const lock=path.join(folder,'.ownership-lock');
@@ -67,7 +70,7 @@ function status(root,profile=prefs.read()){
     }
   }
   const locked=!!fs.lstatSync(lock,{throwIfNoEntry:false});
-  return {locked,ignored,ledger:report(run,profile),workers:run.workers,records};
+  return {locked,ignored,records};
 }
 function apply(root,input,profile=prefs.read()){
   const {key,action,actor,target,generation,summary,userApproval,quiescence,verified}=input;
@@ -151,4 +154,4 @@ if(require.main===module){
     }
   }catch(e){console.error(e.message);process.exitCode=2;}
 }
-module.exports={apply,status,fields};
+module.exports={apply,status,fields,ownership};

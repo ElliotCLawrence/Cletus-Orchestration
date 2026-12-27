@@ -19,6 +19,10 @@ Once the new root is ready, [offer portable project instructions](references/pro
 
 Read the [personal profile and run rules](references/profile.md) before recruitment. Direct role requests load just the [assigned skill](references/roles.md) and shared worker rules. Ordinary questions and solo tasks need no workers. For an eligible task, default to asking once before delegation. Explain the scope, expected workers and review rounds, usage uncertainty and cheaper option. Respect explicit requests and narrower budgets. No slots means no launches. Do not silently increase scope, worker limits or effort. Solo cannot claim independent verification.
 
+## Project dashboard
+
+For a team overview or watch request, use the [read-only dashboard](references/dashboard.md). During approved checkpointing keep tasks, worker states, blockers and approvals current. Record usage signals only when permitted. A dashboard request alone never authorizes delegation or creation of records.
+
 ## Project continuity
 
 For coordinated projects include [milestone checkpoints and subscription handoffs](references/continuity.md) in the staffing plan. Keep .orchestration/CURRENT.md up to date through the helper when local records are enabled. On resume or transfer, read that brief and check ownership status before directing agents. Never assume leadership from a pasted brief. Check fresh subscription signals before long work and at milestones. Context usage never triggers a transfer. Workers can transfer within approved scope. Ask before changing leads.
@@ -45,7 +49,7 @@ For the default Herdr desktop tabs setting, open [one named tab per new worker](
 
 ## Maintaining these skills
 
-When asked to update this workflow, edit the canonical `.agents/skills/` in the user's herdr-orchestration checkout (normally `~/git/herdr-orchestration`). Keep the TUI skill and both vendor manuals separate from local policy. Never treat another project's similarly named folder as the source. Run `node --test` and preview with `node sync.cjs --check` from the checkout. After verifying the intended changes, run `node sync.cjs` and repeat the preview to confirm all selected copies are current. If installed files diverged, preserve them and ask before replacing local edits. Report any sync failure separately from Git status. Synchronization is local and does not authorize a push.
+When asked to update this workflow, edit the canonical `.agents/skills/` in the verified ElliotCLawrence/herdr-orchestration-public checkout (normally `~/git/herdr-orchestration-public`). Keep the TUI skill and both vendor manuals separate from local policy. Never treat another project's similarly named folder as the source. Run `node --test` and preview with `node sync.cjs --check` from the checkout. For releases, use feature branches and reviewed pull requests. Wait for Windows, Ubuntu and macOS CI before merging. From verified public main after merge, run `node sync.cjs` and repeat the preview to confirm all selected copies are current. If installed files diverged, preserve them and ask before replacing local edits. Report any sync failure separately from Git status. Synchronization is local and does not authorize a push.
 
 ## Review and approval rules
 

@@ -4,7 +4,7 @@ For a coordinated project, include local checkpoints in the initial staffing pro
 
 ## A living project brief
 
-The lead owns **.orchestration/CURRENT.md**. Write the first checkpoint before delegating. Refresh after a plan change, assignment, significant decision, review, test result, ownership change or blocker, before long work and when pausing. Batch minor updates. The manual frequency setting limits routine updates to user requests. Always checkpoint before an agreed transfer. Keep the brief short and link to details by project-relative path and revision.
+Update the [dashboard fields](dashboard.md) alongside the brief. The lead owns **.orchestration/CURRENT.md**. Write the first checkpoint before delegating. Refresh after a plan change, assignment, significant decision, review, test result, ownership change or blocker, before long work and when pausing. Batch minor updates. The manual frequency setting limits routine updates to user requests. Always checkpoint before an agreed transfer. Keep the brief short and link to details by project-relative path and revision.
 
 | Field | What the next agent needs |
 | --- | --- |
