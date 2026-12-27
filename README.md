@@ -61,11 +61,34 @@ The lead can assign multiple roles to one host where independence permits. Each 
 4. **Verification.** The tester checks the integrated revision. A worker appearing idle does not prove its tests finished. The lead records missing coverage.
 5. **Release and learning.** The team prepares a release and asks before merging, pushing, opening a PR, tagging, publishing, or deploying. The Learner asks before writing persistent memory.
 
-## Troubleshooting and updates
+## Sync changes to all three clients
+
+Edit the two skill folders in this checkout. From the repository root, run:
+
+```sh
+node sync.cjs
+```
+
+This one-way sync uses the current working tree, including uncommitted files. It installs missing skills and replaces unchanged older copies with the repository versions, including new or removed reference files. It leaves other skills alone. Open a fresh session in each client after updating.
+
+| Command | Behavior |
+| --- | --- |
+| `node sync.cjs --check` | Preview all six destinations without writing. Exit 0 means current, 1 means differences, and 2 means an error. |
+| `node sync.cjs` | Check for local edits, stage changes, back up previous folders, install and verify. |
+| `node sync.cjs --replace-local` | After reviewing differences, explicitly back up and replace even locally edited copies. |
+| `node --test test/sync.test.cjs` | Exercise the sync in temporary directories. |
+
+The first successful sync or all-client install records the baseline in `~/.cache/herdr-orchestration/installed.json`. Run it before editing if you have an older installation. Missing history or unexpected local edits stop the entire update when existing copies differ. Review those changes and move anything worth keeping into the repository before replacing copies.
+
+Previous versions are retained under `~/.cache/herdr-orchestration/backups/<run>/` with their original paths relative to home. A failed update attempts to restore changed folders. If manual recovery is needed, compare the backup with the destination before restoring it. A leftover `sync.lock` directory after an interruption should be inspected only after confirming no sync is running.
+
+Sync never pulls, commits, pushes, or starts a background process. To receive updates on another machine, pull the reviewed changes in that checkout and run `node sync.cjs`.
+
+## Troubleshooting
 
 - **Outside Herdr** — Start the lead client inside a Herdr pane. Never set `HERDR_ENV` manually. See [Herdr coordination](.agents/skills/orchestration/references/herdr.md).
 - **Missing client** — Confirm that the client is installed, signed in, and available to the shell in the pane. Installing a skill alone cannot start a client.
-- **Existing skill differs** — The installer stops to protect local edits. Compare the installed folder with the repository, back up any changes, then replace the intended folder and rerun the installer to verify. Identical installs are safe to repeat. Pulling this repository does not update installed copies.
+- **Existing skill differs** — Use `node sync.cjs --check` to identify the affected client and skill. Install-only commands never replace differing copies.
 - **Version mismatch** — The bundled official skill came from `herdr --skill` in Herdr 0.9.5 for Windows. Compare it with the output of your installed version before updating. Keep workflow customizations in the orchestration folder.
 
 These skills guide agent behavior. Enforce required reviews and deployment restrictions through your repository and CI settings when you need independent enforcement.

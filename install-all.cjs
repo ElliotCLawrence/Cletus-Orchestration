@@ -1,6 +1,7 @@
-const install = require('./install-codex.cjs');
-const path = require('node:path');
-const home = require('node:os').homedir();
-for (const directory of ['.agents/skills', '.claude/skills', '.gemini/config/skills']) {
-  install(path.join(home, directory));
+// Record the initial baseline without replacing any differing installation.
+try {
+  require('./sync.cjs')({installOnly:true});
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 2;
 }

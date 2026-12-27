@@ -27,6 +27,10 @@ Wait for their choice before creating files, initializing or cloning a repositor
 
 For a worker assignment, read the applicable section in [role instructions](references/roles.md). If the skill is unavailable to a worker, the lead includes that section and the relevant constraints in the dispatch. Roles describe responsibilities. Any supported host can perform any role.
 
+## Maintaining these skills
+
+When asked to update this workflow, edit the canonical `.agents/skills/orchestration/` in the user's herdr-orchestration checkout (normally `~/git/herdr-orchestration`). Keep vendor instructions in `.agents/skills/herdr/` separate. Never treat another project's similarly named folder as the source. Run `node --test test/sync.test.cjs` and preview with `node sync.cjs --check` from the checkout. After verifying the intended changes, run `node sync.cjs` and repeat the preview to confirm all six copies are current. If installed files diverged, preserve them and ask before replacing local edits. Report any sync failure separately from Git status. Synchronization is local and does not authorize a push.
+
 ## Review and approval rules
 
 Apply the [review protocol](references/review.md) before dispatching. These rules apply across hosts, including when more than one role runs in a single session.

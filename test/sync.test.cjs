@@ -1,0 +1,107 @@
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const sync = require('../sync.cjs');
+
+function fixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'skill sync '));
+  t.after(() => fs.rmSync(root, {recursive:true, force:true}));
+  const home = path.join(root, 'home');
+  const repo = path.join(root, 'source');
+  const source = path.join(repo, '.agents/skills');
+  const targets = ['.agents/skills','.claude/skills','.gemini/config/skills'].map(p => path.join(home,p));
+  const state = path.join(home, '.cache/herdr-orchestration');
+  fs.cpSync(path.join(__dirname,'../.agents/skills'),source,{recursive:true});
+  return {home, source, targets, state, run: opts=>sync({home,repo,log:()=>{},...opts})};
+}
+
+test('preview is read-only, fresh install is repeatable, and unrelated skills survive', t=>{
+  const {home,run,targets} = fixture(t);
+  assert.equal(run({check:true}),6);
+  assert(!fs.existsSync(home));
+  run();
+  fs.writeFileSync(path.join(targets[1],'unrelated'),'preserve');
+  run();
+  assert.equal(run({check:true}),0);
+  assert.equal(fs.readFileSync(path.join(targets[1],'unrelated'),'utf8'),'preserve');
+});
+
+test('repository additions, edits and removals propagate, with backups', t=>{
+  const {source,run,targets,state,home} = fixture(t);
+  run();
+  const folder = 'orchestration/references';
+  fs.writeFileSync(path.join(source,folder,'new.md'),'new');
+  fs.appendFileSync(path.join(source,folder,'roles.md'),'updated');
+  fs.unlinkSync(path.join(source,folder,'design.md'));
+  assert.equal(run({check:true}),3);
+  run();
+  assert.equal(run({check:true}),0);
+  const backups = path.join(state,'backups');
+  const backup = path.join(backups,fs.readdirSync(backups)[0]);
+  for(const target of targets) {
+    assert(!fs.existsSync(path.join(target,folder,'design.md')));
+    assert.equal(fs.readFileSync(path.join(target,folder,'new.md'),'utf8'),'new');
+    assert(fs.readFileSync(path.join(target,folder,'roles.md'),'utf8').endsWith('updated'));
+    assert(fs.existsSync(path.join(backup,path.relative(home,target),folder,'design.md')));
+  }
+});
+
+test('one local edit blocks every update until explicitly backed up and replaced', t=>{
+  const {run,source,targets,state} = fixture(t);
+  run();
+  const extra = path.join(targets[2],'herdr','mine.md');
+  fs.writeFileSync(extra,'private edit');
+  fs.appendFileSync(path.join(source,'herdr/SKILL.md'),'revision');
+  assert.throws(()=>run(),/No skills changed/);
+  assert.equal(run({check:true}),3);
+  assert.equal(fs.readFileSync(extra,'utf8'),'private edit');
+  run({replace:true});
+  assert.equal(run({check:true}),0);
+  const backups = path.join(state,'backups');
+  assert.equal(fs.readFileSync(path.join(backups,fs.readdirSync(backups)[0],'.gemini/config/skills/herdr/mine.md'),'utf8'),'private edit');
+});
+
+test('install-only preserves older versions and sync refuses untracked differences', t=>{
+  const {source,run,state} = fixture(t);
+  run({installOnly:true});
+  fs.appendFileSync(path.join(source,'orchestration/SKILL.md'),'revision');
+  assert.throws(()=>run({installOnly:true}),/No skills changed/);
+  fs.unlinkSync(path.join(state,'installed.json'));
+  assert.throws(()=>run(),/No skills changed/);
+  assert.equal(run({check:true}),3);
+});
+
+test('a failed move rolls all clients back to their previous versions', t=>{
+  const {run,source,targets} = fixture(t);
+  run();
+  const before = fs.readFileSync(path.join(source,'orchestration/SKILL.md'));
+  fs.appendFileSync(path.join(source,'orchestration/SKILL.md'),'changed');
+  const rename = fs.renameSync;
+  let fail = true;
+  fs.renameSync = (a,b)=>{
+    if (fail && b===path.join(targets[2],'orchestration')) {
+      fail=false;
+      throw Error('simulated busy folder');
+    }
+    return rename(a,b);
+  };
+  try { assert.throws(()=>run(),/busy folder/); }
+  finally { fs.renameSync=rename; }
+  for(const target of targets) assert.deepEqual(fs.readFileSync(path.join(target,'orchestration/SKILL.md')),before);
+  run();
+  assert.equal(run({check:true}),0);
+});
+
+test('missing source, links and concurrent runs fail safely', t=>{
+  const {run,source,state,targets} = fixture(t);
+  run();
+  fs.mkdirSync(path.join(state,'sync.lock'));
+  assert.throws(()=>run(),/EEXIST/);
+  fs.rmdirSync(path.join(state,'sync.lock'));
+  fs.symlinkSync(source,path.join(targets[1],'herdr','alias'),'junction');
+  assert.throws(()=>run({replace:true}),/link or special/);
+  fs.unlinkSync(path.join(source,'herdr/SKILL.md'));
+  assert.throws(()=>run(),/invalid source/);
+});
