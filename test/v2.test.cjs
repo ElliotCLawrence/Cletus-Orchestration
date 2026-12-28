@@ -93,3 +93,73 @@ test('resume checks authors, exact revisions, profile drift, waivers and usage',
   r.verdict='waived';
   assert.equal(report().pending.length,1);
 });
+
+test('team mode permits configured cap of seven while preserving defaults, approval separation and runCap',t=>{
+  const raised=profile({maxWorkers:7});
+  assert.equal(p.capacity(profile(),{approved:true,size:'feature'}).limit,4);
+  assert.deepEqual(
+    {mode:p.capacity(raised,{approved:true,size:'feature'}).mode,
+     limit:p.capacity(raised,{approved:true,size:'feature'}).limit,
+     slots:p.capacity(raised,{approved:true,mode:'team',active:6}).slots},
+    {mode:'team',limit:7,slots:1}
+  );
+  assert.equal(p.capacity(raised,{approved:true,mode:'team',active:7}).slots,0);
+  assert.equal(p.capacity(raised,{approved:true,size:'quick'}).limit,0);
+  assert.equal(p.capacity(raised,{approved:true,size:'small'}).limit,1);
+  assert.equal(p.capacity(raised,{size:'feature'}).slots,0);
+  assert.equal(p.capacity(raised,{maxWorkers:3}).limit,3);
+  assert.equal(p.capacity(raised,{maxWorkers:3}).slots,0);
+  assert.equal(p.capacity(raised,{approved:true,maxWorkers:3,active:1}).slots,2);
+  // Team delegation approval alone (approved, explicit, or automatic) never raises cap above profile.
+  assert.throws(()=>p.capacity(profile(),{maxWorkers:7}),/Explicit cap approval/);
+  assert.throws(()=>p.capacity(profile(),{approved:true,maxWorkers:7}),/Explicit cap approval/);
+  assert.throws(()=>p.capacity(profile(),{explicit:true,maxWorkers:50}),/Explicit cap approval/);
+  assert.throws(()=>p.capacity(profile({activation:'automatic'}),{maxWorkers:7}),/Explicit cap approval/);
+  assert.throws(()=>p.capacity(profile({activation:'explicit'}),{approved:true,maxWorkers:7}),/Explicit cap approval/);
+  // Cap approval alone does not bypass team delegation approval.
+  assert.equal(p.capacity(profile(),{capApproved:true,maxWorkers:7}).decision,'ask');
+  assert.equal(p.capacity(profile(),{capApproved:true,maxWorkers:7}).slots,0);
+  assert.equal(p.capacity(profile({activation:'explicit'}),{approved:true,capApproved:true,maxWorkers:7}).slots,0);
+  assert.equal(p.capacity(profile({activation:'explicit'}),{explicit:true,capApproved:true,mode:'team',maxWorkers:7,active:5}).slots,2);
+  assert.equal(p.capacity(profile(),{approved:true,capApproved:true,mode:'team',maxWorkers:7,active:6}).slots,1);
+  for(const bad of [0,-1,1.5,'7']) assert.throws(()=>p.capacity(profile(),{approved:true,capApproved:true,maxWorkers:bad}),/positive worker limit/);
+  // Cap excludes the single head manager and counts all task managers, leaf workers and pending reservations.
+  const root=temp(t), state=workspace.init(root,raised);
+  const authors=[{host:'codex',session:'author'}];
+  const clear=host=>({seat:host,host,session:host,verdict:'clear',revision:'v1',evidence:'checks'});
+  state.design={revision:'v1',authors,reviews:p.hosts.map(clear)};
+  state.workers=[
+    {host:'codex',role:'task-manager',status:'working'},
+    {host:'claude',role:'task-manager',status:'working'},
+    {host:'agy',role:'builder',status:'working'},
+    {host:'agy',role:'builder',status:'working'},
+    {host:'codex',role:'builder',status:'working'},
+    {host:'claude',role:'reviewer',status:'pending'},
+    {host:'agy',role:'tester',status:'working'},
+    {host:'agy',role:'builder',status:'closed'}
+  ];
+  assert.equal(workspace.report(state,raised).active,7);
+  assert.equal(workspace.report(state,raised).limit,7);
+  assert.deepEqual(workspace.report(state,raised).pending,[]);
+  state.workers.push({host:'codex',role:'tester',status:'working'});
+  assert.ok(workspace.report(state,raised).pending.includes('Worker limit exceeded'));
+  // Run-specific cap stored outside policy works for raises (with approval) and narrower caps.
+  const root2=temp(t), base=profile(), runState=workspace.init(root2,base);
+  runState.design={revision:'v1',authors,reviews:p.hosts.map(clear)};
+  runState.workers=Array.from({length:5},()=>({host:'agy',role:'builder',status:'working'}));
+  runState.runCap={maxWorkers:7};
+  const unapproved=workspace.report(runState,base);
+  assert.equal(unapproved.limit,4);
+  assert.ok(unapproved.pending.includes('Run worker cap raise needs explicit approval'));
+  assert.ok(unapproved.pending.includes('Worker limit exceeded'));
+  runState.runCap={maxWorkers:7,approval:'User raised run cap to 7 in D2'};
+  const approvedRaise=workspace.report(runState,base);
+  assert.equal(approvedRaise.limit,7);
+  assert.deepEqual(approvedRaise.pending,[]);
+  runState.runCap={maxWorkers:3};
+  const narrowed=workspace.report(runState,base);
+  assert.equal(narrowed.limit,3);
+  assert.ok(narrowed.pending.includes('Worker limit exceeded'));
+  runState.runCap={maxWorkers:0};
+  assert.throws(()=>workspace.report(runState,base),/Invalid runCap/);
+});

@@ -26,8 +26,9 @@ function tab({lead,layout,folder,ticket,launchId,task,request,seat}) {
   const name = [ticket,worker.role,worker.host,launchId].join(' ');
   const duplicate = t => {
     const parts = (t.name || '').trim().split(/\s+/);
-    return parts.length === 4 && parts[0] === ticket && parts[1] === worker.role &&
-      parts[3] === launchId && (!panel || parts[2] === seat);
+    if (parts.length !== 4 || parts[0] !== ticket || parts[1] !== worker.role) return false;
+    if (worker.role === 'task-manager') return true;
+    return parts[3] === launchId && (!panel || parts[2] === seat);
   };
   if (layout.spaces.some(s=>s.tabs.some(duplicate))) throw Error('Reconcile existing tab before launch');
   return {notes, payload:{space:matches[0].id, folder, name, focus:false, argv:[worker.host,...worker.args], task}};

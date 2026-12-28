@@ -50,8 +50,19 @@ function report(state,profile=prefs.read()){
   }
   inspect(state.design,seats,'design',false);
   for(const item of state.patches) inspect(item,['independent'],item.ticket||'patch',true);
+  let limit=p.maxWorkers;
+  if(state.runCap!==undefined){
+    const rc=state.runCap;
+    assert(rc && typeof rc==='object' && !Array.isArray(rc) &&
+      Object.keys(rc).every(k=>['maxWorkers','approval'].includes(k)) &&
+      Number.isSafeInteger(rc.maxWorkers) && rc.maxWorkers>=1,'Invalid runCap');
+    if(rc.maxWorkers>p.maxWorkers){
+      if(text(rc.approval)) limit=rc.maxWorkers;
+      else pending.push('Run worker cap raise needs explicit approval');
+    }else limit=rc.maxWorkers;
+  }
   const active=state.workers.filter(w=>w.status!=='closed').length;
-  if(active>p.maxWorkers) pending.push('Worker limit exceeded');
+  if(active>limit) pending.push('Worker limit exceeded');
   const usage={};
   for(const w of state.workers){
     assert(prefs.hosts.includes(w.host),'Unknown worker platform');
@@ -59,7 +70,7 @@ function report(state,profile=prefs.read()){
     if(w.tokens==null) entry.unknown++;
     else {assert(Number.isSafeInteger(w.tokens)&&w.tokens>=0,'Invalid token count');entry.reportedTokens+=w.tokens;}
   }
-  return {pending,active,usage,reminder:'Check the actual diff, review evidence, live workers, acceptance tests and approvals. No release authority.'};
+  return {pending,active,limit,usage,reminder:'Check the actual diff, review evidence, live workers, acceptance tests and approvals. No release authority.'};
 }
 if(require.main===module){
   try{

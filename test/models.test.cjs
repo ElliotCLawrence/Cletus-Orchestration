@@ -212,3 +212,53 @@ test('tab creation requires activation and an explicit available slot',()=>{
   input.request.run={active:1,approved:true,mode:'pair'};
   assert.throws(()=>tab(input),/slot/);
 });
+
+test('task-manager enforces min cap, single manager per slice, separate cap approval, and blocks second orchestrator',t=>{
+  const tm=pick({role:'task-manager'});
+  assert.deepEqual([tm.role,tm.skill,tm.host,tm.model,tm.effort],['task-manager','orchestration','codex','gpt-6.3-astra','low']);
+  const economy=plan({role:'task-manager'},policy,now,{...settings.defaults,strategy:'economy'}).assignments[0];
+  assert.deepEqual([economy.host,economy.model,economy.effort],['agy','gemini-helium','low']);
+  const quality=plan({role:'task-manager'},policy,now,{...settings.defaults,strategy:'quality'}).assignments[0];
+  assert.deepEqual([quality.host,quality.model,quality.effort],['codex','gpt-6.3-astra','high']);
+  const codexOnly=signals({claude:{available:false},agy:{available:false},codex:{available:true,quota:'ok',models:{'gpt-6.2-sol':['low']}}});
+  assert.equal(pick({role:'task-manager',prefer:'sol62',level:'low',signals:codexOnly}),undefined);
+  // Minimum cap for hierarchy: solo, pair and narrow caps < 4 stay flat.
+  assert.throws(()=>plan({role:'task-manager',run:{explicit:true,mode:'pair'}},policy,now),/at least 4/);
+  assert.throws(()=>plan({role:'task-manager',run:{explicit:true,size:'quick'}},policy,now),/at least 4/);
+  assert.throws(()=>plan({role:'task-manager',run:{explicit:true,maxWorkers:3}},policy,now),/at least 4/);
+  // Run cap raise requires separate capApproved and emits a clear note.
+  const input={...fixture(),ticket:'S1',request:{role:'task-manager',run:{explicit:true,capApproved:true,mode:'team',maxWorkers:7,active:6}}};
+  const {payload,notes}=tab(input);
+  assert.equal(payload.name,'S1 task-manager codex r7a');
+  assert.deepEqual(payload.argv,['codex','--no-daemon','--model','gpt-6.3-astra','-c','model_reasoning_effort=low']);
+  assert.ok(notes.some(n=>n.includes('cap 7') && n.includes('profile cap 4')));
+  // At most one task-manager tab per slice/ticket, even with a new launchId or host.
+  input.layout.spaces[1].tabs.push({name:payload.name,terminals:[]});
+  assert.throws(()=>tab({...input,launchId:'r7b',request:{...input.request,host:'claude'}}),/existing tab/);
+  // Second project orchestrator tab remains blocked.
+  assert.throws(()=>tab({...input,request:{role:'orchestrator',run:{explicit:true,capApproved:true,mode:'team',maxWorkers:7,active:0}}}),/No eligible worker/);
+  const fs=require('node:fs');
+  const home=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'plan7-'));
+  t.after(()=>fs.rmSync(home,{recursive:true,force:true}));
+  const run=(...args)=>spawnSync(process.execPath,[require.resolve('../.agents/skills/orchestration/scripts/plan.cjs'),...args],
+    {encoding:'utf8',env:{...process.env,HOME:home,USERPROFILE:home}});
+  assert.equal(run('builder','--mode','team','--max-workers','7').status,2);
+  assert.equal(run('builder','--mode','team','--max-workers','7','--explicit').status,2);
+  const ok=run('task-manager','--mode','team','--active','5','--max-workers','7','--cap-approved','--explicit');
+  assert.equal(ok.status,0,ok.stderr);
+  const parsed=JSON.parse(ok.stdout);
+  assert.equal(parsed.dispatch.limit,7);
+  assert.equal(parsed.dispatch.slots,2);
+  assert.equal(parsed.assignments[0].skill,'orchestration');
+  assert.ok(parsed.notes.some(n=>n.includes('cap 7') && n.includes('profile cap 4')));
+});
+
+test('reserved seventh worker launches when active excludes its own reservation, while unreserved eighth is blocked',()=>{
+  // Cap 7 excluding head: 6 running + 1 reservation for this 7th worker => active excludes this reservation (6).
+  const seventh={...fixture(),ticket:'R7',launchId:'r7c',request:{role:'reviewer',authors:['codex'],run:{explicit:true,capApproved:true,mode:'team',maxWorkers:7,active:6}}};
+  const {payload}=tab(seventh);
+  assert.equal(payload.name,'R7 reviewer claude r7c');
+  // Unreserved 8th worker sees all 7 active/reserved workers => active 7 => blocked with 0 slots.
+  const eighth={...fixture(),ticket:'B8',launchId:'r7d',request:{role:'builder',run:{explicit:true,capApproved:true,mode:'team',maxWorkers:7,active:7}}};
+  assert.throws(()=>tab(eighth),/slot/);
+});

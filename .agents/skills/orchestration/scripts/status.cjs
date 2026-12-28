@@ -10,9 +10,10 @@ const ADDRESS_RE = /^t[a-z0-9]+$/;
 const IDENTITY_FIELDS = ['name', 'parent', 'pid', 'created_ms'];
 const LIMITS = [
   'Read-only status only; no approval, send, wait, kill, rm, or history read.',
-  'Receipt checks verify scoped fields (name, parent, pid, created_ms) only; they do not prove caller identity or task completion.',
-  'In run.json ({workers:[...]}), coreName is the Core terminal name, name is the desktop tab name, and closed workers are skipped.',
-  'Exit codes: 0 ok (no mismatch/missing/unavailable), 1 mismatch/missing/unavailable, 2 invalid input.'
+  'Receipt checks verify scoped fields (name, parent, pid, created_ms) only; they do not prove caller identity, task completion, or absence of pasted unsent drafts.',
+  'In run.json ({workers:[...]}), coreName is the Core terminal name, name is the desktop tab name, closed workers are skipped, and pending reservations without an address are skipped (reported in skippedPending).',
+  'attention flags blocked, error, unsent first message, unexpected finished state, receipt mismatch, or unavailable terminal; inspect screen with hc read --lines 0 for attention items, post-send checks, or idle workers without handoffs.',
+  'Exit codes: 0 ok (no attention/mismatch/missing/unavailable), 1 attention/mismatch/missing/unavailable, 2 invalid input.'
 ];
 
 const valid = (ok, msg) => { if (!ok) throw new Error(msg); };
@@ -25,10 +26,15 @@ function parseReceipts(data) {
   valid(list !== null, 'Receipts must be a JSON array or {"workers":[...]}');
   const entries = [];
   let skippedClosed = 0;
+  let skippedPending = 0;
   for (const entry of list) {
     valid(isRecord(entry), 'Each receipt must be an object');
     if (fromRun && entry.status === 'closed') {
       skippedClosed++;
+      continue;
+    }
+    if (fromRun && entry.status === 'pending' && (entry.address === undefined || entry.address === null)) {
+      skippedPending++;
       continue;
     }
     valid(typeof entry.address === 'string' && ADDRESS_RE.test(entry.address), 'Invalid terminal address');
@@ -62,6 +68,7 @@ function parseReceipts(data) {
     entries.push(receipt);
   }
   entries.skippedClosed = skippedClosed;
+  entries.skippedPending = skippedPending;
   return entries;
 }
 
@@ -72,6 +79,7 @@ function parseTargets(value) {
   for (const id of ids) valid(ADDRESS_RE.test(id), `Invalid terminal address: ${id}`);
   const entries = ids.map(address => ({address, unverifiedTarget: true}));
   entries.skippedClosed = 0;
+  entries.skippedPending = 0;
   return entries;
 }
 
@@ -119,6 +127,7 @@ function summarize(entries, getRecord, options = {}) {
   valid(entries.length <= max, `Scoped target count (${entries.length}) exceeds max (${max})`);
   const seen = new Set();
   const workers = [];
+  const attention = [];
   let failed = false;
   for (const entry of entries) {
     valid(!seen.has(entry.address), `Duplicate target address: ${entry.address}`);
@@ -132,31 +141,47 @@ function summarize(entries, getRecord, options = {}) {
       if (!isRecord(rec)) throw Object.assign(new Error('invalid-response'), {code: 'invalid-response'});
     } catch (e) {
       failed = true;
+      const errCode = String(e.code || e.status || 'unavailable');
       workers.push({
         ...base,
         state: 'unavailable',
         status: 'unknown',
         receipt: entry.unverifiedTarget ? 'unverified' : 'missing',
         mismatches: [],
-        error: String(e.code || e.status || 'unavailable')
+        error: errCode
       });
+      attention.push({...base, reasons: ['unavailable'], error: errCode});
       continue;
     }
     const {receipt, mismatches} = checkReceipt(entry, rec);
-    if (receipt === 'mismatch') failed = true;
+    const state = typeof rec.state === 'string' ? rec.state : 'unknown';
+    const status = observedStatus(rec);
     const row = {
       ...base,
       name: rec.name === null || typeof rec.name === 'string' ? rec.name : null,
-      state: typeof rec.state === 'string' ? rec.state : 'unknown',
-      status: observedStatus(rec),
+      state,
+      status,
       receipt,
       mismatches
     };
+    const reasons = [];
+    if (receipt === 'mismatch') reasons.push('receipt_mismatch');
+    if (state === 'finished') reasons.push('finished');
+    if (status === 'blocked' || status === 'error') reasons.push(status);
     if (isRecord(rec.first_message) && typeof rec.first_message.sent === 'boolean') {
       row.firstMessageSent = rec.first_message.sent;
-      if (rec.first_message.sent === false && typeof rec.first_message.reason === 'string') {
-        row.firstMessageReason = rec.first_message.reason;
+      if (rec.first_message.sent === false) {
+        reasons.push('first_message_unsent');
+        if (typeof rec.first_message.reason === 'string') {
+          row.firstMessageReason = rec.first_message.reason;
+        }
       }
+    }
+    if (reasons.length) {
+      failed = true;
+      const item = {...base, reasons};
+      if (row.firstMessageReason !== undefined) item.firstMessageReason = row.firstMessageReason;
+      attention.push(item);
     }
     workers.push(row);
   }
@@ -164,7 +189,9 @@ function summarize(entries, getRecord, options = {}) {
     checkedAt: (options.now ?? new Date()).toISOString(),
     mode: 'read-only',
     skippedClosed: entries.skippedClosed || 0,
+    skippedPending: entries.skippedPending || 0,
     ok: !failed,
+    attention,
     workers,
     limits: LIMITS
   };
@@ -173,7 +200,7 @@ function summarize(entries, getRecord, options = {}) {
 if (require.main === module) {
   const args = process.argv.slice(2);
   if (args.length === 0 || args[0] === '--help') {
-    console.log('node status.cjs (--receipts FILE | --targets t1y,t1z) [--snapshot FILE] [--max 1..32]\nExit: 0 ok, 1 mismatch/missing/unavailable, 2 invalid input');
+    console.log('node status.cjs (--receipts FILE | --targets t1y,t1z) [--snapshot FILE] [--max 1..32]\nExit: 0 ok, 1 attention/mismatch/missing/unavailable, 2 invalid input');
   } else {
     try {
       const opts = {};

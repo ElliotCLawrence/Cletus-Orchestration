@@ -7,12 +7,13 @@ const prefs=require('./preferences.cjs');
 const {report}=require('./workspace.cjs');
 const check=(ok,msg)=>{if(!ok) throw Error(msg);};
 const text=x=>typeof x==='string' && !!x.trim();
-const roles=['designer','builder','reviewer','tester','learner','release'];
+const roles=['task-manager','designer','builder','reviewer','tester','learner','release'];
 const fields=['objective','plan','design','revision','progress','agents','decisions','reviews','tests','approvals','next'];
 const effective=prefs.projectPolicy;
 function validateKey(key){
-  check(key==='orchestrator'||(typeof key==='string' && roles.includes(key.split('-')[0]) &&
-    /^[a-z]+-[a-z0-9][a-z0-9_-]{0,63}$/.test(key)),'Use orchestrator or lowercase role-ticket');
+  check(key==='orchestrator'||(typeof key==='string' &&
+    roles.some(r=>key.startsWith(r+'-') && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(key.slice(r.length+1)))),
+    'Use orchestrator or lowercase role-ticket');
 }
 function directory(dir,create=false){
   if(create&&!fs.existsSync(dir)) fs.mkdirSync(dir,{mode:0o700});

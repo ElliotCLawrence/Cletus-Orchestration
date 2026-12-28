@@ -47,13 +47,18 @@ function save(p,home){
   fs.writeFileSync(tmp,JSON.stringify(p,null,2)+'\n',{flag:'wx',mode:0o600});
   fs.renameSync(tmp,f);
 }
-function capacity(p,{size='feature',mode=p.execution,approved=false,explicit=false,active=0}={}){
+function capacity(p,{size='feature',mode=p.execution,approved=false,explicit=false,active=0,maxWorkers,capApproved=false}={}){
   validate(p);
   const sizes={quick:'solo',small:'pair',feature:'team',project:'full'};
   if(!Object.hasOwn(sizes,size)||!options.execution.includes(mode)||!Number.isSafeInteger(active)||active<0)
     throw Error('Invalid work size, mode or active count');
+  if(maxWorkers!==undefined && (!Number.isSafeInteger(maxWorkers)||maxWorkers<1))
+    throw Error('Choose a positive worker limit');
+  if(maxWorkers!==undefined && maxWorkers>p.maxWorkers && capApproved!==true)
+    throw Error('Explicit cap approval required to raise worker cap above profile');
   if(mode==='adaptive') mode=sizes[size];
-  const limit=Math.min(p.maxWorkers,{solo:0,pair:1,team:4,full:p.maxWorkers}[mode]);
+  const cap=maxWorkers===undefined?p.maxWorkers:maxWorkers;
+  const limit=Math.min(cap,{solo:0,pair:1,team:cap,full:cap}[mode]);
   const decision=!limit?'solo':explicit===true?'authorized':p.activation==='explicit'?'explicit-only':
     approved===true||p.activation==='automatic'?'authorized':'ask';
   return {mode,decision,limit,slots:decision==='authorized'?Math.max(0,limit-active):0,visibility:p.visibility};

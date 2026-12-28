@@ -6,7 +6,7 @@ const settings = require('./preferences.cjs');
 const policy = require('../config/models.json');
 const hosts = ['codex', 'claude', 'agy'];
 const efforts = ['low', 'medium', 'high', 'xhigh'];
-const roles = ['orchestrator','designer','builder','reviewer','tester','learner','release','design-review'];
+const roles = ['orchestrator','task-manager','designer','builder','reviewer','tester','learner','release','design-review'];
 const valid = (ok, message) => { if (!ok) throw new Error(message); };
 const record = value => value && typeof value === 'object' && !Array.isArray(value);
 const keys = (obj, allowed) => valid(record(obj) && Object.keys(obj).every(k => allowed.includes(k)), 'Invalid or unknown field');
@@ -84,20 +84,26 @@ function plan(request, p = policy, now = Date.now(), prefs = settings.read()) {
     valid(authorModels.length > 0 && authors.every(h=>Object.values(p.models).some(m=>m.host===h && authorModels.includes(m.id))), 'List actual base model IDs for all authors');
   }
   const run = request.run ?? {};
-  keys(run,['active','approved','explicit','size','mode']);
+  keys(run,['active','approved','explicit','size','mode','maxWorkers','capApproved']);
   const dispatch = settings.capacity(prefs,run);
+  valid(role !== 'task-manager' || dispatch.limit >= 4, 'Task managers require team or full mode with a worker cap of at least 4; keep smaller runs flat');
   const notes = [];
+  if (run.maxWorkers !== undefined && run.maxWorkers !== prefs.maxWorkers) {
+    notes.push(run.maxWorkers > prefs.maxWorkers
+      ? `Run worker cap ${run.maxWorkers} raised above profile cap ${prefs.maxWorkers} with explicit cap approval (excluding head manager).`
+      : `Run worker cap ${run.maxWorkers} narrowed below profile cap ${prefs.maxWorkers} (excluding head manager).`);
+  }
   if (prefs.codeReview !== 'platform') notes.push('Independent review requires a fresh, non-author session. Verify session identities before acceptance.');
   const evidence = signals(request.signals,p,now,notes);
   const usage={};
   for(const h of prefs.platforms) usage[h]=pressure(evidence[h]||{},prefs.handoff||settings.defaults.handoff);
   const panel = role === 'design-review';
   const complex = role === 'builder' && ['high','xhigh'].includes(level);
-  const rule = p.balanced[panel ? 'reviewer' : complex ? 'complexBuilder' : role];
+  const rule = p.balanced[panel ? 'reviewer' : role === 'task-manager' ? 'orchestrator' : complex ? 'complexBuilder' : role];
   valid(rule,'Missing role settings');
   const strategy = prefs.strategy==='adaptive' ? p.mode : prefs.strategy;
   const effort = level ?? (strategy==='quality' ? 'high' :
-    strategy==='economy' && ['orchestrator','learner'].includes(role) ? 'low' : rule.effort);
+    strategy==='economy' && ['orchestrator','task-manager','learner'].includes(role) ? 'low' : rule.effort);
   if (['reviewer','designer','design-review'].includes(role)) {
     valid(efforts.indexOf(effort) >= efforts.indexOf('high'),'Design and review require at least high effort');
   }
@@ -130,7 +136,7 @@ function plan(request, p = policy, now = Date.now(), prefs = settings.read()) {
       continue;
     }
     const {key,h,id,live} = best;
-    assignments.push({role,skill:role==='orchestrator'?'orchestration':'agent-'+(panel?'reviewer':role),freshSession:review || panel,
+    assignments.push({role,skill:['orchestrator','task-manager'].includes(role)?'orchestration':'agent-'+(panel?'reviewer':role),freshSession:review || panel,
       wave:dispatch.slots ? 1+Math.floor(assignments.length/dispatch.slots) : null,host:h,model:id,effort,quota:live.quota || 'unknown',
       basis:adaptive && key === prefer ? 'verified preference' : 'role order after constraints',
       args:argsFor(h,id,effort)});
@@ -143,17 +149,23 @@ function plan(request, p = policy, now = Date.now(), prefs = settings.read()) {
 if (require.main === module) {
   const [role,...args] = process.argv.slice(2);
   if (role === '--help') {
-    console.log('node plan.cjs ROLE [--authors codex,claude] [--host agy] [--level low|medium|high|xhigh] [--signals file.json] [--prefer alias] [--author-models id,id] [--size quick|small|feature|project] [--mode solo|pair|team|full] [--active count] [--approved | --explicit]\nRoles: '+roles.join(', '));
+    console.log('node plan.cjs ROLE [--authors codex,claude] [--host agy] [--level low|medium|high|xhigh] [--signals file.json] [--prefer alias] [--author-models id,id] [--size quick|small|feature|project] [--mode solo|pair|team|full] [--active count] [--max-workers count] [--cap-approved] [--approved | --explicit]\nRoles: '+roles.join(', '));
   } else {
     try {
       const request = {role,run:{}};
       for (let i=0;i<args.length;i++) {
         const flag=args[i];
-        if (['--approved','--explicit'].includes(flag)) {request.run[flag.slice(2)]=true; continue;}
+        if (['--approved','--explicit','--cap-approved'].includes(flag)) {
+          const key=flag==='--cap-approved'?'capApproved':flag.slice(2);
+          valid(!Object.hasOwn(request.run,key),'Repeated run option');
+          request.run[key]=true;
+          continue;
+        }
         const value=args[++i];
-        if (['--mode','--size','--active'].includes(flag)) {
-          valid(value && !Object.hasOwn(request.run,flag.slice(2)),'Missing or repeated run option');
-          request.run[flag.slice(2)]=flag==='--active'?Number(value):value;
+        if (['--mode','--size','--active','--max-workers'].includes(flag)) {
+          const key=flag==='--max-workers'?'maxWorkers':flag.slice(2);
+          valid(value && !value.startsWith('--') && !Object.hasOwn(request.run,key),'Missing or repeated run option');
+          request.run[key]=['--active','--max-workers'].includes(flag)?Number(value):value;
           continue;
         }
         if (flag==='--author-models') {

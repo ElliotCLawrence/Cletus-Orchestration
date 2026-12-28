@@ -106,3 +106,85 @@ test('status CLI fails closed with documented exit codes 0, 1 and 2', t => {
   const invalid = spawnSync(process.execPath, [statusPath, '--receipts', receiptsFile, '--targets', 't1z'], {encoding:'utf8'});
   assert.equal(invalid.status, 2);
 });
+
+test('status flags blocked, error, unsent first message and finished open workers in attention with exit 1', t => {
+  const receipts = parseReceipts([
+    {address:'t1a',ticket:'B1',role:'builder',name:'b1',parent:null,pid:11,created_ms:100},
+    {address:'t1b',ticket:'B2',role:'builder',name:'b2',parent:null,pid:22,created_ms:200},
+    {address:'t1c',ticket:'B3',role:'builder',name:'b3',parent:null,pid:33,created_ms:300},
+    {address:'t1d',ticket:'B4',role:'builder',name:'b4',parent:null,pid:44,created_ms:400}
+  ]);
+  const records = {
+    t1a:{address:'t1a',name:'b1',parent:null,pid:11,created_ms:100,state:'live',status:{state:'blocked'},first_message:{sent:true}},
+    t1b:{address:'t1b',name:'b2',parent:null,pid:22,created_ms:200,state:'live',status:{state:'error'},first_message:{sent:true}},
+    t1c:{address:'t1c',name:'b3',parent:null,pid:33,created_ms:300,state:'live',status:{state:'idle'},first_message:{sent:false,reason:'prompt'}},
+    t1d:{address:'t1d',name:'b4',parent:null,pid:44,created_ms:400,state:'finished',status:{state:'done'},first_message:{sent:true}}
+  };
+  const out = summarize(receipts, id => records[id], {now});
+  assert.equal(out.ok, false);
+  assert.deepEqual(out.attention, [
+    {address:'t1a',ticket:'B1',role:'builder',reasons:['blocked']},
+    {address:'t1b',ticket:'B2',role:'builder',reasons:['error']},
+    {address:'t1c',ticket:'B3',role:'builder',reasons:['first_message_unsent'],firstMessageReason:'prompt'},
+    {address:'t1d',ticket:'B4',role:'builder',reasons:['finished']}
+  ]);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'status-attn-'));
+  t.after(() => fs.rmSync(dir, {recursive:true,force:true}));
+  const rf = path.join(dir, 'receipts.json');
+  const sf = path.join(dir, 'snap.json');
+  fs.writeFileSync(rf, JSON.stringify([{address:'t1a',name:'b1',parent:null,pid:11,created_ms:100}]));
+  fs.writeFileSync(sf, JSON.stringify([records.t1a]));
+  const res = spawnSync(process.execPath, [statusPath, '--receipts', rf, '--snapshot', sf], {encoding:'utf8'});
+  assert.equal(res.status, 1);
+  assert.deepEqual(JSON.parse(res.stdout).attention[0].reasons, ['blocked']);
+});
+
+test('status skips pending ledger reservations without an address, reports skippedPending, and rejects other missing addresses', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'status-pending-'));
+  t.after(() => fs.rmSync(dir, {recursive:true,force:true}));
+  const snap = path.join(dir, 'snap.json');
+  fs.writeFileSync(snap, JSON.stringify([
+    {address:'t1a',name:'b1',parent:null,pid:11,created_ms:100,state:'live',status:{state:'blocked'},first_message:{sent:true}},
+    {address:'t1b',name:'b2',parent:null,pid:22,created_ms:200,state:'live',status:{state:'working'},first_message:{sent:true}}
+  ]));
+  // Pending reservation without address + blocked worker => exit 1, skippedPending: 1, blocked worker in attention.
+  const pendingBlocked = path.join(dir, 'pending-blocked.json');
+  fs.writeFileSync(pendingBlocked, JSON.stringify({
+    workers: [
+      {ticket:'R1',role:'reviewer',status:'pending'},
+      {address:'t1a',ticket:'B1',role:'builder',status:'working',coreName:'b1',parent:null,pid:11,created_ms:100}
+    ]
+  }));
+  const r1 = spawnSync(process.execPath, [statusPath, '--receipts', pendingBlocked, '--snapshot', snap], {encoding:'utf8'});
+  assert.equal(r1.status, 1);
+  const out1 = JSON.parse(r1.stdout);
+  assert.equal(out1.ok, false);
+  assert.equal(out1.skippedPending, 1);
+  assert.deepEqual(out1.attention, [{address:'t1a',ticket:'B1',role:'builder',reasons:['blocked']}]);
+  // Pending reservation with null address + healthy worker => exit 0, skippedPending: 1.
+  const pendingOk = path.join(dir, 'pending-ok.json');
+  fs.writeFileSync(pendingOk, JSON.stringify({
+    workers: [
+      {ticket:'R1',role:'reviewer',status:'pending',address:null},
+      {address:'t1b',ticket:'B2',role:'builder',status:'working',coreName:'b2',parent:null,pid:22,created_ms:200}
+    ]
+  }));
+  const r2 = spawnSync(process.execPath, [statusPath, '--receipts', pendingOk, '--snapshot', snap], {encoding:'utf8'});
+  assert.equal(r2.status, 0);
+  const out2 = JSON.parse(r2.stdout);
+  assert.equal(out2.ok, true);
+  assert.equal(out2.skippedPending, 1);
+  assert.deepEqual(out2.attention, []);
+  // Non-pending entry without address, pending with invalid address, or non-ledger array still exit 2.
+  for (const [name, payload] of [
+    ['working-no-addr.json', {workers:[{ticket:'B1',role:'builder',status:'working'}]}],
+    ['pending-bad-addr.json', {workers:[{ticket:'R1',role:'reviewer',status:'pending',address:'bad'}]}],
+    ['pending-case.json', {workers:[{ticket:'R1',role:'reviewer',status:'Pending'}]}],
+    ['raw-array-pending.json', [{ticket:'R1',role:'reviewer',status:'pending'}]]
+  ]) {
+    const f = path.join(dir, name);
+    fs.writeFileSync(f, JSON.stringify(payload));
+    const bad = spawnSync(process.execPath, [statusPath, '--receipts', f, '--snapshot', snap], {encoding:'utf8'});
+    assert.equal(bad.status, 2, name);
+  }
+});
