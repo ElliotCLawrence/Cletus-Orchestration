@@ -63,7 +63,8 @@ function render(view,now=Date.now(),width=88){
   const host=h=>({codex:'Codex',agy:'Antigravity',claude:'Claude Code'})[h]||'Unknown';
   out((view.demo?'DEMO  /  ':'')+'HERDR   •   '+clean(run.project||view.name));
   out('Ledger saved '+new Date(view.updated).toISOString().slice(0,19).replace('T',' ')+' UTC');
-  out('Recorded state only  •  '+ledger.active+'/'+policy.maxWorkers+' worker slots used');
+  const capNote=ledger.limit!==policy.maxWorkers?' (run cap; profile '+policy.maxWorkers+')':'';
+  out('Recorded state only  •  '+ledger.active+'/'+ledger.limit+' worker slots used'+capNote);
   const done=tasks.filter(t=>t.status==='done').length;
   const pct=tasks.length?Math.floor(100*done/tasks.length):0;
   out(tasks.length?'Progress  '+bar(pct,wide?20:10)+'  '+pct+'%  '+done+'/'+tasks.length+' tasks':'Progress  unknown (no task list)');

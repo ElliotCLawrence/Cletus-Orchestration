@@ -89,3 +89,26 @@ test('missing project and piped watch fail safely without initialization',t=>{
   }
   assert.deepEqual(fs.readdirSync(empty),[]);
 });
+
+test('dashboard displays approved runCap, flags unapproved raises and enforces narrow runCap',t=>{
+  const {root,run,ledger}=fixture(t);
+  const clear=host=>({seat:host,host,session:host,verdict:'clear',revision:'v1',evidence:'ok'});
+  run.design={revision:'v1',authors:[{host:'codex',session:'a1'}],reviews:prefs.hosts.map(clear)};
+  run.workers=Array.from({length:5},(_,i)=>({host:'agy',role:i===0?'task-manager':'builder',status:'working'}));
+  run.runCap={maxWorkers:7,approval:'User approved cap 7 in D2'};
+  fs.writeFileSync(ledger,JSON.stringify(run));
+  const okText=dashboard.render(dashboard.snapshot(root),now);
+  assert.match(okText,/5\/7 worker slots used \(run cap; profile 4\)/);
+  assert.doesNotMatch(okText,/Worker limit exceeded/);
+  run.runCap={maxWorkers:7};
+  fs.writeFileSync(ledger,JSON.stringify(run));
+  const badText=dashboard.render(dashboard.snapshot(root),now);
+  assert.match(badText,/5\/4 worker slots used/);
+  assert.match(badText,/Run worker cap raise needs explicit approval/);
+  assert.match(badText,/Worker limit exceeded/);
+  run.runCap={maxWorkers:3};
+  fs.writeFileSync(ledger,JSON.stringify(run));
+  const narrowText=dashboard.render(dashboard.snapshot(root),now);
+  assert.match(narrowText,/5\/3 worker slots used \(run cap; profile 4\)/);
+  assert.match(narrowText,/Worker limit exceeded/);
+});

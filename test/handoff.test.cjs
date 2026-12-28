@@ -118,3 +118,34 @@ test('legacy workspace and unrelated files do not prevent status',t=>{
   fs.writeFileSync(path.join(dir,'notes.json'),'{}');
   assert.deepEqual(status(root,p.defaults).ignored,['notes.json']);
 });
+
+test('bounded task-manager handoff stays slice-scoped, preserves CURRENT.md, and reconciles runCap without profile drift',t=>{
+  const {root,folder}=setup(t,'orchestrator');
+  const currentBefore=fs.readFileSync(path.join(folder,'CURRENT.md'),'utf8');
+  assert.throws(()=>apply(root,{key:'task-manager',action:'checkpoint',generation:0,actor:b,summary},p.defaults),/role-ticket/);
+  assert.throws(()=>apply(root,{key:'manager-s1',action:'checkpoint',generation:0,actor:b,summary},p.defaults),/role-ticket/);
+  apply(root,{key:'task-manager-s1',action:'checkpoint',generation:0,actor:b,summary},p.defaults);
+  assert.equal(fs.readFileSync(path.join(folder,'CURRENT.md'),'utf8'),currentBefore);
+  assert.ok(fs.existsSync(path.join(folder,'handoffs','task-manager-s1.md')));
+  apply(root,{key:'task-manager-s1',action:'offer',generation:1,actor:b,target:c,quiescence:'slice paused'},p.defaults);
+  apply(root,{key:'task-manager-s1',action:'accept',generation:2,actor:c,quiescence:'verified',verified:'slice diff checked'},p.defaults);
+  const all=status(root,p.defaults).records;
+  assert.deepEqual(all.find(r=>r.key==='orchestrator').owner,a);
+  assert.deepEqual(all.find(r=>r.key==='task-manager-s1').owner,c);
+  // Storing runCap outside policy keeps handoff.status clean against the personal profile.
+  const ledgerPath=path.join(folder,'run.json');
+  const run=JSON.parse(fs.readFileSync(ledgerPath,'utf8'));
+  const clear=host=>({seat:host,host,session:host,verdict:'clear',revision:'v1',evidence:'checks'});
+  run.design={revision:'v1',authors:[{host:'codex',session:'author'}],reviews:p.hosts.map(clear)};
+  run.workers=Array.from({length:6},(_,i)=>({host:'agy',role:i===0?'task-manager':'builder',status:'working'}));
+  run.runCap={maxWorkers:7,approval:'User raised run cap to 7 in D2'};
+  fs.writeFileSync(ledgerPath,JSON.stringify(run,null,2)+'\n');
+  const raisedStatus=status(root,p.defaults);
+  assert.equal(raisedStatus.ledger.limit,7);
+  assert.deepEqual(raisedStatus.ledger.pending,[]);
+  run.runCap={maxWorkers:3};
+  fs.writeFileSync(ledgerPath,JSON.stringify(run,null,2)+'\n');
+  const narrowStatus=status(root,p.defaults);
+  assert.equal(narrowStatus.ledger.limit,3);
+  assert.ok(narrowStatus.ledger.pending.includes('Worker limit exceeded'));
+});

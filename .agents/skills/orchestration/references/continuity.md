@@ -12,7 +12,7 @@ Update the [dashboard fields](dashboard.md) alongside the brief. The lead owns *
 | plan | Plan of record in project.md, milestone, completed work, dependencies and acceptance IDs |
 | design | technical-design.md version, contracts, open design questions |
 | revision | Branch, commit, dirty and untracked files, intended ownership and any worktrees |
-| progress | What works, what failed, what is blocked and why |
+| progress | What works, what failed, what is blocked and why, plus last check-in timestamp (check first on resume if >15 min overdue) |
 | agents | Each role, platform, unique session, ticket, allowed writes, tab or terminal, live jobs and last verified state |
 | decisions | decisions.md references, user choices and reasons |
 | reviews | All authors, required reviewers, findings, remaining seats and version-specific waivers |
@@ -47,7 +47,7 @@ node scripts/handoff.cjs apply ROOT INPUT.json
 node scripts/handoff.cjs status ROOT
 ```
 
-Fill the template in a private UTF-8 JSON file with a unique filename under the ignored folder. Use one key **orchestrator** for the whole project or a stable lowercase role-ticket such as **builder-b1**. Use a unique session ID per launch, distinct from reusable tab names. First generation is 0. Every successful action increments it. Read status before each action. Supply the current generation and the acting session. Example after a lead checkpoint at generation 1, once the named transfer is approved and writes stopped.
+Fill the template in a private UTF-8 JSON file with a unique filename under the ignored folder. Use one key **orchestrator** for the single head manager (writes `CURRENT.md` and owns project-wide leadership—never create duplicate project ownership) or a stable lowercase role-ticket such as **builder-b1** or **task-manager-s1** (for a bounded task manager slice under `handoffs/`, never `CURRENT.md` or `run.json`). Use a unique session ID per launch, distinct from reusable tab names. First generation is 0. Every successful action increments it. Read status before each action. Supply the current generation and the acting session. Example after a lead checkpoint at generation 1, once the named transfer is approved and writes stopped.
 
 ```json
 {
