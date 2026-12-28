@@ -11,6 +11,6 @@ Before any authorized commit or push, follow the [Git email checks](../../agent-
 - [agent-designer](../../agent-designer/SKILL.md) - Produce a technical design, user journeys, acceptance criteria, architecture decisions and a verification plan.
 - [agent-builder](../../agent-builder/SKILL.md) - Implement a bounded change against a ticket, including focused regression tests.
 - [agent-reviewer](../../agent-reviewer/SKILL.md) - Independently critique a design or code change and return evidence-backed findings without editing.
-- [agent-tester](../../agent-tester/SKILL.md) - Verify acceptance criteria, run targeted checks and request missing fixtures.
+- [agent-tester](../../agent-tester/SKILL.md) - Independently verify acceptance criteria, rerun affected checks, report blockers, request missing fixtures and retry when ready.
 - [agent-learner](../../agent-learner/SKILL.md) - Analyze a verified correction and propose a lesson for approval without saving it automatically.
 - [agent-release](../../agent-release/SKILL.md) - Prepare a Git integration or release handoff and execute only authorized operations.

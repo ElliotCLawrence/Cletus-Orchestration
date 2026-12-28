@@ -56,6 +56,21 @@ test('desktop planner refuses unknown, stale, remote and ambiguous leads',()=>{
   }
 });
 
+test('desktop planner accepts local alphanumeric lead addresses and rejects remote or flag forms',()=>{
+  for(const addr of ['t1y','t1z']) {
+    const input=fixture();
+    input.lead.address=addr;
+    input.layout.spaces[1].tabs[0].terminals[0].terminal=addr;
+    assert.equal(tab(input).payload.space,'lead-space');
+  }
+  for(const bad of ['machine/t1y','--t1y','T1y','t1y/sub']) {
+    const input=fixture();
+    input.lead.address=bad;
+    input.layout.spaces[1].tabs[0].terminals[0].terminal=bad;
+    assert.throws(()=>tab(input),/Verify live lead identity/);
+  }
+});
+
 test('one tab per independent design seat and no substitute for missing hosts',()=>{
   const input={...fixture(),request:{role:'design-review',run:{explicit:true,active:0}}};
   assert.throws(()=>tab(input));
@@ -73,7 +88,7 @@ test('one tab per independent design seat and no substitute for missing hosts',(
 
 test('Balanced defaults cover every role and explicitly set worker effort',()=>{
   const cases = [
-    ['orchestrator','codex','medium'], ['designer','claude','high'],
+    ['orchestrator','codex','low'], ['designer','claude','high'],
     ['builder','agy','medium'], ['reviewer','claude','high'],
     ['tester','agy','medium'], ['learner','claude','medium'], ['release','codex','medium']
   ];
@@ -87,6 +102,40 @@ test('Balanced defaults cover every role and explicitly set worker effort',()=>{
   assert.deepEqual(pick({role:'builder',level:'high'}).args,
     ['--no-daemon','--model','gpt-6.3-astra','-c','model_reasoning_effort=high']);
   assert.equal(pick({role:'orchestrator',level:'low'}).effort,'low');
+});
+
+test('Balanced and Adaptive default lead uses gpt-6.3-astra low; optional Low aliases are orchestrator-only',()=>{
+  const adaptive=pick({role:'orchestrator'});
+  assert.deepEqual([adaptive.host,adaptive.model,adaptive.effort],['codex','gpt-6.3-astra','low']);
+  assert.deepEqual(adaptive.args,['--no-daemon','--model','gpt-6.3-astra','-c','model_reasoning_effort=low']);
+  const balanced=plan({role:'orchestrator'},{...policy,mode:'balanced'},now).assignments[0];
+  assert.deepEqual([balanced.host,balanced.model,balanced.effort],['codex','gpt-6.3-astra','low']);
+  const balancedPrefer=plan({role:'orchestrator',prefer:'sol62'},{...policy,mode:'balanced'},now).assignments[0];
+  assert.deepEqual([balancedPrefer.host,balancedPrefer.model,balancedPrefer.effort],['codex','gpt-6.3-astra','low']);
+  const optIns=[['astra62','gpt-6.2-astra'],['sol62','gpt-6.2-sol'],['terra61','gpt-6.1-terra']];
+  for (const [alias,id] of optIns) {
+    const explicit=pick({role:'orchestrator',prefer:alias});
+    assert.deepEqual([explicit.host,explicit.model,explicit.effort],['codex',id,'low']);
+    assert.deepEqual(explicit.args,['--no-daemon','--model',id,'-c','model_reasoning_effort=low']);
+    const med=pick({role:'orchestrator',prefer:alias,level:'medium'});
+    assert.deepEqual([med.model,med.effort],['gpt-6.3-astra','medium']);
+    const codexOnly=signals({claude:{available:false},agy:{available:false},codex:{available:true,quota:'ok',models:{[id]:['low']}}});
+    assert.equal(pick({role:'orchestrator',signals:codexOnly}),undefined);
+    assert.equal(pick({role:'builder',level:'low',prefer:alias,signals:codexOnly}),undefined);
+    assert.equal(pick({role:'tester',level:'low',signals:codexOnly}),undefined);
+    assert.equal(pick({role:'learner',level:'low',prefer:alias,signals:codexOnly}),undefined);
+    // Balanced, economy and quality must never leak orchestrator-only aliases even when astra is unavailable.
+    for (const strategy of ['balanced','economy','quality']) {
+      const leaked=plan({role:'orchestrator',prefer:alias,level:'low',signals:codexOnly},policy,now,{...settings.defaults,strategy});
+      assert.equal(leaked.assignments.length,0);
+      assert.equal(leaked.blocked.length,1);
+    }
+  }
+  assert.equal(pick({role:'orchestrator',signals:signals({codex:{quota:'low'},claude:{quota:'ok'}})}).host,'claude');
+  const economy=plan({role:'orchestrator'},policy,now,{...settings.defaults,strategy:'economy'}).assignments[0];
+  assert.deepEqual([economy.host,economy.model,economy.effort],['agy','gemini-helium','low']);
+  const quality=plan({role:'orchestrator'},policy,now,{...settings.defaults,strategy:'quality'}).assignments[0];
+  assert.deepEqual([quality.host,quality.model,quality.effort],['codex','gpt-6.3-astra','high']);
 });
 
 test('fresh pressure moves eligible work, stale and future data do not',()=>{

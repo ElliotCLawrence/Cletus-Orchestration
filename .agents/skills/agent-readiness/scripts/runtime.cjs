@@ -8,7 +8,7 @@ function detect(env, get) {
   if (!id) return tui ? {runtime:'tui',check:'verify-caller-pane'} :
     {runtime:'none',check:'no-control'};
   const runtime = 'core';
-  if (!/^t[0-9]+$/.test(id)) return {runtime,check:'unrecognized-address'};
+  if (!/^t[a-z0-9]+$/.test(id)) return {runtime,check:'unrecognized-address'};
   if (!get) return {runtime,check:'unverified'};
   try {
     const record = get(id);

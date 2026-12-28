@@ -7,7 +7,7 @@ const plan = require('./plan.cjs');
 
 function tab({lead,layout,folder,ticket,launchId,task,request,seat}) {
   if (lead?.identityVerified !== true ||
-      lead.state !== 'live' || !/^t\d+$/.test(lead.address)) throw Error('Verify live lead identity');
+      lead.state !== 'live' || !/^t[a-z0-9]+$/.test(lead.address)) throw Error('Verify live lead identity');
   const matches = layout.spaces.filter(space => space.tabs.some(t =>
     t.terminals.some(x=>x.terminal === lead.address)));
   if (matches.length !== 1 || ![null,''].includes(matches[0].machine) || !matches[0].id ||

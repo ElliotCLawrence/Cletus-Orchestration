@@ -2,13 +2,16 @@
   "mode": "adaptive",
   "maxAgeMinutes": 15,
   "models": {
-    "astra":  { "host": "codex",  "id": "gpt-6.3-astra",   "efforts": ["low", "medium", "high", "xhigh"] },
-    "opus":   { "host": "claude", "id": "claude-opus-5-6", "efforts": ["low", "medium", "high"] },
-    "helium": { "host": "agy",    "id": "gemini-helium",   "efforts": ["low", "medium", "high", "xhigh"] },
-    "neon":   { "host": "agy",    "id": "gemini-4-neon",   "efforts": ["low", "medium", "high", "xhigh"] }
+    "astra":   { "host": "codex",  "id": "gpt-6.3-astra",   "efforts": ["low", "medium", "high", "xhigh"] },
+    "astra62": { "host": "codex",  "id": "gpt-6.2-astra",   "efforts": ["low"] },
+    "sol62":   { "host": "codex",  "id": "gpt-6.2-sol",     "efforts": ["low"] },
+    "terra61": { "host": "codex",  "id": "gpt-6.1-terra",   "efforts": ["low"] },
+    "opus":    { "host": "claude", "id": "claude-opus-5-6", "efforts": ["low", "medium", "high"] },
+    "helium":  { "host": "agy",    "id": "gemini-helium",   "efforts": ["low", "medium", "high", "xhigh"] },
+    "neon":    { "host": "agy",    "id": "gemini-4-neon",   "efforts": ["low", "medium", "high", "xhigh"] }
   },
   "balanced": {
-    "orchestrator": { "effort": "medium", "order": ["astra", "opus", "neon"] },
+    "orchestrator": { "effort": "low",    "order": ["astra", "opus", "neon"] },
     "designer":     { "effort": "high",   "order": ["opus", "astra", "neon"] },
     "builder":      { "effort": "medium", "order": ["helium", "astra", "opus"] },
     "complexBuilder": { "effort": "high", "order": ["astra", "opus", "neon"] },

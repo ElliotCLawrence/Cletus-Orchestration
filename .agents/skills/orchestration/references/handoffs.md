@@ -18,8 +18,10 @@ Record the launch ID before dispatch. Track the live worker ID, desktop tab and 
 - **Question** — Run, ticket, blocking decision, evidence, options, recommendation and independent work continuing.
 - **Decision** — Owner, answer, affected criteria, revised contract and checks to repeat. Send to all affected workers.
 - **Finding** — ID, severity, revision, location, reproduction, expected and observed results, requested fix and recheck.
-- **Handoff** — Ticket, revision or diff identity, artifact locations, completed criteria, exact checks and results, missing evidence, blockers and active jobs.
+- **Handoff** — Ticket, revision or diff identity, short evidence-first summary (changed paths, exact checks and outcomes, missing evidence, blockers, active jobs) without duplicate history dumps. Include per-ticket calls/cache/auto-reviews/rework only when already observed from existing evidence.
 - **Lesson** — Observation, verified correction, proposed rule, scope, destination and approval status.
+
+Batch compatible frozen revisions for one independent review/test pass and return one consolidated fix pass per revision rather than piecemeal churn.
 
 ## Example correction loop
 

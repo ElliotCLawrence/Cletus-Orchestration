@@ -110,6 +110,7 @@ function plan(request, p = policy, now = Date.now(), prefs = settings.read()) {
     if (strategy==='economy') order.sort((a,b)=>Number(b==='helium')-Number(a==='helium'));
     for (const key of order) {
       const {host:h,id,efforts:levels} = p.models[key];
+      if (['astra62','sol62','terra61'].includes(key) && (!adaptive || role !== 'orchestrator' || prefer !== key)) continue;
       if (!prefs.platforms.includes(h) || (target && h !== target)) continue;
       if (review && prefs.codeReview==='platform' && authors.includes(h)) continue;
       if (review && prefs.codeReview==='model' && authorModels.includes(id)) continue;

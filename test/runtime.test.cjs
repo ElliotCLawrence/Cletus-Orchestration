@@ -11,10 +11,17 @@ test('neither, TUI, dual and malformed markers never call Core',()=>{
   assert.equal(detect({HERDR_ENV:'0'},get).runtime,'none');
   assert.equal(detect({HERDR_ENV:'1'},get).runtime,'tui');
   assert.equal(detect({...env,HERDR_ENV:'1'},get).check,'choose-runtime');
-  for (const id of ['--help','remote/t7','t1 test']) {
+  for (const id of ['--help','--t1z','remote/t7','remote/t1z','T1z','t1 test']) {
     assert.equal(detect({HC_TERMINAL_ID:id},get).check,'unrecognized-address');
   }
   assert.equal(count,0);
+});
+
+test('Core accepts local alphanumeric addresses while keeping TUI separate',()=>{
+  const result = detect({HC_TERMINAL_ID:'t1z'},id=>({address:id,state:'live',pid:33}));
+  assert.deepEqual(result,{runtime:'core',check:'verify-caller-identity',address:'t1z',pid:33});
+  assert.equal(detect({HC_TERMINAL_ID:'t1z',HERDR_ENV:'1'},()=>{throw Error('must not call');}).check,'choose-runtime');
+  assert.equal(detect({HERDR_ENV:'1'},()=>{throw Error('must not call');}).runtime,'tui');
 });
 
 test('Core marker alone cannot validate a live caller',()=>{
