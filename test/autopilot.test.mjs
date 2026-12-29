@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { addRequest } from '../.agents/skills/autopilot/scripts/requests.mjs';
 import { loadQueue, runQueue } from '../.agents/skills/autopilot/scripts/run.mjs';
-import { activity, agyWindows, claudeWindows, codexWindows } from '../.agents/skills/autopilot/scripts/usage.mjs';
+import { activity, agyWindows, claudeText, claudeWindows, codexWindows } from '../.agents/skills/autopilot/scripts/usage.mjs';
 
 // Stand-in CLI: takes the next scripted reply for its platform and role.
 const FAKE = `
@@ -24,7 +24,7 @@ fs.appendFileSync(path.join(root, 'calls.jsonl'), JSON.stringify({ host, edit, p
 if (r.fail) { console.error(r.fail); process.exit(1); }
 for (const [l, to] of Object.entries(r.links ?? {})) fs.symlinkSync(to, l, 'junction');
 for (const [f, text] of Object.entries(r.files ?? {})) text === null ? fs.rmSync(f) : fs.writeFileSync(f, text);
-const text = edit ? r.say ?? 'done' : JSON.stringify({ verdict: r.blockers ? 'changes' : 'pass', blockers: r.blockers ?? [], notes: '' });
+const text = edit ? r.say ?? 'done' : JSON.stringify({ verdict: r.blockers ? 'changes' : 'pass', blockers: r.blockers ?? [], notes: r.notes ?? '' });
 if (host === 'agy') console.log(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', structured_output: JSON.parse(text), usage: { input_tokens: 10, cache_read_tokens: 30, output_tokens: 5 } } }));
 else if (host === 'codex') {
   fs.writeFileSync(args[args.indexOf('-o') + 1], text);
@@ -83,6 +83,16 @@ test('a passing task lands on the queue branch and leaves your branch alone', as
   assert.deepEqual(status.tasks[0].tokens.builder, { input: 100, cached: 80, output: 5 });
   assert.match(readFileSync(join(s.repo, '.orchestration/autopilot/demo/summary.md'), 'utf8'), /1 of 1 tasks passed/);
   assert.ok(!existsSync(join(s.repo, '.orchestration/autopilot/lock')));
+});
+
+test('the summary keeps whole review notes and adds up the tokens', async (t) => {
+  const notes = `No blockers.\n\n- ${'x'.repeat(700)}\n- Minor: focus moves back`;
+  const s = setup(t, { tasks: [{ id: 'one' }, { id: 'two' }], script: { 'codex-build': [GOOD, { files: { 'two.txt': '2' } }], 'claude-review': [{ notes }, {}] } });
+  const { status } = await s.run();
+  assert.deepEqual(status.tasks.map((x) => x.status), ['passed', 'passed'], status.tasks[1].reason);
+  const text = readFileSync(join(s.repo, '.orchestration/autopilot/demo/summary.md'), 'utf8');
+  assert.match(text, /^    - Minor: focus moves back$/m);
+  assert.match(text, /^Tokens in total: builder .+; reviewer /m);
 });
 
 const claudeFull = (h, clock) => (h === 'claude' ? [{ name: 'five_hour', used: 90, resetsAt: clock.t + 3_600_000 }] : CALM);
@@ -523,6 +533,11 @@ test('usage readers', () => {
   const line = JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', unifiedWindows: { five_hour: { utilization: 0.34, resetsAt: 2, status: 'allowed' } } } });
   assert.deepEqual(claudeWindows(`noise\n${line}\n`), [{ name: 'five_hour', used: 34, resetsAt: 2000 }]);
   assert.equal(claudeWindows('noise'), null);
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone, now = Date.parse('Dec 31, 2026 11:00 pm');
+  assert.deepEqual(claudeText(`Hello\n\nCurrent session: 8% used · 2h of 5h · resets Jan 1, 1:10am (${zone})\nCurrent week (all models): 16% used · resets Jan 2, 2027, 9am (${zone})\nCurrent week (Opus): 3% used\n\n  64%  Start fresh`, now), [
+    { name: 'five_hour', used: 8, resetsAt: Date.parse('Jan 1, 2027 1:10 am') }, { name: 'seven_day', used: 16, resetsAt: Date.parse('Jan 2, 2027 9:00 am') }, { name: 'Weekly, Opus', used: 3, resetsAt: null }]);
+  assert.equal(claudeText('Current session: 8% used · resets Dec 31, 1pm (Mars/Base)', now)[0].resetsAt, null, 'another time zone is not guessed');
+  assert.equal(claudeText('It looks like you meant to run /usage'), null);
   assert.deepEqual(agyWindows('Gemini Models\tWeekly Limit Remaining\t91%\t2026-12-31T21:26:34Z\n'), [{ name: 'Gemini Models Weekly', used: 9, resetsAt: Date.parse('2026-12-31T21:26:34Z') }]);
   assert.equal(agyWindows('Please log in'), null);
 });

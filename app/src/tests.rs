@@ -259,3 +259,57 @@ fn an_agent_without_a_tab_is_recognised() {
     assert!(herdr::has_tab(&layout, "t1"));
     assert!(!herdr::has_tab(&layout, "t2") && !herdr::has_tab(&Value::Null, "t1"));
 }
+
+#[test]
+fn a_finished_agent_is_announced_unless_it_reports_to_another() {
+    let list = |status: &str, parent: Value| json!({ "state": "ready", "list": [
+        { "address": "t1", "status": "working", "since": 0, "computer": null },
+        { "address": "t2", "status": status, "since": 1000, "where": "Shop / 2", "computer": null, "parent": parent },
+        { "address": "work/t3", "status": "done", "since": 1000, "where": "Private", "computer": "work" }] });
+    let look = |parent: Value| {
+        let mut w = crate::notices::AgentWatcher::default();
+        w.look(&list("working", parent.clone()), 2000);
+        w.look(&list("done", parent), 9000)
+    };
+    let told = look(Value::Null);
+    assert_eq!((told.len(), told[0].title.as_str(), told[0].body.as_str()), (1, "Finished: Shop / 2", "It may be waiting for your reply."));
+    assert!(look(json!("t1")).is_empty(), "its lead reads it");
+    assert_eq!(look(json!("t9")).len(), 1, "its lead is gone");
+    assert_eq!(mood(&[], &list("done", Value::Null)).0, Mood::Idle, "only a certain question turns the tray amber");
+}
+
+#[test]
+fn two_claude_sessions_in_one_folder_each_get_their_own_model() {
+    let f = Fixture::new();
+    let (open, sessions) = (f.root.join(".claude/sessions"), f.root.join(".claude/projects/C--git-shop"));
+    fs::create_dir_all(&open).unwrap();
+    fs::create_dir_all(&sessions).unwrap();
+    for (pid, id, model) in [(10, "aa-1", "claude-opus-5-6"), (11, "bb-2", "claude-sonnet-5-6")] {
+        fs::write(open.join(format!("{pid}.json")), json!({ "pid": pid, "sessionId": id, "cwd": "C:\\git\\shop" }).to_string()).unwrap();
+        fs::write(sessions.join(format!("{id}.jsonl")), json!({ "message": { "model": model } }).to_string()).unwrap();
+    }
+    assert_eq!(herdr::process_model(&f.root, 10).as_deref(), Some("claude-opus-5-6"));
+    assert_eq!(herdr::process_model(&f.root, 11).as_deref(), Some("claude-sonnet-5-6"));
+    assert_eq!(herdr::process_model(&f.root, 12), None);
+    fs::write(open.join("13.json"), json!({ "pid": 13, "sessionId": "../aa-1", "cwd": "C:\\git\\shop" }).to_string()).unwrap();
+    assert_eq!(herdr::process_model(&f.root, 13), None, "not a session name");
+}
+
+#[test]
+fn usage_is_read_for_platforms_in_use_and_not_too_often() {
+    use crate::usage::{in_use, Usage};
+    let agents = json!({ "list": [{ "agent": "claude-code", "computer": null }, { "agent": "antigravity", "computer": "work" }] });
+    assert_eq!(in_use(&[], &agents), ["claude"], "agents on other computers may use another account");
+    let mut r = run("running", "", json!([]));
+    r["status"]["platforms"] = json!({ "codex": {}, "claude": {} });
+    assert_eq!(in_use(&[r.clone()], &Value::Null), ["codex", "claude"]);
+    r["status"]["state"] = "finished".into();
+    assert!(in_use(&[r], &Value::Null).is_empty());
+    let (mut u, asked) = (Usage::default(), std::cell::Cell::new(0));
+    let read = |host: &str| { asked.set(asked.get() + 1); if host == "claude" { json!([{ "name": "five_hour", "used": 8 }]) } else { Value::Null } };
+    assert_eq!(u.look(&["claude", "agy"], 5, read).as_object().unwrap().len(), 1, "one at a time");
+    let both = u.look(&["claude", "agy"], 6, read);
+    assert_eq!((&both["claude"]["windows"][0]["used"], &both["claude"]["checkedAt"], &both["agy"]["windows"]), (&json!(8), &json!(5), &Value::Null));
+    u.look(&["claude", "agy"], 7, read);
+    assert_eq!(asked.get(), 2, "kept for five minutes");
+}

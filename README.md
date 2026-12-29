@@ -108,7 +108,7 @@ The shared notebook in the comic is a set of local project files. When checkpoin
 | Part | Status |
 | --- | --- |
 | Skills and setup | In use on Windows. Automated tests also run on macOS and Linux. |
-| Autopilot | Tried on small tasks. Long runs on large projects have not been proven yet. |
+| Autopilot | Tried on small tasks, including four in a row on a real project. Long runs on large projects have not been proven yet. |
 | Gemini in autopilot | Can start a run and review. It never builds, and never reviews high-risk tasks. |
 | Desktop app | Tried by hand on Windows only. It builds on macOS and Linux. There are no downloads yet, so you build it yourself, and the installers are not signed. |
 | Answering agents from the app | New. Tried with a stand-in agent, not yet with a real Codex or Claude question. Agents on other computers are view only. |

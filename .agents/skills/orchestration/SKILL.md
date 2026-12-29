@@ -31,7 +31,7 @@ Read the [personal profile and run rules](references/profile.md) before recruitm
 
 For a team overview or watch request, use the [read-only dashboard](references/dashboard.md). During approved checkpointing keep tasks, worker states, blockers and approvals current. Record usage signals only when permitted. A dashboard request alone never authorizes delegation or creation of records.
 
-If the user has the Cletus Orchestration desktop app, mention once that it lists the agents open in Herdr, with their status. It only shows them. It does not show this run's tasks, blockers or approvals, so it never replaces the dashboard, check-ins or returned evidence.
+If the user has the Cletus Orchestration desktop app, mention once that it lists the agents open in Herdr and lets the user answer or message the ones on this computer. The user may do that without telling you, so read a worker's screen again before acting on what you last saw. Never use the app on the user's behalf. It does not show this run's tasks, blockers or approvals, so it never replaces the dashboard, check-ins or returned evidence.
 
 ## Project continuity
 

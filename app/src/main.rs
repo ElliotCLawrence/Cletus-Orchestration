@@ -2,6 +2,7 @@
 mod herdr;
 mod notices;
 mod runs;
+mod usage;
 
 use notices::Mood;
 use serde_json::{json, Value};
@@ -18,15 +19,33 @@ use tauri_plugin_notification::NotificationExt;
 struct Shared {
     runs: runs::Runs,
     agents: Mutex<Value>,
+    usage: Mutex<Value>,
     others: AtomicBool,
+    shown: AtomicBool,
     cache: PathBuf,
 }
 
+/// The page is drawn, so the window can appear. Only once: after that, you decide.
+#[tauri::command]
+fn ready(app: AppHandle, shared: State<'_, Shared>) {
+    if !shared.shown.swap(true, Ordering::Relaxed) {
+        show(&app);
+    }
+}
+#[tauri::command]
+fn theme(window: tauri::WebviewWindow, value: &str) {
+    let _ = window.set_theme(match value {
+        "light" => Some(tauri::Theme::Light),
+        "dark" => Some(tauri::Theme::Dark),
+        _ => None,
+    });
+}
 #[tauri::command(async)]
 fn data(shared: State<'_, Shared>, others: bool) -> Value {
     shared.others.store(others, Ordering::Relaxed);
     let agents = shared.agents.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    json!({ "runs": shared.runs.read(), "agents": agents })
+    let usage = shared.usage.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    json!({ "runs": shared.runs.read(), "agents": agents, "usage": usage })
 }
 #[tauri::command(async)]
 fn act(shared: State<'_, Shared>, request: Value) -> Result<(), String> {
@@ -35,6 +54,13 @@ fn act(shared: State<'_, Shared>, request: Value) -> Result<(), String> {
 #[tauri::command(async)]
 fn herdr_act(shared: State<'_, Shared>, address: String, action: String, value: Option<String>, seen: Option<String>) -> Result<Value, String> {
     herdr::act(&shared.cache, &address, &action, value.as_deref().unwrap_or(""), seen.as_deref().unwrap_or(""))
+}
+
+fn seen(app: &AppHandle) -> bool {
+    app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
+}
+fn clock() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
 fn show(app: &AppHandle) {
@@ -88,12 +114,12 @@ fn register(cache: &std::path::Path) {
 
 fn main() {
     let cache = std::env::home_dir().expect("a home folder").join(".cache").join("herdr-orchestration");
-    let shared = Shared { runs: runs::Runs::new(cache.clone()), agents: Mutex::new(json!({ "state": "loading" })), others: AtomicBool::new(false), cache: cache.clone() };
+    let shared = Shared { runs: runs::Runs::new(cache.clone()), agents: Mutex::new(json!({ "state": "loading" })), usage: Mutex::new(json!({})), others: AtomicBool::new(false), shown: AtomicBool::new(false), cache: cache.clone() };
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_notification::init())
         .manage(shared)
-        .invoke_handler(tauri::generate_handler![data, act, herdr_act])
+        .invoke_handler(tauri::generate_handler![ready, theme, data, act, herdr_act])
         .setup(move |app| {
             let status = MenuItem::with_id(app, "status", "Nothing running", false, None::<&str>)?;
             let open = MenuItem::with_id(app, "open", "Open Cletus Orchestration", true, None::<&str>)?;
@@ -114,6 +140,13 @@ fn main() {
                     }
                 })
                 .build(app)?;
+
+            // If the page has trouble, show the window anyway.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(5));
+                ready(handle.clone(), handle.state::<Shared>());
+            });
 
             let handle = app.handle().clone();
             let home = cache.clone();
@@ -145,18 +178,32 @@ fn main() {
             });
 
             let handle = app.handle().clone();
+            let folder = cache.clone();
+            std::thread::spawn(move || {
+                let (mut usage, read) = (usage::Usage::default(), usage::reader(&folder));
+                loop {
+                    // Only while you can see it.
+                    if seen(&handle) {
+                        let shared = handle.state::<Shared>();
+                        let agents = shared.agents.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                        let found = usage.look(&usage::in_use(&shared.runs.read(), &agents), clock(), &read);
+                        *shared.usage.lock().unwrap_or_else(|e| e.into_inner()) = found;
+                    }
+                    std::thread::sleep(Duration::from_secs(2));
+                }
+            });
+
+            let handle = app.handle().clone();
             std::thread::spawn(move || {
                 let mut models = herdr::Models::default();
                 let mut watcher = notices::AgentWatcher::default();
                 let mut last: Option<Instant> = None;
                 loop {
                     // Looks less often while the window is hidden, only to tell you when an agent gets stuck.
-                    let visible = handle.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false));
-                    if visible || last.is_none_or(|t| t.elapsed() > Duration::from_secs(15)) {
+                    if seen(&handle) || last.is_none_or(|t| t.elapsed() > Duration::from_secs(15)) {
                         let shared = handle.state::<Shared>();
                         let found = herdr::read(&cache, shared.others.load(Ordering::Relaxed), &mut models);
-                        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
-                        for n in watcher.look(&found, now) {
+                        for n in watcher.look(&found, clock()) {
                             let _ = handle.notification().builder().title(n.title).body(n.body).show();
                         }
                         *shared.agents.lock().unwrap_or_else(|e| e.into_inner()) = found;

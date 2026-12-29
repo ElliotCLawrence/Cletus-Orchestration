@@ -48,7 +48,14 @@ fn stuck(agents: &Value) -> impl Iterator<Item = &Value> {
     agents["list"].as_array().into_iter().flatten().filter(|a| a["status"] == "blocked" && a["computer"].is_null())
 }
 
-/// Tells you once each time an agent gets stuck, after a few seconds, because some questions answer themselves.
+/// Agents on this computer that ended their turn. That can hide a question, which Herdr cannot tell apart from a finished job.
+/// Helpers are left out, because they report to the agent that started them.
+fn finished(agents: &Value) -> impl Iterator<Item = &Value> {
+    let list = agents["list"].as_array().map(Vec::as_slice).unwrap_or_default();
+    list.iter().filter(move |a| a["status"] == "done" && a["computer"].is_null() && !list.iter().any(|b| b["address"] == a["parent"]))
+}
+
+/// Tells you once each time an agent gets stuck or ends its turn, after a few seconds, because some questions answer themselves.
 #[derive(Default)]
 pub struct AgentWatcher {
     told: Option<HashSet<(String, u64)>>,
@@ -58,13 +65,17 @@ impl AgentWatcher {
         if agents["state"] != "ready" {
             return vec![];
         }
-        let waiting: Vec<(&Value, (String, u64))> = stuck(agents).map(|a| (a, (text(a, "address").to_owned(), a["since"].as_u64().unwrap_or(0))))
+        let waiting: Vec<(&Value, (String, u64))> = stuck(agents).chain(finished(agents)).map(|a| (a, (text(a, "address").to_owned(), a["since"].as_u64().unwrap_or(0))))
             .filter(|(_, (_, since))| now.saturating_sub(*since) >= 5000).collect();
         let notices = match &self.told {
             None => vec![],
             Some(told) => waiting.iter().filter(|(_, id)| !told.contains(id)).map(|(a, _)| {
                 let name = ["name", "where", "folder"].iter().map(|k| text(a, k)).find(|n| !n.is_empty()).unwrap_or("An agent");
-                Notice { title: format!("Needs you: {}", short(name)), body: "This agent is waiting for an answer.".into() }
+                if a["status"] == "done" {
+                    Notice { title: format!("Finished: {}", short(name)), body: "It may be waiting for your reply.".into() }
+                } else {
+                    Notice { title: format!("Needs you: {}", short(name)), body: "This agent is waiting for an answer.".into() }
+                }
             }).collect(),
         };
         self.told = Some(waiting.into_iter().map(|(_, id)| id).collect());

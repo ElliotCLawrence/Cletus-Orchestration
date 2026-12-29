@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-fn find(cache: &Path, program: &str) -> Option<PathBuf> {
+pub fn find(cache: &Path, program: &str) -> Option<PathBuf> {
     let name = if cfg!(windows) { format!("{program}.exe") } else { program.to_owned() };
     let recorded = crate::runs::read_json(&cache.join("autopilot-runner.json")).and_then(|r| r["path"].as_str().map(str::to_owned));
     let mut folders: Vec<PathBuf> = [std::env::var("PATH").ok(), recorded].into_iter().flatten().flat_map(|p| std::env::split_paths(&p).collect::<Vec<_>>()).collect();
@@ -15,7 +15,7 @@ fn find(cache: &Path, program: &str) -> Option<PathBuf> {
     folders.iter().filter(|f| f.is_absolute()).map(|f| f.join(&name)).find(|f| f.is_file())
 }
 
-fn prepare(program: &Path, args: &[&str]) -> Command {
+pub fn prepare(program: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(program);
     command.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     // The app may have been started from an agent's terminal. What you send must not look like it came from that agent.
@@ -31,7 +31,9 @@ fn prepare(program: &Path, args: &[&str]) -> Command {
 }
 
 fn run(program: &Path, args: &[&str], seconds: u64) -> Result<String, String> {
-    let mut command = prepare(program, args);
+    finish(prepare(program, args), seconds)
+}
+pub fn finish(mut command: Command, seconds: u64) -> Result<String, String> {
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
     fn reader(mut from: impl std::io::Read + Send + 'static) -> std::thread::JoinHandle<String> {
         std::thread::spawn(move || {
@@ -178,7 +180,7 @@ pub fn detail(terminal: &Value) -> Value {
     let jobs: Vec<Value> = t["records"].as_object().into_iter().flatten()
         .filter(|(_, r)| matches!(r["state"].as_str(), Some("working" | "blocked")))
         .take(8).map(|(id, r)| json!({ "id": id, "state": r["state"], "title": r["title"] })).collect();
-    json!({ "parent": t["parent"], "model": model, "jobs": jobs, "since": t["status_ms"], "created": t["created_ms"] })
+    json!({ "parent": t["parent"], "model": model, "jobs": jobs, "since": t["status_ms"], "created": t["created_ms"], "pid": t["foreground"]["pid"] })
 }
 
 fn tail(file: &Path, bytes: u64) -> Option<String> {
@@ -200,15 +202,34 @@ fn newest(dir: &Path, since: u128) -> Vec<PathBuf> {
     files.into_iter().map(|(_, p)| p).collect()
 }
 
+fn last_model(text: &str, wanted: impl Fn(&Value) -> Option<String>) -> Option<String> {
+    text.lines().rev().filter_map(|l| serde_json::from_str::<Value>(l).ok()).find_map(|v| wanted(&v))
+}
+fn claude_model(v: &Value) -> Option<String> {
+    v["message"]["model"].as_str().filter(|m| m.starts_with("claude")).map(str::to_owned)
+}
+fn claude_folder(home: &Path, cwd: &str) -> PathBuf {
+    let folder: String = cwd.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    home.join(".claude").join("projects").join(folder)
+}
+
+/// Claude Code notes which session each of its processes has open, so this is right even with several in one folder.
+pub fn process_model(home: &Path, pid: u64) -> Option<String> {
+    let open = crate::runs::read_json(&home.join(".claude").join("sessions").join(format!("{pid}.json")))?;
+    let id = open["sessionId"].as_str().filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))?;
+    if open["pid"] != pid {
+        return None;
+    }
+    last_model(&tail(&claude_folder(home, open["cwd"].as_str()?).join(format!("{id}.jsonl")), 400_000)?, claude_model)
+}
+
 /// The model an agent last used, from the session file it keeps on this computer. Takes nothing else from it.
 /// Only right if this is the only agent of its kind in the folder, which the caller checks.
 pub fn session_model(home: &Path, agent: &str, cwd: &str, since: u128) -> Option<String> {
-    let last = |text: &str, wanted: &dyn Fn(&Value) -> Option<String>| text.lines().rev().filter_map(|l| serde_json::from_str::<Value>(l).ok()).find_map(|v| wanted(&v));
     match agent {
         "claude-code" => {
-            let folder: String = cwd.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
-            let file = newest(&home.join(".claude").join("projects").join(folder), since).into_iter().next()?;
-            last(&tail(&file, 400_000)?, &|v| v["message"]["model"].as_str().filter(|m| m.starts_with("claude")).map(str::to_owned))
+            let file = newest(&claude_folder(home, cwd), since).into_iter().next()?;
+            last_model(&tail(&file, 400_000)?, claude_model)
         }
         "codex" => {
             // Sessions are filed by the day they began: year/month/day.
@@ -219,7 +240,7 @@ pub fn session_model(home: &Path, agent: &str, cwd: &str, since: u128) -> Option
                 days = days.split_off(days.len().saturating_sub(3));
             }
             days.iter().rev().flat_map(|d| newest(d, since)).take(8).find_map(|f| {
-                last(&tail(&f, 400_000)?, &|v| (v["type"] == "turn_context" && v["payload"]["cwd"].as_str() == Some(cwd)).then(|| v["payload"]["model"].as_str().map(str::to_owned)).flatten())
+                last_model(&tail(&f, 400_000)?, |v| (v["type"] == "turn_context" && v["payload"]["cwd"].as_str() == Some(cwd)).then(|| v["payload"]["model"].as_str().map(str::to_owned)).flatten())
             })
         }
         _ => None,
@@ -243,11 +264,14 @@ pub fn read(cache: &Path, others: bool, models: &mut Models) -> Value {
         // The kind of agent is only in the list, not in the details.
         let (address, kind, cwd) = (listed["address"].as_str().unwrap_or(""), &listed["agent"], &listed["cwd"]);
         let Some(mut d) = ask(&hc, &["get", address, "--json"]).map(|t| detail(&t)) else { return Value::Null };
-        if d["model"].is_null() && alone(kind, cwd) {
+        if d["model"].is_null() {
             let mut known = known.borrow_mut();
             let fresh = known.0.get(address).filter(|(at, _)| at.elapsed() < Duration::from_secs(20)).map(|(_, m)| m.clone());
             let model = fresh.unwrap_or_else(|| {
-                let found = std::env::home_dir().and_then(|h| session_model(&h, kind.as_str()?, cwd.as_str()?, d["created"].as_u64().unwrap_or(0).into()));
+                let found = std::env::home_dir().and_then(|h| {
+                    let exact = (kind == "claude-code").then(|| process_model(&h, d["pid"].as_u64()?)).flatten();
+                    exact.or_else(|| alone(kind, cwd).then(|| session_model(&h, kind.as_str()?, cwd.as_str()?, d["created"].as_u64().unwrap_or(0).into())).flatten())
+                });
                 known.0.insert(address.to_owned(), (Instant::now(), found.clone()));
                 found
             });
