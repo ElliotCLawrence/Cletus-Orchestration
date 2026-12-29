@@ -4,4 +4,4 @@ The Herdr project provides [SKILL.md](SKILL.md) under the [Apache License 2.0](L
 
 The bundled skill is identical to the tagged source.
 
-Herdr Orchestration is an independent project. Herdr names identify the upstream software. Keep this attribution and license with redistributed copies.
+Cletus Orchestration is an independent project. Herdr names identify the upstream software. Keep this attribution and license with redistributed copies.

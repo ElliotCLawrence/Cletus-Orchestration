@@ -1,6 +1,6 @@
-# Cletus Orchestration
+# Cletus Orchestration Suite
 
-[![CI](https://github.com/ElliotCLawrence/Cletus-Orchestration/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ElliotCLawrence/Cletus-Orchestration/actions/workflows/ci.yml)
+[![CI](https://github.com/ElliotCLawrence/Cletus-Orchestration-Suite/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ElliotCLawrence/Cletus-Orchestration-Suite/actions/workflows/ci.yml)
 
 Skills and a desktop app that let **Codex, Claude Code and Google Antigravity (Gemini)** work on one software project together. One AI builds, a different one reviews, and you make the decisions.
 
@@ -50,8 +50,8 @@ The desktop app is optional. It brings autopilot runs and the agents you have op
 You need Git, [Node.js 24](https://nodejs.org/) and at least one of the three AI tools, signed in. Autopilot needs both Codex and Claude Code. Team mode needs Herdr.
 
 ```sh
-git clone https://github.com/ElliotCLawrence/Cletus-Orchestration.git
-cd Cletus-Orchestration
+git clone https://github.com/ElliotCLawrence/Cletus-Orchestration-Suite.git
+cd Cletus-Orchestration-Suite
 node setup.cjs           # Shows what is missing. Changes nothing.
 node setup.cjs --install # Asks a few questions, then installs the skills.
 ```
@@ -89,7 +89,7 @@ See [the autopilot skill](.agents/skills/autopilot/SKILL.md) for its settings an
 
 ## Desktop app
 
-The [desktop app](app/README.md) shows the same page and adds a tray icon, notifications and your Herdr agents. When an agent is stuck, you can answer it here or jump to its terminal.
+The [desktop app](app/README.md) shows the same page and adds a tray icon, notifications, your Herdr agents and how much of each subscription you have used. When an agent is stuck or has finished, you can reply here or jump to its terminal.
 
 <img src="docs/app-answer.png" width="620" alt="The app with sample data. Under Needs you, a Codex agent asks to run a command, with buttons for the keys that answer it, and an autopilot task asks a question with a box for the answer. Below them, an idle agent has a message box.">
 
@@ -113,7 +113,7 @@ The shared notebook in the comic is a set of local project files. When checkpoin
 | Desktop app | Tried by hand on Windows only. It builds on macOS and Linux. There are no downloads yet, so you build it yourself, and the installers are not signed. |
 | Answering agents from the app | New. Tried with a stand-in agent, not yet with a real Codex or Claude question. Agents on other computers are view only. |
 
-Found a problem? [Open an issue](https://github.com/ElliotCLawrence/Cletus-Orchestration/issues).
+Found a problem? [Open an issue](https://github.com/ElliotCLawrence/Cletus-Orchestration-Suite/issues).
 
 # Reference
 
@@ -280,7 +280,7 @@ The lead can assign multiple roles to one host where independence permits. Each 
 
 ## Development and releases
 
-[Public main](https://github.com/ElliotCLawrence/Cletus-Orchestration/tree/main) is the canonical version. Develop on feature branches, review the exact change in a pull request and wait for all three operating systems to pass before merging. Keep local preferences, credentials and project records outside version control. GitHub Actions tests pull requests and main updates with read-only repository permissions. It does not deploy or update installed skills.
+[Public main](https://github.com/ElliotCLawrence/Cletus-Orchestration-Suite/tree/main) is the canonical version. Develop on feature branches, review the exact change in a pull request and wait for all three operating systems to pass before merging. Keep local preferences, credentials and project records outside version control. GitHub Actions tests pull requests and main updates with read-only repository permissions. It does not deploy or update installed skills.
 
 ## Sync changes to selected clients
 
