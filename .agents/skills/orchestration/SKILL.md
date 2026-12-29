@@ -25,11 +25,13 @@ Once the new root is ready, [offer portable project instructions](references/pro
 
 For a Herdr team run, follow [readiness before dispatch](references/herdr.md#readiness-before-dispatch) in the lead's own shell once the project root is confirmed. Run the installed `agent-readiness/scripts/client.cjs` with the current host name (`codex`, `claude` or `agy`) from that root. Read the report before launching workers. Repeat after an environment change. Skip the write probe for read-only requests.
 
-Read the [personal profile and run rules](references/profile.md) before recruitment. Direct role requests load just the [assigned skill](references/roles.md) and shared worker rules. Ordinary questions and solo tasks need no workers. For an eligible task, default to asking once before delegation. Explain the scope, expected workers and review rounds, usage uncertainty and cheaper option. Respect explicit requests and narrower budgets. No slots means no launches. Do not silently increase scope, worker limits or effort. Solo cannot claim independent verification.
+Read the [personal profile and run rules](references/profile.md) before recruitment. Direct role requests load just the [assigned skill](references/roles.md) and shared worker rules. Ordinary questions and solo tasks need no workers. For an eligible task, default to asking once before delegation. Explain the scope, expected workers and review rounds, usage uncertainty and cheaper option. Respect explicit requests and narrower budgets. If the work is already a list of clear, separately testable tasks, suggest the autopilot skill as the cheaper option: a script runs the queue, so no lead spends tokens. Use it only if the user chooses it, and never give a team and an autopilot queue the same work. No slots means no launches. Do not silently increase scope, worker limits or effort. Solo cannot claim independent verification.
 
 ## Project dashboard
 
 For a team overview or watch request, use the [read-only dashboard](references/dashboard.md). During approved checkpointing keep tasks, worker states, blockers and approvals current. Record usage signals only when permitted. A dashboard request alone never authorizes delegation or creation of records.
+
+If the user has the Cletus Orchestration desktop app, mention once that it lists the agents open in Herdr, with their status. It only shows them. It does not show this run's tasks, blockers or approvals, so it never replaces the dashboard, check-ins or returned evidence.
 
 ## Project continuity
 
