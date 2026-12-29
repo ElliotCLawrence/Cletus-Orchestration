@@ -341,7 +341,7 @@ function render() {
   let run = runs.find((r) => r.id === chosen);
   if (!run || (!picked && !isActive(run))) run = runs[0];
   chosen = run?.id ?? '';
-  if (!run) return app.replaceChildren(el('h1', {}, 'No autopilot runs yet'), el('p', { class: 'state muted' }, 'Ask Codex or Claude Code to “use autopilot” in a project, and the run will show up here.'), el('div', { class: 'first' }, agents && mapView()));
+  if (!run) return app.replaceChildren(el('h1', {}, 'No autopilot runs yet'), el('p', { class: 'state muted' }, 'Ask Codex, Claude Code or Gemini (Antigravity) to “use autopilot” in a project, and the run will show up here.'), el('div', { class: 'first' }, agents && mapView()));
   const scrolls = [...app.querySelectorAll('.scroll')].map((n) => n.scrollLeft);
   const field = document.activeElement, caret = field?.tagName === 'TEXTAREA' && [field.selectionStart, field.selectionEnd, field.scrollTop];
   const focus = field?.dataset?.key, s = run.status, tasks = s.tasks;
