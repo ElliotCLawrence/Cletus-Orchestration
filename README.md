@@ -2,13 +2,124 @@
 
 [![CI](https://github.com/ElliotCLawrence/Cletus-Orchestration/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ElliotCLawrence/Cletus-Orchestration/actions/workflows/ci.yml)
 
-Coordinate software projects across **Codex, Claude Code, and Google Antigravity**. One lead manages the work in Herdr. By default the team reviews one technical design from three perspectives, assigns each patch to a different platform for review, and brings release decisions back to you.
+Skills and a desktop app that let **Codex, Claude Code and Google Antigravity (Gemini)** work on one software project together. One AI builds, a different one reviews, and you make the decisions.
 
-<img src="docs/how-my-ai-team-works.png" width="560" alt="A person asks for a recipe app. One AI coordinates design, building and testing. A shared notebook lets another AI pick up the work when the first reaches its usage limit.">
+> [!WARNING]
+> **This is a work in progress.** It is a personal project that changes often, and commands and settings may change without notice. See [what works and what doesn't yet](#project-status) before you rely on it.
 
-The shared notebook in the comic is a set of local project files. When checkpoints are enabled, the team records the plan, completed work and next steps. If the lead runs out of time on its subscription, you can approve a new lead to pick up where it left off.
+<img src="docs/app-map.png" width="760" alt="The app's map with sample data. An autopilot run branches into five tasks, and the task in progress branches into its builder, tests and reviewer. Below it are three Herdr agents. A task and an agent that need an answer are yellow, and an idle agent has a dashed outline.">
 
-This repository contains 13 portable Agent Skills. Six workers can be invoked directly without starting a team.
+*The app's map view, with sample data. Yellow means something is waiting for you.*
+
+## What it's for
+
+Use it when you already have subscriptions to two or more of these AI coding tools, and a job that is too big for one chat. It aims to:
+
+- **Catch more mistakes.** Work is reviewed by a different AI from the one that wrote it.
+- **Work within your usage limits.** Work can move to another platform, or pause, as a limit gets close.
+- **Need less of your time.** You approve a plan, then answer only the questions that need you.
+- **Keep you in control.** The agents are told to ask before they merge, push or publish.
+
+It isn't meant for quick edits, where one agent is faster and cheaper. It also doesn't replace your own review or your repository's protections.
+
+## How it fits together
+
+```mermaid
+flowchart TD
+    You([You]) -->|"Use autopilot to..."| Auto["Autopilot<br/>a script runs a queue of tasks"]
+    You -->|"Use orchestration to..."| Team["Team<br/>a lead agent runs workers in Herdr"]
+    Auto --> Work["One AI builds, tests run,<br/>a different AI reviews"]
+    Team --> Work
+    Work --> Local["Finished work stays on your computer<br/>until you approve merging or pushing"]
+    App["Desktop app"] -.->|"shows progress, sends your answers"| Auto
+    App -.->|"shows agents, sends your answers"| Team
+```
+
+There are three ways to use it:
+
+| | Good for | What you say |
+| --- | --- | --- |
+| **Autopilot** | A list of clear tasks that can run while you're away. A script coordinates, so no tokens are spent on waiting. | "Use autopilot to fix these four bugs." |
+| **Team** | New projects and big features that need design discussion. A lead agent coordinates, which uses more tokens. | "Use orchestration to start a recipe app." |
+| **One role** | A single job, such as an independent review. | "Use agent-reviewer to check the current diff." |
+
+The desktop app is optional. It brings autopilot runs and the agents you have open in [Herdr](https://herdr.dev/) into one window.
+
+## Get started
+
+You need Git, [Node.js 24](https://nodejs.org/) and at least one of the three AI tools, signed in. Autopilot needs both Codex and Claude Code. Team mode needs Herdr.
+
+```sh
+git clone https://github.com/ElliotCLawrence/Cletus-Orchestration.git
+cd Cletus-Orchestration
+node setup.cjs           # Shows what is missing. Changes nothing.
+node setup.cjs --install # Asks a few questions, then installs the skills.
+```
+
+Open a new chat in your AI tool, inside a project, and try one of the prompts above. To see the progress page with sample data first:
+
+```sh
+node .agents/skills/autopilot/scripts/view.mjs --demo
+```
+
+[More on setup](#set-up-a-new-computer) · [Building the desktop app](app/README.md#build)
+
+## Autopilot
+
+Ask "Use autopilot to ..." and approve one plan. For each task, a script then:
+
+1. Has one AI build it in a separate copy of the project.
+2. Runs your tests in a sandbox and saves a local commit.
+3. Runs the new tests on the old code, where at least one should fail.
+4. Has a different AI review it, and sends any problems back to be fixed.
+
+Usually Codex builds and Claude reviews. They swap when one is near its limit, except on high-risk tasks. If Antigravity is installed, Gemini is a backup reviewer. A task that needs a decision is set aside for you while the others carry on, unless they depend on it. By default a platform gets no new work once it reaches 80% of a usage limit. Finished work waits on a local branch.
+
+<img src="docs/app-tasks.png" width="760" alt="The task list with sample data. One task has passed, one needs you, one is being fixed, one has not started and one is held back. Beside it are the Codex and Claude usage limits, with the point where each one pauses.">
+
+*Tasks and usage limits, with sample data.*
+
+Each run opens a local page with this view. There you can answer a stuck task, pause, stop, resume or skip a task. To open it yourself:
+
+```sh
+node .agents/skills/autopilot/scripts/view.mjs "/path/to/project"
+```
+
+See [the autopilot skill](.agents/skills/autopilot/SKILL.md) for its settings and limits.
+
+## Desktop app
+
+The [desktop app](app/README.md) shows the same page and adds a tray icon, notifications and your Herdr agents. When an agent is stuck, you can answer it here or jump to its terminal.
+
+<img src="docs/app-answer.png" width="620" alt="The app with sample data. Under Needs you, a Codex agent asks to run a command, with buttons for the keys that answer it, and an autopilot task asks a question with a box for the answer. Below them, an idle agent has a message box.">
+
+*Answering a stuck agent and a stuck task, and messaging an idle agent, with sample data.*
+
+## Team mode
+
+A lead agent runs a team in Herdr. By default, the team reviews one technical design from three perspectives, has each patch reviewed by a different platform and brings release decisions back to you.
+
+<img src="docs/how-my-ai-team-works.png" width="460" alt="A person asks for a recipe app. One AI coordinates design, building and testing. A shared notebook lets another AI pick up the work when the first reaches its usage limit.">
+
+The shared notebook in the comic is a set of local project files. When checkpoints are enabled, the team records the plan, completed work and next steps. If the lead reaches its usage limit, you can approve a new lead to pick up where it left off.
+
+## Project status
+
+| Part | Status |
+| --- | --- |
+| Skills and setup | In use on Windows. Automated tests also run on macOS and Linux. |
+| Autopilot | Tried on small tasks. Long runs on large projects have not been proven yet. |
+| Gemini in autopilot | Can start a run and review. It never builds, and never reviews high-risk tasks. |
+| Desktop app | Tried by hand on Windows only. It builds on macOS and Linux. There are no downloads yet, so you build it yourself, and the installers are not signed. |
+| Answering agents from the app | New. Tried with a stand-in agent, not yet with a real Codex or Claude question. Agents on other computers are view only. |
+
+Found a problem? [Open an issue](https://github.com/ElliotCLawrence/Cletus-Orchestration/issues).
+
+# Reference
+
+## The skills
+
+This repository contains 13 portable Agent Skills. The six workers at the end can be used directly without starting a team.
 
 | Skill | Purpose |
 | --- | --- |
@@ -26,26 +137,13 @@ This repository contains 13 portable Agent Skills. Six workers can be invoked di
 | [agent-learner](.agents/skills/agent-learner/SKILL.md) | Propose a lesson for approval. |
 | [agent-release](.agents/skills/agent-release/SKILL.md) | Prepare release and recovery steps. |
 
-## Autopilot: unattended queues
-
-Ask "Use autopilot to ..." and approve one plan. A script then builds, tests, commits and reviews each task without a lead agent, so nothing spends tokens while waiting. It parks tasks that need you, pauses a platform at 80% of its usage limit, and leaves the finished work on a local branch. It needs Node.js 24, Codex and Claude Code. If Antigravity is installed, Gemini is a backup reviewer. Herdr is not required.
-
-Each run opens a local web page with progress and usage limits. From there you can answer a stuck task and try it again, pause, stop, resume, or skip a task. Planning, merging and pushing stay with you and your agent. To see a sample or open it yourself:
-
-```sh
-node .agents/skills/autopilot/scripts/view.mjs --demo
-node .agents/skills/autopilot/scripts/view.mjs "/path/to/project"
-```
-
-There is also a [desktop app](app/README.md) with the same page, a tray icon, notifications and a list of your Herdr agents.
-
 ## Instructions for AI clients
 
 [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) and [GEMINI.md](GEMINI.md) point to the [shared guide](docs/agent-guide.md). Each reusable skill has its own SKILL.md. A fresh client can read the guide directly before setup.
 
-The orchestrator offers [portable instructions](.agents/skills/orchestration/references/project-instructions.md) when starting a new project. Choose all, some or none. The helper preserves existing files. Ask ?Where did we leave off?? for a read-only summary using available checkpoints and Git history. Local handoffs require separate setup.
+The orchestrator offers [portable instructions](.agents/skills/orchestration/references/project-instructions.md) when starting a new project. Choose all, some or none. The helper preserves existing files. Ask "Where did we leave off?" for a read-only summary using available checkpoints and Git history. Local handoffs require separate setup.
 
-## Project dashboard
+## Team dashboard
 
 Try a sample team in any terminal. For a project with local checkpoints, open a Herdr tab and run the second command with its path.
 
@@ -116,17 +214,17 @@ The report checks the saved profile, command lookup, Git execution and a tempora
 
 Append `--network` to request an HTTPS HEAD from github.com without Git credentials. An HTTP response alone cannot establish repository access. A PATH search that encounters a denied folder can report `EPERM` or `EACCES` even if a terminal lookup returns `ENOENT`. Check the expected installation path and follow the [Herdr readiness steps](.agents/skills/orchestration/references/herdr.md#readiness-before-dispatch).
 
-## Quick start
+## Install by hand and first prompts
 
-Install [Herdr desktop](https://herdr.dev/) with [Core](https://herdr.dev/core/) or the [older TUI](https://herdr.dev/tui/docs/install/) and the agent clients you plan to use. Sign in to each client separately. The installers below copy the skill folders, including a local Node.js diagnostic helper. They require Node.js 18 or later and have no package dependencies.
+Install [Herdr desktop](https://herdr.dev/) with [Core](https://herdr.dev/core/) or the [older TUI](https://herdr.dev/tui/docs/install/) and the agent clients you plan to use. Sign in to each client separately. The installers below copy the skill folders, including a local Node.js diagnostic helper. They require Node.js 18 or later (autopilot needs 24) and have no package dependencies.
 
-From the repository root, install all twelve skills for the selected clients.
+From the repository root, install all 13 skills for the selected clients.
 
 ```sh
 node install-all.cjs
 ```
 
-For Codex alone, run `node install-codex.cjs`. Alternatively, copy all twelve complete folders under `.agents/skills/` into the relevant directories below. The tilde represents your home folder.
+For Codex alone, run `node install-codex.cjs`. Alternatively, copy all 13 complete folders under `.agents/skills/` into the relevant directories below. The tilde represents your home folder.
 
 | Client | Personal skills directory | Documentation |
 | --- | --- | --- |
@@ -198,7 +296,7 @@ This one-way sync uses the current working tree, including uncommitted files. It
 
 | Command | Behavior |
 | --- | --- |
-| `node sync.cjs --check` | Preview selected destinations (36 with all three clients) without writing. Exit 0 means current, 1 means differences, and 2 means an error. |
+| `node sync.cjs --check` | Preview selected destinations (39 with all three clients) without writing. Exit 0 means current, 1 means differences, and 2 means an error. |
 | `node sync.cjs` | Check for local edits, stage changes, back up previous folders, install and verify. |
 | `node sync.cjs --replace-local` | After reviewing differences, explicitly back up and replace even locally edited copies. |
 | `node --test` | Test setup, diagnostics and sync in temporary directories. |
@@ -221,4 +319,4 @@ These skills guide agent behavior. Enforce required reviews and deployment restr
 
 ## License and attribution
 
-Herdr Orchestration is licensed under the [Apache License 2.0](LICENSE). This independent project includes the Herdr TUI skill and the Core and desktop manuals under the same license. See [third-party notices](THIRD_PARTY_NOTICES.md) for the exact releases, original sources and attribution.
+Cletus Orchestration is licensed under the [Apache License 2.0](LICENSE). This independent project includes the Herdr TUI skill and the Core and desktop manuals under the same license. See [third-party notices](THIRD_PARTY_NOTICES.md) for the exact releases, original sources and attribution.

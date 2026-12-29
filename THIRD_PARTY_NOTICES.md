@@ -1,6 +1,6 @@
 # Third-party notices
 
-Herdr Orchestration is an independent project. The following documents come from [Herdr](https://herdr.dev/) under the [Apache License 2.0](LICENSE). The upstream authors retain their rights. The names identify compatible software and imply no endorsement.
+Cletus Orchestration is an independent project. The following documents come from [Herdr](https://herdr.dev/) under the [Apache License 2.0](LICENSE). The upstream authors retain their rights. The names identify compatible software and imply no endorsement.
 
 | Upstream source | Bundled copy under .agents/skills | Source details |
 | --- | --- | --- |
