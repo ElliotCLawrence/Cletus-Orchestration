@@ -172,9 +172,9 @@ fn notifications_cover_changes_that_matter_once() {
 #[test]
 fn the_tray_ignores_older_runs_of_a_project() {
     let parked = json!([{ "id": "a", "status": "parked" }]);
-    assert_eq!(mood(&[run("finished", "", json!([])), run("finished", "", parked.clone())]).0, Mood::Idle);
-    assert_eq!(mood(&[run("running", "", json!([]))]).0, Mood::Working);
-    assert_eq!(mood(&[run("running", "", parked)]), (Mood::NeedsYou, "1 task for you to look at, 1 run active".into()));
+    assert_eq!(mood(&[run("finished", "", json!([])), run("finished", "", parked.clone())], &Value::Null).0, Mood::Idle);
+    assert_eq!(mood(&[run("running", "", json!([]))], &Value::Null).0, Mood::Working);
+    assert_eq!(mood(&[run("running", "", parked)], &Value::Null), (Mood::NeedsYou, "1 task for you to look at, 1 run active".into()));
 }
 
 #[test]
@@ -215,4 +215,40 @@ fn a_model_comes_from_the_newest_session_of_that_folder() {
         fs::write(codex.join(format!("{name}.jsonl")), json!({ "type": "turn_context", "payload": { "cwd": cwd, "model": model } }).to_string()).unwrap();
     }
     assert_eq!(herdr::session_model(&f.root, "codex", "/git/shop", 0).as_deref(), Some("gpt-a"));
+}
+
+#[test]
+fn keys_answer_only_the_question_on_screen_and_text_never_does() {
+    use herdr::allowed;
+    assert!(allowed("key", "2", "blocked", "Run it?", "Run it?").is_ok());
+    assert!(allowed("key", "2", "blocked", "Run it?", "Delete it?").unwrap_err().contains("changed"));
+    assert!(allowed("key", "1", "working", "x", "x").is_err());
+    for key in ["ctrl+c", "y", "", "1 enter"] {
+        assert!(allowed("key", key, "blocked", "x", "x").is_err(), "{key}");
+    }
+    assert!(allowed("send", "Go on", "idle", "", "x").is_ok());
+    assert!(allowed("send", "yes", "blocked", "x", "x").is_err(), "its Enter could approve something");
+    assert!(allowed("send", "a\u{1b}[A", "idle", "", "").is_err());
+    assert!(allowed("send", "  ", "idle", "", "").is_err());
+    assert!(allowed("kill", "", "idle", "", "").is_err());
+    for address in ["work/t5", "--all", "t1;x", ""] {
+        assert!(herdr::act(std::path::Path::new("nowhere"), address, "key", "1", "").unwrap_err().contains("this computer"), "{address}");
+    }
+}
+
+#[test]
+fn a_stuck_agent_is_announced_once_and_turns_the_tray_amber() {
+    let list = |status: &str, since: u64| json!({ "state": "ready", "list": [
+        { "address": "t1", "status": status, "since": since, "where": "Shop / 1", "computer": null },
+        { "address": "work/t2", "status": "blocked", "since": 0, "where": "Private", "computer": "work" }] });
+    let mut w = crate::notices::AgentWatcher::default();
+    assert!(w.look(&list("working", 0), 100_000).is_empty());
+    assert!(w.look(&list("blocked", 100_000), 102_000).is_empty(), "it may answer itself");
+    assert_eq!(w.look(&list("blocked", 100_000), 106_000)[0].title, "Needs you: Shop / 1");
+    assert!(w.look(&list("blocked", 100_000), 120_000).is_empty(), "only once");
+    assert!(w.look(&json!({ "state": "closed" }), 121_000).is_empty());
+    assert!(w.look(&list("blocked", 100_000), 122_000).is_empty(), "nor after a failed look");
+    assert_eq!(w.look(&list("blocked", 130_000), 140_000).len(), 1, "a new question");
+    assert_eq!(mood(&[], &list("blocked", 0)), (Mood::NeedsYou, "1 agent needs you".into()));
+    assert_eq!(mood(&[], &list("idle", 0)).0, Mood::Idle);
 }

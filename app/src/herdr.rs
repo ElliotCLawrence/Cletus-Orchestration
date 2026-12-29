@@ -1,43 +1,117 @@
-//! Lists the agents open in Herdr. Read-only: it never starts Herdr, types into a terminal or stops anything.
+//! Lists the agents open in Herdr, and passes on what you click or type for one of them. It never acts by itself,
+//! never starts Herdr and never stops anything.
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-fn find(cache: &Path) -> Option<PathBuf> {
-    let name = if cfg!(windows) { "hc.exe" } else { "hc" };
+fn find(cache: &Path, program: &str) -> Option<PathBuf> {
+    let name = if cfg!(windows) { format!("{program}.exe") } else { program.to_owned() };
     let recorded = crate::runs::read_json(&cache.join("autopilot-runner.json")).and_then(|r| r["path"].as_str().map(str::to_owned));
     let mut folders: Vec<PathBuf> = [std::env::var("PATH").ok(), recorded].into_iter().flatten().flat_map(|p| std::env::split_paths(&p).collect::<Vec<_>>()).collect();
     if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-        folders.push(Path::new(&local).join("Programs").join("herdr-core"));
+        folders.extend(["herdr-core", "herdr-app"].map(|f| Path::new(&local).join("Programs").join(f)));
     }
-    folders.iter().filter(|f| f.is_absolute()).map(|f| f.join(name)).find(|f| f.is_file())
+    folders.iter().filter(|f| f.is_absolute()).map(|f| f.join(&name)).find(|f| f.is_file())
 }
 
-fn ask(hc: &Path, args: &[&str]) -> Option<Value> {
-    let mut command = Command::new(hc);
-    command.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+fn run(program: &Path, args: &[&str], seconds: u64) -> Result<String, String> {
+    let mut command = Command::new(program);
+    command.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    // The app may have been started from an agent's terminal. What you send must not look like it came from that agent.
+    for name in ["HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HC_SCOPE"] {
+        command.env_remove(name);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x0800_0000); // no console window
     }
-    let mut child = command.spawn().ok()?;
-    let mut out = child.stdout.take()?;
-    let reader = std::thread::spawn(move || {
-        let mut text = String::new();
-        std::io::Read::read_to_string(&mut out, &mut text).ok().map(|_| text)
-    });
-    let end = Instant::now() + Duration::from_secs(8);
-    while child.try_wait().ok()?.is_none() {
+    fn reader(mut from: impl std::io::Read + Send + 'static) -> std::thread::JoinHandle<String> {
+        std::thread::spawn(move || {
+            let mut bytes = vec![];
+            let _ = from.read_to_end(&mut bytes);
+            String::from_utf8_lossy(&bytes).into_owned()
+        })
+    }
+    let mut child = command.spawn().map_err(|_| "Herdr could not be started.")?;
+    let out = reader(child.stdout.take().ok_or("no output")?);
+    let err = reader(child.stderr.take().ok_or("no output")?);
+    let end = Instant::now() + Duration::from_secs(seconds);
+    let status = loop {
+        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+            break status;
+        }
         if Instant::now() > end {
             let _ = child.kill();
             let _ = child.wait();
-            return None;
+            return Err("Herdr did not answer in time. Check the terminal before trying again.".into());
         }
         std::thread::sleep(Duration::from_millis(30));
+    };
+    let (out, err) = (out.join().unwrap_or_default(), err.join().unwrap_or_default());
+    if status.success() {
+        return Ok(out);
     }
-    serde_json::from_str(&reader.join().ok()??).ok()
+    let said = [&out, &err].into_iter().find_map(|t| serde_json::from_str::<Value>(t.trim()).ok()?["error"]["message"].as_str().map(str::to_owned));
+    let line = said.or_else(|| err.lines().find(|l| !l.trim().is_empty()).map(|l| l.chars().take(200).collect()));
+    Err(format!("Herdr said no: {}", line.unwrap_or_else(|| "no reason given".into())))
+}
+fn ask(hc: &Path, args: &[&str]) -> Option<Value> {
+    serde_json::from_str(&run(hc, args, 8).ok()?).ok()
+}
+
+const KEYS: [&str; 14] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "up", "down", "enter", "esc", "tab"];
+
+/// Whether this may be passed on. Keys only answer a waiting question, and only the one you were looking at.
+/// Text is refused while a question waits, because its Enter could choose an answer.
+pub fn allowed(action: &str, value: &str, status: &str, seen: &str, screen: &str) -> Result<(), &'static str> {
+    match action {
+        "key" if !KEYS.contains(&value) => Err("That key is not offered here."),
+        "key" if status != "blocked" => Err("It is no longer waiting for an answer. Nothing was pressed."),
+        "key" if seen != screen => Err("Its screen has changed. Nothing was pressed. Look again, then choose."),
+        "send" if status == "blocked" => Err("It is waiting for an answer to a question. Use the keys, or open it in Herdr."),
+        "send" if value.trim().is_empty() => Err("Write a message first."),
+        "send" if value.chars().count() > 4000 => Err("That message is too long. The limit is 4,000 characters."),
+        "send" if value.chars().any(|c| c.is_control() && c != '\n' && c != '\t') => Err("That message has characters that cannot be sent."),
+        "key" | "send" => Ok(()),
+        _ => Err("Unknown action."),
+    }
+}
+
+/// Shows an agent's screen, opens it in Herdr, presses a key or sends a message. Only for agents on this computer.
+pub fn act(cache: &Path, address: &str, action: &str, value: &str, seen: &str) -> Result<Value, String> {
+    if !address.starts_with('t') || address.len() > 12 || !address.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err("Only agents on this computer can be used from here.".into());
+    }
+    let hc = find(cache, "hc").ok_or("Herdr Core was not found on this computer.")?;
+    if !ask(&hc, &["server", "status", "--json"]).is_some_and(|s| s["pid"].is_u64()) {
+        return Err("Herdr is not running.".into());
+    }
+    if action == "open" {
+        let app = find(cache, "herdr-app").ok_or("The Herdr desktop app was not found on this computer.")?;
+        run(&app, &["do", "agent.focus", "--terminal", address], 8)?;
+        return Ok(Value::Null);
+    }
+    let got = ask(&hc, &["get", address, "--json"]).ok_or("That agent is gone.")?;
+    let t = if got["terminal"].is_object() { &got["terminal"] } else { &got };
+    let status = t["status"]["state"].as_str().filter(|_| t["state"] == "live").ok_or("That agent is gone.")?;
+    let screen = ask(&hc, &["read", address, "--lines", "0", "--json"]).and_then(|r| r["text"].as_str().map(tidy)).ok_or("Its screen could not be read.")?;
+    if action == "screen" {
+        return Ok(json!({ "text": screen, "status": status }));
+    }
+    allowed(action, value, status, seen, &screen)?;
+    match action {
+        "key" => run(&hc, &["keys", address, value], 8)?,
+        // Herdr waits up to a minute if someone is typing in that terminal.
+        _ => run(&hc, &["send", "--", address, value], 75)?,
+    };
+    Ok(Value::Null)
+}
+fn tidy(screen: &str) -> String {
+    let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
+    let first = lines.iter().position(|l| !l.is_empty()).unwrap_or(0);
+    lines[first..].join("\n").trim_end().to_owned()
 }
 
 /// Keeps only what the page shows. Agents on other computers are counted but not named unless asked for.
@@ -58,6 +132,7 @@ pub fn agents(listing: &Value, others: bool, detail: impl Fn(&Value) -> Value) -
             agent["parent"] = more["parent"].clone();
             agent["model"] = more["model"].clone();
             agent["jobs"] = more["jobs"].clone();
+            agent["since"] = more["since"].clone();
         }
         agent
     }).collect();
@@ -78,7 +153,7 @@ pub fn detail(terminal: &Value) -> Value {
     let jobs: Vec<Value> = t["records"].as_object().into_iter().flatten()
         .filter(|(_, r)| matches!(r["state"].as_str(), Some("working" | "blocked")))
         .take(8).map(|(id, r)| json!({ "id": id, "state": r["state"], "title": r["title"] })).collect();
-    json!({ "parent": t["parent"], "model": model, "jobs": jobs, "created": t["created_ms"] })
+    json!({ "parent": t["parent"], "model": model, "jobs": jobs, "since": t["status_ms"], "created": t["created_ms"] })
 }
 
 fn tail(file: &Path, bytes: u64) -> Option<String> {
@@ -131,7 +206,7 @@ pub fn session_model(home: &Path, agent: &str, cwd: &str, since: u128) -> Option
 pub struct Models(std::collections::HashMap<String, (Instant, Option<String>)>);
 
 pub fn read(cache: &Path, others: bool, models: &mut Models) -> Value {
-    let Some(hc) = find(cache) else { return json!({ "state": "missing" }) };
+    let Some(hc) = find(cache, "hc") else { return json!({ "state": "missing" }) };
     // Asking for the list could start Herdr, so check first that it is already running.
     if !ask(&hc, &["server", "status", "--json"]).is_some_and(|s| s["pid"].is_u64()) {
         return json!({ "state": "closed" });

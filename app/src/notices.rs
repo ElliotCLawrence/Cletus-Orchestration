@@ -21,17 +21,54 @@ fn parked(run: &Value) -> impl Iterator<Item = &Value> {
 }
 
 /// Old finished runs do not keep the tray icon amber: only the newest run of each project counts.
-pub fn mood(runs: &[Value]) -> (Mood, String) {
+pub fn mood(runs: &[Value], agents: &Value) -> (Mood, String) {
     let mut seen = HashSet::new();
     let current: Vec<&Value> = runs.iter().filter(|r| seen.insert(text(r, "folder"))).collect();
     let working = runs.iter().filter(|r| active(r)).count();
     let waiting: usize = current.iter().map(|r| parked(r).count()).sum();
     let plural = |n: usize, word: &str| format!("{n} {word}{}", if n == 1 { "" } else { "s" });
-    match (working, waiting) {
-        (0, 0) => (Mood::Idle, "Nothing running".into()),
-        (w, 0) => (Mood::Working, format!("{} active", plural(w, "run"))),
-        (0, n) => (Mood::NeedsYou, format!("{} for you to look at", plural(n, "task"))),
-        (w, n) => (Mood::NeedsYou, format!("{} for you to look at, {} active", plural(n, "task"), plural(w, "run"))),
+    let mut parts = vec![];
+    if waiting > 0 {
+        parts.push(format!("{} for you to look at", plural(waiting, "task")));
+    }
+    match stuck(agents).count() {
+        0 => {}
+        1 => parts.push("1 agent needs you".into()),
+        n => parts.push(format!("{n} agents need you")),
+    }
+    let mood = if !parts.is_empty() { Mood::NeedsYou } else if working > 0 { Mood::Working } else { Mood::Idle };
+    if working > 0 {
+        parts.push(format!("{} active", plural(working, "run")));
+    }
+    (mood, if parts.is_empty() { "Nothing running".into() } else { parts.join(", ") })
+}
+
+/// Agents on this computer that wait for a person.
+fn stuck(agents: &Value) -> impl Iterator<Item = &Value> {
+    agents["list"].as_array().into_iter().flatten().filter(|a| a["status"] == "blocked" && a["computer"].is_null())
+}
+
+/// Tells you once each time an agent gets stuck, after a few seconds, because some questions answer themselves.
+#[derive(Default)]
+pub struct AgentWatcher {
+    told: Option<HashSet<(String, u64)>>,
+}
+impl AgentWatcher {
+    pub fn look(&mut self, agents: &Value, now: u64) -> Vec<Notice> {
+        if agents["state"] != "ready" {
+            return vec![];
+        }
+        let waiting: Vec<(&Value, (String, u64))> = stuck(agents).map(|a| (a, (text(a, "address").to_owned(), a["since"].as_u64().unwrap_or(0))))
+            .filter(|(_, (_, since))| now.saturating_sub(*since) >= 5000).collect();
+        let notices = match &self.told {
+            None => vec![],
+            Some(told) => waiting.iter().filter(|(_, id)| !told.contains(id)).map(|(a, _)| {
+                let name = ["name", "where", "folder"].iter().map(|k| text(a, k)).find(|n| !n.is_empty()).unwrap_or("An agent");
+                Notice { title: format!("Needs you: {}", short(name)), body: "This agent is waiting for an answer.".into() }
+            }).collect(),
+        };
+        self.told = Some(waiting.into_iter().map(|(_, id)| id).collect());
+        notices
     }
 }
 
