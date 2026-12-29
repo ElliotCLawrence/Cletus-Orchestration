@@ -9,7 +9,7 @@ const allClients = [
   ['Claude Code', '.claude/skills'],
   ['Antigravity', '.gemini/config/skills']
 ];
-const skills = ['herdr', 'orchestration', 'agent-readiness', 'agent-setup', 'herdr-core', 'herdr-app', 'agent-designer', 'agent-builder', 'agent-reviewer', 'agent-tester', 'agent-learner', 'agent-release'];
+const skills = ['herdr', 'orchestration', 'agent-readiness', 'agent-setup', 'herdr-core', 'herdr-app', 'agent-designer', 'agent-builder', 'agent-reviewer', 'agent-tester', 'agent-learner', 'agent-release', 'autopilot'];
 const stat = file => fs.lstatSync(file, { throwIfNoEntry: false });
 
 function checkPath(dir) {

@@ -19,7 +19,7 @@ function fixture(t) {
 
 test('preview is read-only, fresh install is repeatable, and unrelated skills survive', t=>{
   const {home,run,targets} = fixture(t);
-  assert.equal(run({check:true}),36);
+  assert.equal(run({check:true}),39);
   assert(!fs.existsSync(home));
   run();
   fs.writeFileSync(path.join(targets[1],'unrelated'),'preserve');
@@ -100,7 +100,7 @@ test('a failed move rolls all clients back to their previous versions', t=>{
     before.set(name,fs.readFileSync(file));
     fs.appendFileSync(file,'changed');
   }
-  assert.equal(run({check:true}),36);
+  assert.equal(run({check:true}),39);
   const rename = fs.renameSync;
   let fail = true;
   fs.renameSync = (a,b)=>{

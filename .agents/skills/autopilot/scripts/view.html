@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Autopilot</title>
+<style>
+:root { color-scheme: light; --page: #f9f9f9; --surface: #fff; --ink: #191919; --ink-2: #666; --line: #e7e7e7; --blue: #257de0; --track: #cce3fd; --good: #0aac23; --warn: #fbb315; --bad: #dc3c3d; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --line: #303030; --blue: #338ced; --track: #0e3d7e; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 28px 20px 60px; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 24px; line-height: 1.25; overflow-wrap: anywhere; }
+h2 { font-size: 16px; margin-bottom: 10px; }
+h3 { font-size: 15px; }
+.muted { color: var(--ink-2); }
+.small { font-size: 13px; }
+header { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; align-items: start; margin-bottom: 20px; }
+select { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--ink-2); border-radius: 6px; padding: 6px 8px; max-width: 100%; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.state { font-size: 17px; margin-top: 6px; }
+.reason { margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bar { height: 8px; border-radius: 4px; background: var(--track); position: relative; }
+.bar > i { display: block; height: 100%; border-radius: 4px; background: var(--blue); max-width: 100%; }
+.bar > b { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); }
+.progress { margin-bottom: 28px; }
+.progress p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin-bottom: 8px; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 32px; align-items: start; }
+@media (max-width: 820px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+section { margin-bottom: 30px; }
+.box { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.need { padding: 14px 16px; border-color: var(--warn); margin-bottom: 10px; }
+.need p { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 4px; max-height: 14em; overflow: auto; }
+details + details { border-top: 1px solid var(--line); }
+summary { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; padding: 12px 16px; cursor: pointer; list-style: none; border-radius: 10px; }
+summary::-webkit-details-marker { display: none; }
+summary:hover { background: var(--page); }
+summary:focus-visible { outline-offset: -3px; }
+.icon { width: 20px; height: 20px; margin-top: 1px; }
+.right { text-align: right; }
+.body { padding: 0 16px 16px 48px; }
+.steps { display: flex; gap: 6px; list-style: none; padding: 0; margin: 6px 0 0; font-size: 13px; color: var(--ink-2); }
+.steps li + li::before { content: "→"; margin-right: 6px; color: var(--ink-2); font-weight: 400; }
+.steps [aria-current] { color: var(--ink); font-weight: 650; }
+dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 16px; margin: 0; }
+dt { color: var(--ink-2); }
+dd { margin: 0; overflow-wrap: anywhere; }
+.notes { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.side { padding: 14px 16px; }
+.side > div + div { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.win { margin-top: 12px; }
+.win p { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
+.num { font-variant-numeric: tabular-nums; }
+ol.log { list-style: none; margin: 0; padding: 0; }
+ol.log li { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; padding: 3px 0; overflow-wrap: anywhere; }
+#offline { background: var(--warn); color: #0b0b0b; padding: 8px 20px; text-align: center; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (forced-colors: active) { .bar { border: 1px solid; } .bar > i { background: Highlight; forced-color-adjust: none; } }
+</style>
+</head>
+<body>
+<p id="offline" role="alert" hidden></p>
+<p id="live" class="sr" role="status"></p>
+<main id="app"><p class="muted">Loading…</p></main>
+<script>
+'use strict';
+const app = document.getElementById('app'), live = document.getElementById('live'), offline = document.getElementById('offline');
+const HOST = { codex: 'Codex', claude: 'Claude' }, open = new Set();
+let runs = [], chosen = '', shown = '', said = '';
+
+// Everything from a run is added as text, never as HTML.
+function el(tag, props = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) if (v !== undefined && v !== false) k === 'on' ? Object.entries(v).forEach(([e, f]) => n.addEventListener(e, f)) : n.setAttribute(k, v === true ? '' : v);
+  n.append(...kids.flat().filter((k) => k !== undefined && k !== null && k !== false && k !== ''));
+  return n;
+}
+function icon(kind) {
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 20 20'); svg.setAttribute('class', 'icon'); svg.setAttribute('aria-hidden', 'true');
+  const add = (name, a) => { const n = document.createElementNS(NS, name); for (const k in a) n.setAttribute(k, a[k]); svg.append(n); };
+  const line = (d, stroke) => add('path', { d, stroke, 'stroke-width': 2, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+  if (kind === 'passed') { add('circle', { cx: 10, cy: 10, r: 9, fill: 'var(--good)' }); line('M6 10.5l2.7 2.7L14 7.5', '#fff'); }
+  else if (kind === 'parked') { add('circle', { cx: 10, cy: 10, r: 9, fill: 'var(--warn)' }); line('M10 5.5v5.5M10 14.3v.1', '#0b0b0b'); }
+  else if (kind === 'running') { add('circle', { cx: 10, cy: 10, r: 8, fill: 'none', stroke: 'var(--track)', 'stroke-width': 2.5 }); line('M10 2a8 8 0 0 1 8 8', 'var(--blue)'); add('circle', { cx: 10, cy: 10, r: 3, fill: 'var(--blue)' }); }
+  else { add('circle', { cx: 10, cy: 10, r: 8, fill: 'none', stroke: 'var(--ink-2)', 'stroke-width': 1.5 }); if (kind === 'blocked') line('M6.5 10h7', 'var(--ink-2)'); }
+  return svg;
+}
+const big = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1000 ? Math.round(n / 1000) + 'k' : String(Math.round(n));
+const span = (ms) => { const m = Math.max(0, Math.floor(ms / 60000)); return m < 1 ? 'under a minute' : m < 60 ? m + ' min' : m < 2880 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : Math.round(m / 1440) + ' days'; };
+// A time that keeps counting between updates.
+const ticking = (at, before = '', after = '') => { const n = el('span', { 'data-at': new Date(at).getTime(), 'data-before': before, 'data-after': after }); tick(n); return n; };
+function tick(n) { n.textContent = n.dataset.before + span(Math.abs(Date.now() - n.dataset.at)) + n.dataset.after; }
+const clock = (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const when = (at) => { const d = new Date(at); return (d.toDateString() === new Date().toDateString() ? '' : d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) + ', ') + clock(at); };
+
+const LABEL = { passed: 'Passed', parked: 'Needs you', running: 'Working', pending: 'Not started', blocked: 'Held back by an earlier task' };
+const WINDOW = { five_hour: '5-hour limit', seven_day: 'Weekly limit' };
+const STEP = { building: 0, fixing: 0, testing: 1, reviewing: 2 };
+function stateText(run) {
+  const s = run.status, parked = s.tasks.filter((t) => t.status === 'parked').length;
+  if (run.interrupted) return 'Not responding. The run ended early or the computer slept. Run the queue again to resume.';
+  if (s.state === 'waiting') return 'Waiting for usage to reset' + (s.waitingUntil ? ' at ' + when(s.waitingUntil) : '');
+  if (s.state === 'paused') return 'Paused for usage. Run the queue again to resume.';
+  if (s.state === 'stopped') return 'Stopped';
+  if (s.state === 'ready') return 'Checked and ready to start';
+  if (s.state === 'finished') return parked ? 'Finished, with ' + parked + (parked === 1 ? ' task' : ' tasks') + ' for you to look at' : 'Finished';
+  return s.tasks.some((t) => t.status === 'running') ? 'Working' : 'Starting';
+}
+const total = (tasks) => { const sum = { input: 0, cached: 0, output: 0 }; for (const t of tasks) for (const u of Object.values(t.tokens ?? {})) for (const k in sum) sum[k] += u[k] ?? 0; return sum; };
+
+function taskRow(run, t) {
+  const live = t.status === 'running' && !run.interrupted;
+  const facts = [], add = (k, v) => v !== undefined && v !== '' && facts.push(el('dt', {}, k), el('dd', {}, v));
+  add('Built by', HOST[t.builder]);
+  add('Reviewed by', HOST[t.reviewer]);
+  if (t.testFixes || t.reviewFixes) add('Fixes', [t.testFixes && t.testFixes + ' after tests', t.reviewFixes && t.reviewFixes + ' after review'].filter(Boolean).join(', '));
+  if (t.proof) add('Test proof', { yes: 'New tests fail on the old code', no: 'New tests also pass on the old code', none: 'No test changed' }[t.proof]);
+  if (t.startedAt && t.endedAt && t.status !== 'running') add('Took', span(new Date(t.endedAt) - new Date(t.startedAt)));
+  for (const [role, u] of Object.entries(t.tokens ?? {})) add(role === 'builder' ? 'Builder tokens' : 'Reviewer tokens', big(u.input) + ' in (' + big(u.cached) + ' cached), ' + big(u.output) + ' out');
+  add('Commit', t.sha?.slice(0, 7));
+  add('Risk', { low: 'Low', normal: 'Normal', high: 'High' }[t.risk]);
+  add('Needs first', (t.after ?? []).map((id) => run.status.tasks.find((x) => x.id === id)?.title ?? id).join(', '));
+  const key = run.id + '|' + t.id;
+  const d = el('details', { open: open.has(key), on: { toggle: () => d.open ? open.add(key) : open.delete(key) } },
+    el('summary', { 'data-key': key }, icon(t.status),
+      el('div', {}, el('h3', {}, t.title),
+        live && t.step in STEP && el('ol', { class: 'steps' }, [t.step === 'fixing' ? 'Fix' : 'Build', 'Test', 'Review'].map((x, i) => el('li', { 'aria-current': STEP[t.step] === i && 'step' }, x)))),
+      el('div', { class: 'right small muted' }, el('div', {}, t.status === 'running' && !live ? 'Interrupted' : LABEL[t.status] ?? t.status), live && t.stepSince && ticking(t.stepSince, 'this step: '))),
+    el('div', { class: 'body small' }, el('dl', {}, facts), t.notes && el('div', { class: 'notes' }, el('h3', {}, 'Reviewer notes'), t.notes.replaceAll('**', ''))));
+  return d;
+}
+function platform(id, p) {
+  const box = el('div', {}, el('h3', {}, HOST[id] ?? id));
+  if (!p.windows?.length) return box.append(el('p', { class: 'small' }, 'Usage could not be read, so it gets no new work.')), box;
+  for (const w of p.windows) {
+    const past = w.resetsAt && w.resetsAt <= Date.now(), used = Math.round(w.used), over = !past && w.used >= p.pauseAt, name = WINDOW[w.name] ?? w.name.replaceAll('_', ' ');
+    const fill = el('i'), mark = el('b');
+    fill.style.width = (past ? 0 : Math.min(100, w.used)) + '%'; mark.style.left = `calc(${p.pauseAt}% - 1px)`;
+    if (over) fill.style.background = 'var(--bad)';
+    box.append(el('div', { class: 'win small' },
+      el('p', {}, el('span', {}, name), el('span', { class: 'num' }, past ? 'Reset since last check' : used + '% used')),
+      el('div', { class: 'bar', role: 'img', 'aria-label': `${name}: ${past ? 'reset since last check' : used + '% used'}, pauses at ${p.pauseAt}%` }, fill, mark),
+      el('p', { class: 'muted' }, el('span', {}, over ? el('strong', {}, '⚠ No new work until it resets') : `Pauses at ${p.pauseAt}%`), !past && w.resetsAt && el('span', {}, 'Resets ' + when(w.resetsAt)))));
+  }
+  box.append(el('p', { class: 'small muted' }, ticking(p.checkedAt, 'Checked ', ' ago')));
+  return box;
+}
+function render() {
+  const run = runs.find((r) => r.id === chosen) ?? runs[0];
+  if (!run) return app.replaceChildren(el('h1', {}, 'No autopilot runs yet'), el('p', { class: 'state muted' }, 'Start a queue in this project and it will show up here.'));
+  const focus = document.activeElement?.dataset?.key, s = run.status, tasks = s.tasks;
+  const done = tasks.filter((t) => t.status === 'passed').length, parked = tasks.filter((t) => t.status === 'parked'), sum = total(tasks);
+  document.title = `${done}/${tasks.length} ${s.name} · Autopilot`;
+  const text = stateText(run);
+  const now = `${s.name}: ${text}. ${done} of ${tasks.length} tasks passed.`;
+  if (now !== said) live.textContent = said = now;
+  const fill = el('i'); fill.style.width = (tasks.length ? 100 * done / tasks.length : 0) + '%';
+  app.replaceChildren(
+    el('header', {},
+      el('div', {}, el('h1', {}, s.name), el('p', { class: 'state' }, text), s.reason && el('p', { class: 'reason muted small' }, s.reason)),
+      runs.length > 1 && el('label', { class: 'small' }, el('span', { class: 'muted' }, 'Run '), el('select', { 'data-key': 'run', on: { change: (e) => { chosen = e.target.value; render(); } } },
+        runs.map((r) => el('option', { value: r.id, selected: r === run }, `${r.project} / ${r.status.name}`))))),
+    el('div', { class: 'progress' },
+      el('p', {}, el('span', {}, el('strong', {}, `${done} of ${tasks.length}`), ' tasks passed'), sum.input > 0 && el('span', { class: 'muted' }, `${big(sum.input)} tokens in (${Math.round(100 * sum.cached / sum.input)}% cached), ${big(sum.output)} out`)),
+      el('div', { class: 'bar', role: 'img', 'aria-label': `${done} of ${tasks.length} tasks passed` }, fill)),
+    el('div', { class: 'cols' },
+      el('div', {},
+        parked.length > 0 && el('section', {}, el('h2', {}, 'Needs you'), parked.map((t) => el('div', { class: 'box need' }, el('h3', {}, t.title), el('p', { tabindex: 0, role: 'group', 'aria-label': 'Reason', 'data-key': 'need|' + t.id }, t.reason?.replace(/^\W*BLOCKED\W*/, '') || 'No reason was recorded.')))),
+        el('section', {}, el('h2', {}, 'Tasks'), el('div', { class: 'box' }, tasks.map((t) => taskRow(run, t)))),
+        run.events.length > 0 && el('section', {}, el('h2', {}, 'Recent activity'), el('ol', { class: 'log small' }, run.events.slice(-15).reverse().map((e) =>
+          el('li', {}, el('time', { class: 'muted num', datetime: e.at }, clock(e.at)), el('span', {}, [tasks.find((t) => t.id === e.task)?.title, e.event].filter(Boolean).join(': '), e.detail && el('span', { class: 'muted' }, ' (' + (HOST[e.detail] ?? e.detail) + ')'))))))),
+      el('div', {},
+        Object.keys(s.platforms ?? {}).length > 0 && el('section', {}, el('h2', {}, 'Usage'), el('div', { class: 'box side' }, Object.entries(s.platforms).map(([id, p]) => platform(id, p)))),
+        el('section', { class: 'small muted' }, el('p', {}, 'Finished work is on the local branch'), el('p', {}, el('code', {}, s.branch))))));
+  if (focus) [...app.querySelectorAll('[data-key]')].find((n) => n.dataset.key === focus)?.focus({ preventScroll: true });
+}
+async function load() {
+  if (!document.hidden) {
+    try {
+      const r = await fetch('/data');
+      if (!r.ok) throw Error();
+      const text = await r.text();
+      offline.hidden = true;
+      if (text !== shown) { runs = JSON.parse(text).runs; render(); shown = text; }
+      document.querySelectorAll('[data-at]').forEach(tick);
+    } catch { if (offline.hidden) { offline.textContent = 'Not updating. The viewer may have been closed. The run itself is separate.'; offline.hidden = false; } }
+  }
+  setTimeout(load, 2000);
+}
+load();
+</script>
+</body>
+</html>

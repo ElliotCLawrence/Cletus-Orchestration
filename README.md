@@ -8,13 +8,14 @@ Coordinate software projects across **Codex, Claude Code, and Google Antigravity
 
 The shared notebook in the comic is a set of local project files. When checkpoints are enabled, the team records the plan, completed work and next steps. If the lead runs out of time on its subscription, you can approve a new lead to pick up where it left off.
 
-This repository contains 12 portable Agent Skills. Six workers can be invoked directly without starting a team.
+This repository contains 13 portable Agent Skills. Six workers can be invoked directly without starting a team.
 
 | Skill | Purpose |
 | --- | --- |
 | [herdr-core](.agents/skills/herdr-core/SKILL.md) | Desktop and standalone Core workers through hc. |
 | [herdr-app](.agents/skills/herdr-app/SKILL.md) | Visible spaces, tabs, panes and focus when requested. |
 | [herdr](.agents/skills/herdr/SKILL.md) | Herdr's official instructions for working with panes, agents, prompts, and agent state. |
+| [autopilot](.agents/skills/autopilot/SKILL.md) | Runs a queue of tasks unattended, with a script instead of a lead agent. |
 | [orchestration](.agents/skills/orchestration/SKILL.md) | The team's roles, approval rules, handoffs, and verification process. |
 | [agent-readiness](.agents/skills/agent-readiness/SKILL.md) | Checks skills, local Git, permissions and team readiness without launching workers. |
 | [agent-setup](.agents/skills/agent-setup/SKILL.md) | Guides a fresh install or repair and verifies the result. |
@@ -24,6 +25,17 @@ This repository contains 12 portable Agent Skills. Six workers can be invoked di
 | [agent-tester](.agents/skills/agent-tester/SKILL.md) | Check acceptance criteria. |
 | [agent-learner](.agents/skills/agent-learner/SKILL.md) | Propose a lesson for approval. |
 | [agent-release](.agents/skills/agent-release/SKILL.md) | Prepare release and recovery steps. |
+
+## Autopilot: unattended queues
+
+Ask "Use autopilot to ..." and approve one plan. A script then builds, tests, commits and reviews each task without a lead agent, so nothing spends tokens while waiting. It parks tasks that need you, pauses a platform at 80% of its usage limit, and leaves the finished work on a local branch. It needs Node.js 24, Codex and Claude Code. Herdr is not required.
+
+Watch progress, usage limits and tasks that need you on a local, read-only web page:
+
+```sh
+node .agents/skills/autopilot/scripts/view.mjs --demo
+node .agents/skills/autopilot/scripts/view.mjs "/path/to/project"
+```
 
 ## Instructions for AI clients
 
