@@ -30,7 +30,7 @@ This repository contains 13 portable Agent Skills. Six workers can be invoked di
 
 Ask "Use autopilot to ..." and approve one plan. A script then builds, tests, commits and reviews each task without a lead agent, so nothing spends tokens while waiting. It parks tasks that need you, pauses a platform at 80% of its usage limit, and leaves the finished work on a local branch. It needs Node.js 24, Codex and Claude Code. Herdr is not required.
 
-Each run opens a local, read-only web page with progress, usage limits and tasks that need you. To see a sample or open it yourself:
+Each run opens a local web page with progress and usage limits. From there you can answer a stuck task and try it again, pause, stop, resume, or skip a task. Planning, merging and pushing stay with you and your agent. To see a sample or open it yourself:
 
 ```sh
 node .agents/skills/autopilot/scripts/view.mjs --demo

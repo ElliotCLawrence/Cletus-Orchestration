@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
+import { addRequest } from '../.agents/skills/autopilot/scripts/requests.mjs';
 import { loadQueue, runQueue } from '../.agents/skills/autopilot/scripts/run.mjs';
 import { agyWindows, claudeWindows, codexWindows } from '../.agents/skills/autopilot/scripts/usage.mjs';
 
@@ -79,6 +80,79 @@ test('a passing task lands on the queue branch and leaves your branch alone', as
   assert.deepEqual(status.tasks[0].tokens.builder, { input: 100, cached: 80, output: 5 });
   assert.match(readFileSync(join(s.repo, '.orchestration/autopilot/demo/summary.md'), 'utf8'), /1 of 1 tasks passed/);
   assert.ok(!existsSync(join(s.repo, '.orchestration/autopilot/lock')));
+});
+
+const ask = (s, request) => addRequest(join(s.repo, '.orchestration/autopilot/demo'), request);
+// A builder reply that also leaves a request, as if someone pressed a button during that step.
+const press = (request) => ({ ['../../autopilot/demo/requests/1.json']: JSON.stringify(request) });
+
+test('an answer from the page reaches the builder and reviewer, even while the run is busy', async (t) => {
+  const s = setup(t, {
+    tasks: [{ id: 'one' }, { id: 'two', after: ['one'] }, { id: 'three' }],
+    script: {
+      'codex-build': [{ say: 'BLOCKED: which colour?' }, { files: { 'value.txt': 'good', ...press({ action: 'retry', task: 'one', answer: 'Use blue.' }) } }, { files: { 'value.txt': 'blue' } }, { files: { 'value.txt': 'navy' } }],
+      'claude-review': [{}, {}, {}],
+    },
+  });
+  const { code, status } = await s.run();
+  assert.equal(code, 0, status.reason);
+  assert.deepEqual(status.tasks.map((x) => x.status), ['passed', 'passed', 'passed']);
+  assert.equal(s.show('value.txt'), 'navy');
+  assert.deepEqual(s.calls().map((c) => c.prompt.includes('Use blue.')), [false, false, false, true, true, false, false]);
+});
+
+test('pausing keeps finished work, and resuming does not pay for it again', async (t) => {
+  const s = setup(t, { script: { 'codex-build': [{ files: { ...GOOD.files, ...press({ action: 'pause' }) } }], 'claude-review': [{}] } });
+  const first = await s.run();
+  assert.equal(first.code, 3);
+  assert.equal(first.status.state, 'paused');
+  assert.match(first.status.reason, /Paused from the progress page/);
+  assert.equal(first.status.pausing, undefined);
+  assert.equal(s.calls().length, 1);
+  ask(s, { action: 'pause' }); // left over, so it must not stop the next run
+  const second = await s.run();
+  assert.equal(second.code, 0, second.status.reason);
+  assert.deepEqual(s.calls().map((c) => c.edit), [true, false]);
+});
+
+test('a resumed run finishes saved work before an earlier task that was answered', async (t) => {
+  const s = setup(t, {
+    tasks: [{ id: 'one' }, { id: 'two' }],
+    script: { 'codex-build': [{ say: 'BLOCKED: which colour?' }, { files: { ...GOOD.files, ...press({ action: 'pause' }) } }, { files: { 'value.txt': 'blue' } }], 'claude-review': [{}, {}] },
+  });
+  assert.equal((await s.run()).code, 3);
+  ask(s, { action: 'retry', task: 'one', answer: 'Blue' });
+  const { code, status } = await s.run();
+  assert.equal(code, 0, status.reason);
+  assert.equal(s.calls().filter((c) => c.edit).length, 3);
+});
+
+test('stopping ends the current step at once and the run can resume', async (t) => {
+  const s = setup(t, { queue: { tests: ['node slow.cjs'] }, script: { 'codex-build': [{ files: { 'value.txt': 'slow', ...press({ action: 'stop' }) } }, GOOD], 'claude-review': [{}] } });
+  writeFileSync(join(s.repo, 'slow.cjs'), "if (require('node:fs').readFileSync('value.txt', 'utf8') === 'slow') setTimeout(() => {}, 60_000);");
+  s.git('add', '-A');
+  s.git('commit', '-qm', 'slow test');
+  const started = Date.now();
+  const first = await s.run();
+  assert.equal(first.code, 2);
+  assert.equal(first.status.state, 'stopped');
+  assert.equal(first.status.tasks[0].status, 'pending');
+  assert.ok(Date.now() - started < 30_000);
+  const second = await s.run();
+  assert.equal(second.code, 0, second.status.reason);
+  assert.equal(s.show('value.txt'), 'good');
+});
+
+test('a skipped task is left out, holds back what needs it, and can be put back', async (t) => {
+  const s = setup(t, { tasks: [{ id: 'one' }, { id: 'two' }, { id: 'three', after: ['two'] }], script: { 'codex-build': [{ files: { ...GOOD.files, ...press({ action: 'skip', task: 'two' }) } }], 'claude-review': [{}] } });
+  const { status } = await s.run();
+  assert.deepEqual(status.tasks.map((x) => x.status), ['passed', 'skipped', 'blocked']);
+  s.script('codex-build', [{ files: { 'value.txt': 'b' } }, { files: { 'value.txt': 'c' } }]);
+  s.script('claude-review', [{}, {}]);
+  ask(s, { action: 'retry', task: 'two' });
+  const again = await s.run();
+  assert.equal(again.code, 0, again.status.reason);
+  assert.equal(s.show('value.txt'), 'c');
 });
 
 test('a parked task blocks its dependents, and independent work continues', async (t) => {

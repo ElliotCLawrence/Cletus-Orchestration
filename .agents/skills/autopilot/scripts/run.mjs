@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { listRequests, removeRequest } from './requests.mjs';
 import { claudeWindows, events, killTree, program, readUsage, shell } from './usage.mjs';
 import { showView } from './view.mjs';
 
@@ -88,7 +89,7 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
   const print = deps.log ?? console.log;
   const readNow = deps.usage ?? ((h) => readUsage(h, bins[h]));
   // Wakes often so that a sleeping computer does not stretch the wait.
-  const sleepUntil = deps.sleep ?? (async (t) => { while (Date.now() < t) await new Promise((r) => setTimeout(r, Math.min(60_000, t - Date.now()))); });
+  const sleepUntil = deps.sleep ?? (async (t) => { while (Date.now() < t && !stopping && !pausing) await new Promise((r) => setTimeout(r, Math.min(1000, t - Date.now()))); });
 
   const home = join(q.repo, '.orchestration');
   const runDir = join(home, 'autopilot', q.name);
@@ -98,6 +99,7 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
   const statusFile = join(runDir, 'status.json');
   let child;
   let status;
+  let stopping = false, pausing = false; // asked for on the progress page
 
   // ---- records ----
   const log = (event, data = {}) => {
@@ -112,9 +114,62 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
     }
   };
 
+  // ---- requests from the progress page ----
+  const STOPPED = 'Stopped from the progress page. Resume when you are ready.';
+  function readControls() {
+    for (const r of listRequests(runDir)) {
+      if (r.action === 'stop') { stopping = true; if (child && child.spawnfile !== gitProgram) killTree(child); }
+      else if (r.action === 'pause') pausing = true;
+      else continue;
+      removeRequest(r);
+      saveStatus({ pausing: true });
+    }
+  }
+  // Only called where the work so far is saved, or while waiting.
+  function checkpoint() {
+    readControls();
+    if (stopping) throw new Halt(STOPPED);
+    if (pausing) throw new Halt('Paused from the progress page. Resume when you are ready.', 3);
+  }
+  const rest = async (until) => { checkpoint(); await sleepUntil(until); checkpoint(); };
+  const answersFile = join(runDir, 'answers.json');
+  function useAnswers() {
+    const answers = existsSync(answersFile) ? JSON.parse(readFileSync(answersFile, 'utf8')) : {};
+    for (const task of q.tasks) {
+      task.brief0 ??= task.briefText;
+      task.briefText = [task.brief0, ...(answers[task.id] ?? []).map((a) => `The user's answer after an earlier attempt, which settles any conflict with the text above:\n${a}`)].join('\n\n');
+    }
+  }
+  function applyRequests() {
+    for (const r of listRequests(runDir)) {
+      const i = status.tasks.findIndex((t) => t.id === r.task);
+      const t = status.tasks[i];
+      if (r.action === 'retry' && ['parked', 'skipped'].includes(t?.status)) {
+        const answer = typeof r.answer === 'string' ? r.answer.trim() : '';
+        if (answer) {
+          const answers = existsSync(answersFile) ? JSON.parse(readFileSync(answersFile, 'utf8')) : {};
+          (answers[t.id] ??= []).push(answer);
+          writeFileSync(answersFile, JSON.stringify(answers, null, 2) + '\n');
+          useAnswers();
+        }
+        status.tasks[i] = { id: t.id, title: t.title, risk: t.risk, after: t.after, status: 'pending' };
+        for (const x of status.tasks) if (x.status === 'blocked') x.status = 'pending'; // checked again when its turn comes
+        log('trying again', { task: t.id, detail: answer ? 'with your answer' : undefined });
+      } else if (r.action === 'skip' && t?.status === 'pending') {
+        t.status = 'skipped';
+        log('skipped', { task: t.id });
+      } else if (['stop', 'pause'].includes(r.action)) continue;
+      removeRequest(r);
+      saveStatus();
+    }
+  }
+
   // ---- processes ----
-  function exec(cmd, args, { cwd = q.repo, input = '', env = { ...process.env, NoDefaultCurrentDirectoryInExePath: '1' }, minutes = 10 } = {}) {
-    return new Promise((done) => {
+  async function exec(cmd, args, { cwd = q.repo, input = '', env = { ...process.env, NoDefaultCurrentDirectoryInExePath: '1' }, minutes = 10 } = {}) {
+    // Git commands always finish, so that a stop never leaves a repository half changed.
+    const stoppable = cmd !== gitProgram;
+    if (stopping && stoppable) throw new Halt(STOPPED);
+    return new Promise((done, fail) => {
       let stdout = '', stderr = '', timedOut = false;
       child = spawn(cmd, args, { cwd, env, detached: process.platform !== 'win32', windowsHide: true });
       const mine = child;
@@ -122,7 +177,7 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
       let late;
       const settleSoon = (code) => { late ??= setTimeout(() => { mine.stdout.destroy(); mine.stderr.destroy(); finish(code); }, 5000); };
       const timer = setTimeout(() => { timedOut = true; killTree(mine); settleSoon(-1); }, minutes * 60_000);
-      const finish = (code, error) => { clearTimeout(timer); clearTimeout(late); if (child === mine) child = undefined; done({ code: timedOut ? -1 : code, stdout, stderr: stderr + (error ?? '') + (timedOut ? `\nStopped after ${minutes} minutes.` : '') }); };
+      const finish = (code, error) => { clearTimeout(timer); clearTimeout(late); if (child === mine) child = undefined; if (stopping && stoppable) return fail(new Halt(STOPPED)); done({ code: timedOut ? -1 : code, stdout, stderr: stderr + (error ?? '') + (timedOut ? `\nStopped after ${minutes} minutes.` : '') }); };
       mine.stdout.setEncoding('utf8').on('data', (d) => { stdout += d; });
       mine.stderr.setEncoding('utf8').on('data', (d) => { stderr += d; });
       mine.on('error', (e) => finish(-1, e.message));
@@ -195,7 +250,7 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
       if (next.until - now() > q.maxWaitHours * 3_600_000) throw new Halt(`Paused for usage (${why}). ${next.host} resets ${new Date(next.until).toLocaleString()}`, 3);
       log('waiting for usage', { task: task?.id, detail: `${why}; until ${new Date(next.until).toLocaleString()}` });
       saveStatus({ state: 'waiting', waitingUntil: new Date(next.until).toISOString(), reason: why });
-      await sleepUntil(next.until + 60_000);
+      await rest(next.until + 60_000);
       saveStatus({ state: 'running', waitingUntil: null, reason: null });
     }
   }
@@ -209,7 +264,7 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
       const over = windows?.some((w) => w.used >= q.pauseAt[host]);
       if ((over || LIMIT_TEXT.test(r.error)) && ++limited <= 3) {
         log('usage limit reached', { task: task?.id, detail: host });
-        if (!over) await sleepUntil(now() + 15 * 60_000);
+        if (!over) await rest(now() + 15 * 60_000);
         continue;
       }
       if (++failures > 1) throw new Park(`${host} failed twice: ${r.error.slice(0, 500)}`, 'tool');
@@ -444,6 +499,7 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
       }
       save(await git(cwd, 'rev-parse', 'HEAD'), n, true);
       }
+      checkpoint();
       toReview = false;
 
       const sha = await git(cwd, 'rev-parse', 'HEAD');
@@ -489,6 +545,7 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
       reviewed = sha;
       feedback = findings;
       save(sha, n + 1, false);
+      checkpoint();
     }
   }
 
@@ -549,13 +606,14 @@ try { fs.writeFileSync(${JSON.stringify(outside)}, 'escaped'); console.log('PROB
       for (const t of by('parked')) lines.push(`- **${t.title}** (\`${t.id}\`): ${t.reason.replace(/\s+/g, ' ')}\n  - Work kept in \`${worktree(t.id)}\`. ${tokens(t)}`);
       lines.push('');
     }
-    if (by('blocked').length) lines.push('## Not started, because an earlier task is parked', ...by('blocked').map((t) => `- ${t.title} (\`${t.id}\`)`), '');
+    if (by('blocked').length) lines.push('## Not started, because an earlier task did not pass', ...by('blocked').map((t) => `- ${t.title} (\`${t.id}\`)`), '');
+    if (by('skipped').length) lines.push('## Skipped', ...by('skipped').map((t) => `- ${t.title} (\`${t.id}\`)`), '');
     if (by('pending').length) lines.push('## Still to do', ...by('pending').map((t) => `- ${t.title} (\`${t.id}\`)`), '');
     writeFileSync(join(runDir, 'summary.md'), lines.join('\n'));
     return lines.join('\n');
   }
 
-  mkdirSync(runDir, { recursive: true });
+  mkdirSync(join(runDir, 'requests'), { recursive: true });
   if (!existsSync(join(home, '.gitignore'))) writeFileSync(join(home, '.gitignore'), '*\n');
   if (existsSync(lock)) {
     const pid = Number(readFileSync(lock, 'utf8'));
@@ -569,6 +627,10 @@ try { fs.writeFileSync(${JSON.stringify(outside)}, 'escaped'); console.log('PROB
   mkdirSync(noHooks, { recursive: true });
   const heartbeat = setInterval(() => { try { utimesSync(lock, new Date(), new Date()); } catch { /* next minute */ } }, 60_000);
   heartbeat.unref();
+  // A pause or stop left over from before this run no longer applies.
+  for (const r of listRequests(runDir)) if (['pause', 'stop'].includes(r.action)) removeRequest(r);
+  const controls = setInterval(() => { if (status) readControls(); }, 1000);
+  controls.unref();
   const interrupted = () => { if (child) killTree(child); rmSync(lock, { force: true }); saveStatus({ state: 'stopped', reason: 'Stopped by hand. Run again to resume.' }); process.exit(130); };
   const signals = ['SIGINT', 'SIGTERM', 'SIGHUP', ...(process.platform === 'win32' ? ['SIGBREAK'] : [])]; // SIGHUP: the terminal was closed
   for (const s of signals) process.once(s, interrupted);
@@ -579,11 +641,13 @@ try { fs.writeFileSync(${JSON.stringify(outside)}, 'escaped'); console.log('PROB
     if (retry && !q.tasks.some((t) => t.id === retry)) throw new Halt(`No task called "${retry}"`);
     status.tasks = q.tasks.map((task) => {
       const t = old.tasks.find((o) => o.id === task.id);
-      if (t?.status === 'passed' || (t?.status === 'parked' && retry !== task.id)) return { ...t, title: task.title };
+      if (t?.status === 'passed' || (['parked', 'skipped'].includes(t?.status) && retry !== task.id)) return { ...t, title: task.title };
       if (t && t.status !== 'parked' && (t.saved || t.sha)) return { ...t, title: task.title, status: 'pending' };
       return { id: task.id, title: task.title, risk: task.risk, after: task.after, status: 'pending' };
     });
     saveStatus();
+    useAnswers();
+    if (!design && mode !== 'check') applyRequests();
 
     if (design) {
       const host = await available(['codex']);
@@ -602,9 +666,15 @@ try { fs.writeFileSync(${JSON.stringify(outside)}, 'escaped'); console.log('PROB
     if (mode === 'check') { saveStatus({ state: 'ready' }); print('Ready to run.'); return { code: 0, status }; }
 
     let toolFailures = 0;
-    for (const task of q.tasks) {
+    // Looks for the next task each time, because an answer from the page can bring back an earlier one.
+    for (;;) {
+      applyRequests();
+      const pending = status.tasks.filter((x) => x.status === 'pending');
+      const next = pending.find((x) => x.saved) ?? pending[0]; // saved work fits only the current branch, so finish it first
+      const task = next && q.tasks.find((x) => x.id === next.id);
+      if (!task) break;
+      checkpoint();
       const t = status.tasks.find((x) => x.id === task.id);
-      if (t.status !== 'pending') continue;
       if (task.after.some((d) => status.tasks.find((x) => x.id === d).status !== 'passed')) { t.status = 'blocked'; saveStatus(); log('blocked by an earlier task', { task: task.id }); continue; }
       t.status = 'running'; t.startedAt = new Date(now()).toISOString();
       saveStatus();
@@ -621,15 +691,16 @@ try { fs.writeFileSync(${JSON.stringify(outside)}, 'escaped'); console.log('PROB
         if (toolFailures >= 2) throw new Halt('Two tasks in a row failed because of the tools, not the work. Stopped to avoid wasting usage.');
       } finally { t.step = null; t.endedAt = new Date(now()).toISOString(); saveStatus(); }
     }
-    saveStatus({ state: 'finished' });
+    saveStatus({ state: 'finished', pausing: undefined });
     print('\n' + summary());
-    return { code: status.tasks.every((t) => t.status === 'passed') ? 0 : 2, status };
+    return { code: status.tasks.every((t) => ['passed', 'skipped'].includes(t.status)) ? 0 : 2, status };
   } catch (e) {
     const halt = e instanceof Halt ? e : new Halt(e.message);
-    if (status) { saveStatus({ state: halt.code === 3 ? 'paused' : 'stopped', reason: halt.message }); log(status.state, { detail: halt.message }); print('\n' + summary()); }
+    if (status) { saveStatus({ state: halt.code === 3 ? 'paused' : 'stopped', reason: halt.message, waitingUntil: null, pausing: undefined }); log(status.state, { detail: halt.message }); print('\n' + summary()); }
     return { code: halt.code, status };
   } finally {
     clearInterval(heartbeat);
+    clearInterval(controls);
     for (const s of signals) process.off(s, interrupted);
     rmSync(lock, { force: true });
   }
@@ -646,7 +717,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
       const q = loadQueue(file);
       if (q.view !== false && (!flag || flag === '--retry')) {
         // The page is a convenience, so a problem with it never stops the run.
-        const url = await showView(q.repo).catch(() => null);
+        const url = await showView(q.repo, { queue: { name: q.name, file: resolve(file) } }).catch(() => null);
         console.log(url ? `Watch at ${url}` : 'The progress page could not be opened. The run continues.');
       }
       process.exitCode = (await runQueue(file, { mode: flag === '--check' ? 'check' : 'run', retry: flag === '--retry' ? value : undefined, design: flag === '--design' ? value : undefined })).code;
