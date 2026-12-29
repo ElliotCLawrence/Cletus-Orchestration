@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Autopilot</title>
 <style>
-:root { color-scheme: light; --page: #f9f9f9; --surface: #fff; --ink: #191919; --ink-2: #666; --line: #e7e7e7; --blue: #257de0; --track: #cce3fd; --good: #0aac23; --warn: #fbb315; --bad: #dc3c3d; --act: #1b64be; --error: #b3261e; }
-@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --line: #303030; --blue: #338ced; --track: #0e3d7e; --act: #2370cd; --error: #ff9c96; } }
+:root { color-scheme: light; --page: #f9f9f9; --surface: #fff; --ink: #191919; --ink-2: #666; --line: #e7e7e7; --blue: #257de0; --track: #cce3fd; --good: #0aac23; --warn: #fbb315; --bad: #dc3c3d; --act: #1b64be; --error: #b3261e; --wire: #a8a8a8; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --line: #303030; --blue: #338ced; --track: #0e3d7e; --act: #2370cd; --error: #ff9c96; --wire: #6a6a6a; } }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
 main { max-width: 1080px; margin: 0 auto; padding: 28px 20px 60px; }
@@ -61,6 +61,39 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .win { margin-top: 12px; }
 .win p { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
 .num { font-variant-numeric: tabular-nums; }
+.views { display: flex; gap: 0; }
+.views button { border-radius: 0; }
+.views button:first-child { border-radius: 6px 0 0 6px; }
+.views button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+.views button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+.scroll { overflow-x: auto; padding: 4px 4px 14px; }
+.tree, .tree ul { list-style: none; margin: 0; padding: 0; }
+.tree { width: max-content; min-width: 100%; }
+.tree > li + li { margin-top: 26px; }
+.tree li { display: flex; align-items: center; position: relative; }
+.tree ul { padding-left: 24px; margin-left: 24px; position: relative; }
+.tree ul::before { content: ""; position: absolute; left: -24px; top: 50%; width: 24px; border-top: 2px solid var(--wire); }
+.tree ul > li { padding: 6px 0; }
+.tree ul > li::before { content: ""; position: absolute; left: -24px; top: 50%; width: 24px; border-top: 2px solid var(--wire); }
+.tree ul > li::after { content: ""; position: absolute; left: -24px; top: 0; bottom: 0; border-left: 2px solid var(--wire); }
+.tree ul > li:first-child::after { top: 50%; }
+.tree ul > li:last-child::after { bottom: 50%; }
+.tree ul > li:only-child::after { display: none; }
+.node { width: 246px; flex: none; display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.node.running { border-color: var(--blue); }
+.node.parked { border-color: var(--warn); }
+.node strong { font-size: 14px; }
+.node .model { font-weight: 600; }
+@media (max-width: 820px) {
+  .tree { width: auto; }
+  .tree li { display: block; }
+  .tree ul { margin-left: 12px; padding-left: 20px; }
+  .tree ul::before { display: none; }
+  .tree ul > li::before { left: -20px; top: 28px; width: 20px; }
+  .tree ul > li::after, .tree ul > li:first-child::after { left: -20px; top: 0; bottom: 0; }
+  .tree ul > li:last-child::after, .tree ul > li:only-child::after { display: block; top: 0; bottom: auto; height: 29px; }
+  .node { width: auto; }
+}
 ul.agents { list-style: none; margin: 0; padding: 0; }
 ul.agents li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 10px; padding: 6px 0; overflow-wrap: anywhere; }
 .others { display: block; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
@@ -82,7 +115,7 @@ const app = document.getElementById('app'), live = document.getElementById('live
 const HOST = { codex: 'Codex', claude: 'Claude', agy: 'Gemini' }, open = new Set();
 // This page also runs inside the desktop app, which answers directly instead of through a local web server.
 const desktop = window.__TAURI__?.core;
-let agents, others = localStorage.getItem('others') === 'yes', confirming = false;
+let agents, others = localStorage.getItem('others') === 'yes', confirming = false, view = localStorage.getItem('view') === 'map' ? 'map' : 'tasks';
 let runs = [], chosen = '', picked = false, last = 0, busy = false, problem = '', shown = '', said = '';
 
 // The viewer opens this tab with a one-time code, which is swapped for a key kept only by this tab.
@@ -160,9 +193,9 @@ const total = (tasks) => { const sum = { input: 0, cached: 0, output: 0 }; for (
 
 function taskRow(run, t) {
   const live = t.status === 'running' && !run.interrupted;
-  const facts = [], add = (k, v) => v !== undefined && v !== '' && facts.push(el('dt', {}, k), el('dd', {}, v));
-  add('Built by', HOST[t.builder]);
-  add('Reviewed by', HOST[t.reviewer]);
+  const facts = [], add = (k, v) => v && facts.push(el('dt', {}, k), el('dd', {}, v));
+  add('Built by', who(HOST[t.builder], t.models?.builder));
+  add('Reviewed by', who(HOST[t.reviewer], t.models?.reviewer));
   if (t.testFixes || t.reviewFixes) add('Fixes', [t.testFixes && t.testFixes + ' after tests', t.reviewFixes && t.reviewFixes + ' after review'].filter(Boolean).join(', '));
   if (t.proof) add('Test proof', { yes: 'New tests fail on the old code', no: 'New tests also pass on the old code', none: 'No test changed' }[t.proof]);
   if (t.startedAt && t.endedAt && t.status !== 'running') add('Took', span(new Date(t.endedAt) - new Date(t.startedAt)));
@@ -174,6 +207,7 @@ function taskRow(run, t) {
   const d = el('details', { open: open.has(key), on: { toggle: () => d.open ? open.add(key) : open.delete(key) } },
     el('summary', { 'data-key': key }, icon(t.status),
       el('div', {}, el('h3', {}, t.title),
+        live && t.doing && el('p', { class: 'small muted' }, t.doing),
         live && t.step in STEP && el('ol', { class: 'steps' }, [t.step === 'fixing' ? 'Fix' : 'Build', 'Test', 'Review'].map((x, i) => el('li', { 'aria-current': STEP[t.step] === i && 'step' }, x)))),
       el('div', { class: 'right small muted' }, el('div', {}, asked(run, 'skip', t.id) ? 'Will be skipped' : asked(run, 'retry', t.id) ? 'Will try again' : t.status === 'running' && !live ? 'Interrupted' : LABEL[t.status] ?? t.status), live && t.stepSince && ticking(t.stepSince, 'this step: '))),
     el('div', { class: 'body small' }, el('dl', {}, facts), t.notes && el('div', { class: 'notes' }, el('h3', {}, 'Reviewer notes'), t.notes.replaceAll('**', '')),
@@ -223,24 +257,82 @@ function platform(id, p) {
   return box;
 }
 const focusOn = (id) => app.querySelector(`[data-key="${id}"]`)?.focus();
+// "claude-sonnet-5-6" becomes "Sonnet 5.6". Anything unfamiliar is shown as it is.
+function modelName(id) {
+  if (!id) return '';
+  const claude = /^claude-([a-z]+)-(\d+)-(\d+)/.exec(id), cap = (s) => s[0].toUpperCase() + s.slice(1);
+  if (claude) return `${cap(claude[1])} ${claude[2]}.${claude[3]}`;
+  if (id.startsWith('gpt-')) { const [, version, ...rest] = id.split('-'); return ['GPT-' + version, ...rest.map(cap)].join(' '); }
+  if (/^(gemini-|opus$|sonnet$|haiku$)/.test(id)) return id.split('-').map(cap).join(' ');
+  return id;
+}
+const who = (host, model) => [host, modelName(model)].filter(Boolean).join(' · ');
+const node = (kind, title, sub, doing, children = []) => el('li', {}, el('div', { class: 'node ' + kind }, icon(kind), el('div', {}, el('strong', {}, title), sub && el('div', { class: 'model' }, sub), doing && el('div', { class: 'muted' }, doing))), children.length > 0 && el('ul', {}, children));
+
+// The script leads and uses no model. It hands each task to a builder, the tests and a reviewer.
+function runTree(run) {
+  const s = run.status, on = isActive(run);
+  const count = (list, kind, word) => list.length > 3 ? [node(kind, `${list.length} tasks ${word}`)] : list.map((t) => node(kind, t.title, '', LABEL[t.status]));
+  const by = (...x) => s.tasks.filter((t) => x.includes(t.status));
+  const crew = (t) => {
+    const at = STEP[t.step] ?? -1, side = (i) => i === at ? 'running' : i < at ? 'passed' : 'pending';
+    const says = (i, now, before, after) => i === at ? t.doing ?? now : i < at ? before : after;
+    return [
+      node(side(0), 'Builder', who(HOST[t.builder], t.models?.builder), says(0, t.step === 'fixing' ? 'Fixing problems' : 'Working', 'Done for now', 'Not started')),
+      node(side(1), 'Tests', 'No model', says(1, 'Running', 'Passed', 'Waiting for the builder')),
+      node(side(2), 'Reviewer', at === 2 ? who(HOST[t.reviewer], t.models?.reviewer) : 'Chosen when the tests pass', says(2, 'Reading the change', 'Done', 'Waiting for the tests')),
+    ];
+  };
+  return node(on ? 'running' : by('parked').length ? 'parked' : s.state === 'finished' ? 'passed' : 'pending', s.name, 'Autopilot script · no model', stateText(run), [
+    ...count(by('passed'), 'passed', 'passed'),
+    ...by('parked').map((t) => node('parked', t.title, who(HOST[t.builder], t.models?.builder), 'Needs you')),
+    ...by('running').map((t) => node(on ? 'running' : 'pending', t.title, '', on ? { building: 'Being built', fixing: 'Being fixed', testing: 'Being tested', reviewing: 'Being reviewed' }[t.step] ?? 'Starting' : 'Interrupted', on ? crew(t) : [])),
+    ...count(by('pending'), 'pending', 'not started'),
+    ...count(by('blocked', 'skipped'), 'blocked', 'held back or skipped'),
+  ]);
+}
+function agentTrees() {
+  const list = agents?.list ?? [], ids = new Set(list.map((a) => a.address)), placed = new Set();
+  const kind = (s) => ({ blocked: 'parked', working: 'running', done: 'passed' }[s] ?? 'pending');
+  const draw = (a) => {
+    placed.add(a.address);
+    const jobs = (a.jobs ?? []).map((j) => node(kind(j.state), j.title || 'Helper', '', j.state === 'blocked' ? 'Needs you' : 'Helper, working'));
+    return node(kind(a.status), a.name || a.where || a.folder || a.address, who(AGENT[a.agent] ?? a.agent, a.model), [DOING[a.status] ?? a.status ?? 'No status', a.computer && 'on ' + a.computer, !a.model && 'model not reported'].filter(Boolean).join(' · '),
+      [...list.filter((b) => b.parent === a.address && !placed.has(b.address)).map(draw), ...jobs]);
+  };
+  const roots = list.filter((a) => !a.parent || !ids.has(a.parent)).map(draw);
+  return [...roots, ...list.filter((a) => !placed.has(a.address)).map((a) => placed.has(a.address) ? false : draw(a))];
+}
+function mapView(run) {
+  const trees = agentTrees();
+  return el('div', {},
+    run && el('section', {}, el('h2', {}, 'This run'), el('div', { class: 'scroll', tabindex: 0, role: 'region', 'aria-label': 'Map of this run', 'data-key': 'map-run' }, el('ul', { class: 'tree' }, runTree(run)))),
+    agents && el('section', {}, el('h2', {}, 'Herdr agents'), trees.length ? el('div', { class: 'scroll', tabindex: 0, role: 'region', 'aria-label': 'Map of Herdr agents', 'data-key': 'map-agents' }, el('ul', { class: 'tree' }, trees)) : el('p', { class: 'muted small' }, herdrNote()), othersBox()));
+}
+const herdrNote = () => ({ loading: 'Looking for Herdr…', missing: 'Herdr Core was not found on this computer.', closed: 'Herdr is not running.', ready: 'No agents are open.' }[agents.state] ?? 'Unknown');
+function othersBox() {
+  if (!(agents.others > 0)) return false;
+  const check = el('input', { type: 'checkbox', 'data-key': 'others', on: { change: (e) => { others = e.target.checked; localStorage.setItem('others', others ? 'yes' : 'no'); refresh().catch(() => {}); } } });
+  check.checked = others;
+  return el('label', { class: 'others small' }, check, ` Show ${agents.others} on other computers`);
+}
+const viewSwitch = () => el('div', { class: 'views', role: 'group', 'aria-label': 'View' }, [['tasks', 'Tasks'], ['map', 'Map']].map(([id, text]) =>
+  el('button', { type: 'button', 'data-key': 'view-' + id, 'aria-pressed': String(view === id), on: { click: () => { view = id; localStorage.setItem('view', id); render(); } } }, text)));
 const AGENT = { 'claude-code': 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
 const DOING = { blocked: 'Needs you', working: 'Working', done: 'Done', idle: 'Idle' };
 // Only the desktop app sends these.
 function agentList() {
   if (!agents) return false;
   const box = el('div', { class: 'box side small' });
-  if (agents.state !== 'ready') box.append(el('p', { class: 'muted' }, { loading: 'Looking for Herdr…', missing: 'Herdr Core was not found on this computer.', closed: 'Herdr is not running.' }[agents.state] ?? 'Unknown'));
+  if (agents.state !== 'ready') box.append(el('p', { class: 'muted' }, herdrNote()));
   else {
     const order = Object.keys(DOING), rank = (a) => order.indexOf(a.status) < 0 ? 9 : order.indexOf(a.status);
-    if (!agents.list.length) box.append(el('p', { class: 'muted' }, 'No agents are open.'));
+    if (!agents.list.length) box.append(el('p', { class: 'muted' }, herdrNote()));
     else box.append(el('ul', { class: 'agents' }, [...agents.list].sort((a, b) => rank(a) - rank(b)).map((a) => el('li', {}, icon({ blocked: 'parked', working: 'running', done: 'passed' }[a.status] ?? 'pending'),
-      el('div', {}, el('strong', {}, a.where || a.folder || a.address), el('p', { class: 'muted' }, [AGENT[a.agent] ?? a.agent, a.computer && 'on ' + a.computer].filter(Boolean).join(' '))),
+      el('div', {}, el('strong', {}, a.where || a.folder || a.address), el('p', { class: 'muted' }, [who(AGENT[a.agent] ?? a.agent, a.model), a.computer && 'on ' + a.computer].filter(Boolean).join(' '))),
       el('span', { class: 'muted' }, DOING[a.status] ?? a.status ?? 'No status')))));
-    if (agents.others > 0) {
-      const check = el('input', { type: 'checkbox', 'data-key': 'others', on: { change: (e) => { others = e.target.checked; localStorage.setItem('others', others ? 'yes' : 'no'); refresh().catch(() => {}); } } });
-      check.checked = others;
-      box.append(el('label', { class: 'others' }, check, ` Show ${agents.others} on other computers`));
-    }
+    const more = othersBox();
+    if (more) box.append(more);
   }
   return el('section', {}, el('h2', {}, 'Herdr agents'), box);
 }
@@ -249,7 +341,8 @@ function render() {
   let run = runs.find((r) => r.id === chosen);
   if (!run || (!picked && !isActive(run))) run = runs[0];
   chosen = run?.id ?? '';
-  if (!run) return app.replaceChildren(el('h1', {}, 'No autopilot runs yet'), el('p', { class: 'state muted' }, 'Ask Codex or Claude Code to “use autopilot” in a project, and the run will show up here.'), el('div', { class: 'cols first' }, agentList()));
+  if (!run) return app.replaceChildren(el('h1', {}, 'No autopilot runs yet'), el('p', { class: 'state muted' }, 'Ask Codex, Claude Code or Gemini (Antigravity) to “use autopilot” in a project, and the run will show up here.'), el('div', { class: 'first' }, agents && mapView()));
+  const scrolls = [...app.querySelectorAll('.scroll')].map((n) => n.scrollLeft);
   const field = document.activeElement, caret = field?.tagName === 'TEXTAREA' && [field.selectionStart, field.selectionEnd, field.scrollTop];
   const focus = field?.dataset?.key, s = run.status, tasks = s.tasks;
   const done = tasks.filter((t) => t.status === 'passed').length, parked = tasks.filter((t) => t.status === 'parked'), sum = total(tasks);
@@ -266,16 +359,19 @@ function render() {
     el('div', { class: 'progress' },
       el('p', {}, el('span', {}, el('strong', {}, `${done} of ${tasks.length}`), ' tasks passed'), sum.input > 0 && el('span', { class: 'muted' }, `${big(sum.input)} tokens in (${Math.round(100 * sum.cached / sum.input)}% cached), ${big(sum.output)} out`)),
       el('div', { class: 'bar', role: 'img', 'aria-label': `${done} of ${tasks.length} tasks passed` }, fill)),
+    el('div', { class: 'progress' }, viewSwitch()),
+    view === 'map' && mapView(run),
     el('div', { class: 'cols' },
       el('div', {},
         parked.length > 0 && el('section', {}, el('h2', {}, 'Needs you'), parked.map((t) => needCard(run, t))),
-        el('section', {}, el('h2', {}, 'Tasks'), el('div', { class: 'box' }, tasks.map((t) => taskRow(run, t)))),
+        view === 'tasks' && el('section', {}, el('h2', {}, 'Tasks'), el('div', { class: 'box' }, tasks.map((t) => taskRow(run, t)))),
         run.events.length > 0 && el('section', {}, el('h2', {}, 'Recent activity'), el('ol', { class: 'log small' }, run.events.slice(-15).reverse().map((e) =>
           el('li', {}, el('time', { class: 'muted num', datetime: e.at }, clock(e.at)), el('span', {}, [tasks.find((t) => t.id === e.task)?.title, e.event].filter(Boolean).join(': '), e.detail && el('span', { class: 'muted' }, ' (' + (HOST[e.detail] ?? e.detail) + ')'))))))),
       el('div', {},
         Object.keys(s.platforms ?? {}).length > 0 && el('section', {}, el('h2', {}, 'Usage'), el('div', { class: 'box side' }, Object.entries(s.platforms).map(([id, p]) => platform(id, p)))),
-        agentList(),
+        view === 'tasks' && agentList(),
         el('section', { class: 'small muted' }, el('p', {}, 'Finished work is on the local branch'), el('p', {}, el('code', {}, s.branch))))));
+  app.querySelectorAll('.scroll').forEach((n, i) => { n.scrollLeft = scrolls[i] ?? 0; });
   const again = focus && [...app.querySelectorAll('[data-key]')].find((n) => n.dataset.key === focus);
   if (again) { again.focus({ preventScroll: true }); if (caret) { again.setSelectionRange(caret[0], caret[1]); again.scrollTop = caret[2]; } }
 }

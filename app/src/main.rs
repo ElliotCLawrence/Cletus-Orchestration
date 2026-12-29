@@ -91,11 +91,11 @@ fn main() {
         .invoke_handler(tauri::generate_handler![data, act])
         .setup(move |app| {
             let status = MenuItem::with_id(app, "status", "Nothing running", false, None::<&str>)?;
-            let open = MenuItem::with_id(app, "open", "Open Cletus", true, None::<&str>)?;
+            let open = MenuItem::with_id(app, "open", "Open Cletus Orchestration", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit (runs keep going)", true, None::<&str>)?;
             let tray = TrayIconBuilder::with_id("main")
                 .icon(tray_image(Mood::Idle))
-                .tooltip("Cletus: nothing running")
+                .tooltip("Cletus Orchestration: nothing running")
                 .menu(&Menu::with_items(app, &[&status, &open, &quit])?)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, e| match e.id().as_ref() {
@@ -131,7 +131,7 @@ fn main() {
                     let (mood, words) = notices::mood(&now);
                     if words != last {
                         let _ = tray.set_icon(Some(tray_image(mood)));
-                        let _ = tray.set_tooltip(Some(format!("Cletus: {words}")));
+                        let _ = tray.set_tooltip(Some(format!("Cletus Orchestration: {words}")));
                         let _ = status.set_text(&words);
                         last = words;
                     }
@@ -140,14 +140,17 @@ fn main() {
             });
 
             let handle = app.handle().clone();
-            std::thread::spawn(move || loop {
+            std::thread::spawn(move || {
+                let mut models = herdr::Models::default();
+                loop {
                 // Only looks at Herdr while the window can be seen.
                 if handle.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false)) {
                     let shared = handle.state::<Shared>();
-                    let found = herdr::read(&cache, shared.others.load(Ordering::Relaxed));
+                    let found = herdr::read(&cache, shared.others.load(Ordering::Relaxed), &mut models);
                     *shared.agents.lock().unwrap_or_else(|e| e.into_inner()) = found;
                 }
                 std::thread::sleep(Duration::from_secs(3));
+                }
             });
             Ok(())
         })
@@ -159,7 +162,7 @@ fn main() {
             }
         })
         .run(tauri::generate_context!())
-        .expect("start Cletus");
+        .expect("start Cletus Orchestration");
 }
 
 #[cfg(test)]

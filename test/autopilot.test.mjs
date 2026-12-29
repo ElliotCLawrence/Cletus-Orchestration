@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { addRequest } from '../.agents/skills/autopilot/scripts/requests.mjs';
 import { loadQueue, runQueue } from '../.agents/skills/autopilot/scripts/run.mjs';
-import { agyWindows, claudeWindows, codexWindows } from '../.agents/skills/autopilot/scripts/usage.mjs';
+import { activity, agyWindows, claudeWindows, codexWindows } from '../.agents/skills/autopilot/scripts/usage.mjs';
 
 // Stand-in CLI: takes the next scripted reply for its platform and role.
 const FAKE = `
@@ -29,12 +29,12 @@ if (host === 'agy') console.log(JSON.stringify({ event: 'result', result: { stat
 else if (host === 'codex') {
   fs.writeFileSync(args[args.indexOf('-o') + 1], text);
   console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 100, cached_input_tokens: 80, output_tokens: 5 } }));
-} else console.log(JSON.stringify({ type: 'result', is_error: false, result: text, structured_output: edit ? undefined : JSON.parse(text), usage: { input_tokens: 1, cache_read_input_tokens: 50, output_tokens: 5 } }));
+} else { if (r.model) console.log(JSON.stringify({ type: 'assistant', message: { model: r.model, content: [] } })); console.log(JSON.stringify({ type: 'result', is_error: false, result: text, structured_output: edit ? undefined : JSON.parse(text), usage: { input_tokens: 1, cache_read_input_tokens: 50, output_tokens: 5 } })); }
 `;
 const GOOD = { files: { 'value.txt': 'good' } };
 const CALM = [{ name: 'five_hour', used: 10, resetsAt: null }];
 
-function setup(t, { tasks = [{ id: 'one' }], script = {}, queue = {}, usage, hosts = ['codex', 'claude'] } = {}) {
+function setup(t, { tasks = [{ id: 'one' }], script = {}, queue = {}, usage, model, hosts = ['codex', 'claude'] } = {}) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'autopilot-')));
   t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
   const repo = join(root, 'repo');
@@ -57,6 +57,7 @@ function setup(t, { tasks = [{ id: 'one' }], script = {}, queue = {}, usage, hos
   const clock = { t: 1_800_000_000_000, sleeps: [] };
   const deps = {
     bins: Object.fromEntries(hosts.map((h) => [h, [process.execPath, join(root, 'fake.cjs'), root, h]])),
+    model,
     usage: async (h) => (usage ? usage(h, clock) : CALM),
     now: () => (clock.t += 1), sleep: async (until) => { clock.sleeps.push(until); clock.t = until; }, log: () => {},
   };
@@ -85,6 +86,18 @@ test('a passing task lands on the queue branch and leaves your branch alone', as
 });
 
 const claudeFull = (h, clock) => (h === 'claude' ? [{ name: 'five_hour', used: 90, resetsAt: clock.t + 3_600_000 }] : CALM);
+test('the status names each model and what it is doing, without commands or text', async (t) => {
+  assert.equal(activity({ type: 'item.started', item: { type: 'file_change', changes: [{ path: 'C:\\\\shop\\\\a.ts' }, { path: '/shop/b.ts' }] } }), 'Editing a.ts and 1 more');
+  assert.equal(activity({ type: 'item.started', item: { type: 'command_execution', command: 'secret' } }), 'Running a command');
+  assert.equal(activity({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: { file_path: '/shop/a.ts' } }] } }), 'Reading a.ts');
+  assert.equal(activity({ event: 'step_update', step_update: { state: 'ACTIVE', tool_name: 'read_file', tool_info: { parameters: { Path: 'C:\\\\shop\\\\a.ts' } } } }), 'Reading a.ts');
+  assert.equal(activity({ type: 'assistant', message: { content: [{ type: 'text', text: 'secret' }] } }), undefined);
+  const s = setup(t, { model: (h) => h + '-default', script: { 'codex-build': [GOOD], 'claude-review': [{ model: 'claude-opus-9-1' }] } });
+  const { status } = await s.run();
+  assert.deepEqual(status.tasks[0].models, { builder: 'codex-default', reviewer: 'claude-opus-9-1' });
+  assert.equal(status.tasks[0].doing, undefined);
+});
+
 test('Gemini reviews when Claude is near its limit, with every write denied', async (t) => {
   const s = setup(t, { hosts: ['codex', 'claude', 'agy'], usage: claudeFull, script: { 'codex-build': [GOOD], 'agy-review': [{}] } });
   const { code, status } = await s.run();
