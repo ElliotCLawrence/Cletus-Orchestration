@@ -89,7 +89,7 @@ See [the autopilot skill](.agents/skills/autopilot/SKILL.md) for its settings an
 
 ## Desktop app
 
-The [desktop app](app/README.md) shows the same page and adds a tray icon, notifications and your Herdr agents. When an agent is stuck, you can answer it here or jump to its terminal.
+The [desktop app](app/README.md) shows the same page and adds a tray icon, notifications, your Herdr agents and how much of each subscription you have used. When an agent is stuck or has finished, you can reply here or jump to its terminal.
 
 <img src="docs/app-answer.png" width="620" alt="The app with sample data. Under Needs you, a Codex agent asks to run a command, with buttons for the keys that answer it, and an autopilot task asks a question with a box for the answer. Below them, an idle agent has a message box.">
 
