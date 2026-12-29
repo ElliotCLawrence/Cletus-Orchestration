@@ -7,6 +7,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realp
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { claudeWindows, events, killTree, program, readUsage, shell } from './usage.mjs';
+import { showView } from './view.mjs';
 
 class Park extends Error { constructor(message, kind = 'decision') { super(message); this.kind = kind; } } // this task needs the user
 class Halt extends Error { constructor(message, code = 2) { super(message); this.code = code; } } // the whole run stops
@@ -642,6 +643,12 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     process.exitCode = 2;
   } else {
     try {
+      const q = loadQueue(file);
+      if (q.view !== false && (!flag || flag === '--retry')) {
+        // The page is a convenience, so a problem with it never stops the run.
+        const url = await showView(q.repo).catch(() => null);
+        console.log(url ? `Watch at ${url}` : 'The progress page could not be opened. The run continues.');
+      }
       process.exitCode = (await runQueue(file, { mode: flag === '--check' ? 'check' : 'run', retry: flag === '--retry' ? value : undefined, design: flag === '--design' ? value : undefined })).code;
     } catch (e) { console.error(e.message); process.exitCode = 2; }
   }

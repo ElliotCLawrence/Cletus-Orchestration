@@ -46,6 +46,7 @@ Keep it in `<project>/.orchestration/queues/<name>/`, with one Markdown brief pe
 | `proof` | How to run changed test files on the old code. At least one must fail there. Set `"proof": false` on a task that should not change behaviour. |
 | `allowDelete`, `allowPackages` | Per task: permit deleted or renamed files, or changed packages, lockfiles and scripts. Tell the user. |
 | `setup` | Trusted command run in each new worktree, such as `npm ci`. Usually unneeded for Node: worktrees sit inside the project and find its `node_modules`. |
+| `view` | `false` stops the progress page from opening. |
 | `env`, `models`, `builders`, `reviewers`, `maxTestFixes`, `maxReviewFixes` | Optional overrides. |
 
 ## 3. Run
@@ -59,7 +60,7 @@ node scripts/run.mjs <queue.json> --retry <task id>
 
 It needs `git`, `codex` and `claude` on PATH. On Windows each must be an `.exe`, not an npm `.cmd` wrapper. Start the run in the background and end your turn. Tell the user to keep the computer awake. When it exits, read only `.orchestration/autopilot/<name>/summary.md`. Exit code 0 means everything passed, 2 means something needs the user, 3 means paused for usage.
 
-To watch runs in a browser, the user can run `node scripts/view.mjs <project folder> [another project]` and open the address it prints. It is read-only, stays on this computer and uses no tokens. `--demo` shows a sample. Closing it does not affect a run.
+A run opens a local progress page in the browser and prints its address (normally `http://127.0.0.1:4717`). Give the user that address. The page is read-only, uses no tokens and shows every project that has used autopilot. It stays up after the run and closes itself after 12 hours with no open tab and no active run. To reopen it, run `node scripts/view.mjs`. Set `"view": false` in the queue if the user does not want it.
 
 For a parked task, read its reason and `open-problems.txt`, improve the brief or get the decision, then `--retry`. That starts the task again and keeps the old attempt on an `_old_` branch. Open diffs or raw logs only when the reason is not enough. A run that was paused or interrupted continues from its last commit or review.
 
