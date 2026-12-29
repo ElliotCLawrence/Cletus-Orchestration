@@ -79,7 +79,7 @@ ol.log li { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px
 <script>
 'use strict';
 const app = document.getElementById('app'), live = document.getElementById('live'), offline = document.getElementById('offline');
-const HOST = { codex: 'Codex', claude: 'Claude' }, open = new Set();
+const HOST = { codex: 'Codex', claude: 'Claude', agy: 'Gemini' }, open = new Set();
 // This page also runs inside the desktop app, which answers directly instead of through a local web server.
 const desktop = window.__TAURI__?.core;
 let agents, others = localStorage.getItem('others') === 'yes', confirming = false;
