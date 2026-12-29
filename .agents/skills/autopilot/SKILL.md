@@ -59,6 +59,8 @@ node scripts/run.mjs <queue.json> --retry <task id>
 
 It needs `git`, `codex` and `claude` on PATH. On Windows each must be an `.exe`, not an npm `.cmd` wrapper. Start the run in the background and end your turn. Tell the user to keep the computer awake. When it exits, read only `.orchestration/autopilot/<name>/summary.md`. Exit code 0 means everything passed, 2 means something needs the user, 3 means paused for usage.
 
+To watch runs in a browser, the user can run `node scripts/view.mjs <project folder> [another project]` and open the address it prints. It is read-only, stays on this computer and uses no tokens. `--demo` shows a sample. Closing it does not affect a run.
+
 For a parked task, read its reason and `open-problems.txt`, improve the brief or get the decision, then `--retry`. That starts the task again and keeps the old attempt on an `_old_` branch. Open diffs or raw logs only when the reason is not enough. A run that was paused or interrupted continues from its last commit or review.
 
 ## Limits
