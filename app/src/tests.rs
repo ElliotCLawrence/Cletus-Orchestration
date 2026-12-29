@@ -252,3 +252,10 @@ fn a_stuck_agent_is_announced_once_and_turns_the_tray_amber() {
     assert_eq!(mood(&[], &list("blocked", 0)), (Mood::NeedsYou, "1 agent needs you".into()));
     assert_eq!(mood(&[], &list("idle", 0)).0, Mood::Idle);
 }
+
+#[test]
+fn an_agent_without_a_tab_is_recognised() {
+    let layout = json!({ "spaces": [{ "tabs": [{ "terminals": [{ "terminal": "t1" }] }, { "terminals": [] }] }] });
+    assert!(herdr::has_tab(&layout, "t1"));
+    assert!(!herdr::has_tab(&layout, "t2") && !herdr::has_tab(&Value::Null, "t1"));
+}

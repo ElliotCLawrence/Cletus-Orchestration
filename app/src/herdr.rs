@@ -105,7 +105,9 @@ pub fn act(cache: &Path, address: &str, action: &str, value: &str, seen: &str) -
         // A window that was closed needs a moment before it can show an agent.
         let end = Instant::now() + Duration::from_secs(8);
         loop {
-            match run(&app, &["do", "agent.focus", "--terminal", address], 8) {
+            // An agent without a tab, such as a background one, can only be peeked at. Focusing it would do nothing, without an error.
+            let shown = ask(&app, &["ls"]).map(|l| if has_tab(&l, address) { "agent.focus" } else { "terminal.peek" });
+            match shown.ok_or("Herdr's window did not open.".into()).and_then(|how| run(&app, &["do", how, "--terminal", address], 8)) {
                 Ok(_) => return Ok(Value::Null),
                 Err(e) if Instant::now() > end => return Err(e),
                 Err(_) => std::thread::sleep(Duration::from_millis(500)),
@@ -126,6 +128,10 @@ pub fn act(cache: &Path, address: &str, action: &str, value: &str, seen: &str) -
         _ => run(&hc, &["send", "--", address, value], 75)?,
     };
     Ok(Value::Null)
+}
+pub fn has_tab(layout: &Value, address: &str) -> bool {
+    let each = |v: &Value, key: &str| v[key].as_array().cloned().unwrap_or_default();
+    each(layout, "spaces").iter().flat_map(|s| each(s, "tabs")).flat_map(|t| each(&t, "terminals")).any(|t| t["terminal"] == address)
 }
 fn tidy(screen: &str) -> String {
     let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
