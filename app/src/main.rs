@@ -91,11 +91,11 @@ fn main() {
         .invoke_handler(tauri::generate_handler![data, act])
         .setup(move |app| {
             let status = MenuItem::with_id(app, "status", "Nothing running", false, None::<&str>)?;
-            let open = MenuItem::with_id(app, "open", "Open Cletus", true, None::<&str>)?;
+            let open = MenuItem::with_id(app, "open", "Open Cletus Orchestration", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit (runs keep going)", true, None::<&str>)?;
             let tray = TrayIconBuilder::with_id("main")
                 .icon(tray_image(Mood::Idle))
-                .tooltip("Cletus: nothing running")
+                .tooltip("Cletus Orchestration: nothing running")
                 .menu(&Menu::with_items(app, &[&status, &open, &quit])?)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, e| match e.id().as_ref() {
@@ -131,7 +131,7 @@ fn main() {
                     let (mood, words) = notices::mood(&now);
                     if words != last {
                         let _ = tray.set_icon(Some(tray_image(mood)));
-                        let _ = tray.set_tooltip(Some(format!("Cletus: {words}")));
+                        let _ = tray.set_tooltip(Some(format!("Cletus Orchestration: {words}")));
                         let _ = status.set_text(&words);
                         last = words;
                     }
@@ -162,7 +162,7 @@ fn main() {
             }
         })
         .run(tauri::generate_context!())
-        .expect("start Cletus");
+        .expect("start Cletus Orchestration");
 }
 
 #[cfg(test)]

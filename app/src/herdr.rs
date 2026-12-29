@@ -41,7 +41,7 @@ fn ask(hc: &Path, args: &[&str]) -> Option<Value> {
 }
 
 /// Keeps only what the page shows. Agents on other computers are counted but not named unless asked for.
-pub fn agents(listing: &Value, others: bool, detail: impl Fn(&str) -> Value) -> Value {
+pub fn agents(listing: &Value, others: bool, detail: impl Fn(&Value) -> Value) -> Value {
     let all: Vec<&Value> = listing["terminals"].as_array().into_iter().flatten().filter(|t| t["agent"].is_string() && t["state"] == "live").collect();
     let remote = |t: &Value| t["address"].as_str().is_some_and(|a| a.contains('/'));
     let hidden = all.iter().filter(|t| remote(t)).count();
@@ -54,7 +54,7 @@ pub fn agents(listing: &Value, others: bool, detail: impl Fn(&str) -> Value) -> 
         });
         // Asking another computer about each agent would be slow, so only this one's are looked at closely.
         if !remote(t) {
-            let more = detail(t["address"].as_str().unwrap_or(""));
+            let more = detail(t);
             agent["parent"] = more["parent"].clone();
             agent["model"] = more["model"].clone();
             agent["jobs"] = more["jobs"].clone();
@@ -78,7 +78,7 @@ pub fn detail(terminal: &Value) -> Value {
     let jobs: Vec<Value> = t["records"].as_object().into_iter().flatten()
         .filter(|(_, r)| matches!(r["state"].as_str(), Some("working" | "blocked")))
         .take(8).map(|(id, r)| json!({ "id": id, "state": r["state"], "title": r["title"] })).collect();
-    json!({ "parent": t["parent"], "model": model, "jobs": jobs, "cwd": t["cwd"], "agent": t["agent"], "created": t["created_ms"] })
+    json!({ "parent": t["parent"], "model": model, "jobs": jobs, "created": t["created_ms"] })
 }
 
 fn tail(file: &Path, bytes: u64) -> Option<String> {
@@ -139,13 +139,15 @@ pub fn read(cache: &Path, others: bool, models: &mut Models) -> Value {
     let Some(listing) = ask(&hc, &["ls", "--json"]) else { return json!({ "state": "closed" }) };
     let known = std::cell::RefCell::new(models);
     let alone = |kind: &Value, cwd: &Value| listing["terminals"].as_array().into_iter().flatten().filter(|t| &t["agent"] == kind && &t["cwd"] == cwd).count() == 1;
-    agents(&listing, others, |address| {
+    agents(&listing, others, |listed| {
+        // The kind of agent is only in the list, not in the details.
+        let (address, kind, cwd) = (listed["address"].as_str().unwrap_or(""), &listed["agent"], &listed["cwd"]);
         let Some(mut d) = ask(&hc, &["get", address, "--json"]).map(|t| detail(&t)) else { return Value::Null };
-        if d["model"].is_null() && alone(&d["agent"], &d["cwd"]) {
+        if d["model"].is_null() && alone(kind, cwd) {
             let mut known = known.borrow_mut();
             let fresh = known.0.get(address).filter(|(at, _)| at.elapsed() < Duration::from_secs(20)).map(|(_, m)| m.clone());
             let model = fresh.unwrap_or_else(|| {
-                let found = std::env::home_dir().and_then(|h| session_model(&h, d["agent"].as_str()?, d["cwd"].as_str()?, d["created"].as_u64().unwrap_or(0).into()));
+                let found = std::env::home_dir().and_then(|h| session_model(&h, kind.as_str()?, cwd.as_str()?, d["created"].as_u64().unwrap_or(0).into()));
                 known.0.insert(address.to_owned(), (Instant::now(), found.clone()));
                 found
             });

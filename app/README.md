@@ -1,4 +1,4 @@
-# Cletus desktop app
+# Cletus Orchestration desktop app
 
 A window and tray icon for watching and steering [autopilot](../.agents/skills/autopilot/SKILL.md) runs. It also lists the agents open in Herdr, if Herdr Core is running. The app itself uses no tokens.
 

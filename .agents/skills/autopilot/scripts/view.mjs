@@ -290,7 +290,7 @@ function showApp() {
 export async function showView(project, { port = PORT, queue } = {}) {
   remember([project]);
   if (queue) { rememberQueue(project, queue); rememberRunner(); }
-  if (showApp()) return 'the Cletus app';
+  if (showApp()) return 'the Cletus Orchestration app';
   let h = await health(port);
   if (!h) {
     // Started from the home folder so that it does not hold the project folder open.

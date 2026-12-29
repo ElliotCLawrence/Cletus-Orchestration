@@ -201,7 +201,7 @@ test('the desktop app is used instead of a browser tab when it is installed', as
   const app = join(cache, 'autopilot-app.json');
   writeFileSync(app, JSON.stringify({ exe: process.execPath }));
   // Port 9 has no viewer, so an answer can only mean that the app was found. The file is fresh, so nothing is started.
-  assert.equal(await showView(p.root, { port: 9, queue: { name: 'demo', file: join(p.root, 'queue.json') } }), 'the Cletus app');
+  assert.equal(await showView(p.root, { port: 9, queue: { name: 'demo', file: join(p.root, 'queue.json') } }), 'the Cletus Orchestration app');
   const runner = JSON.parse(readFileSync(join(cache, 'autopilot-runner.json'), 'utf8'));
   assert.equal(runner.node, process.execPath);
   assert.match(runner.script, /run\.mjs$/);
