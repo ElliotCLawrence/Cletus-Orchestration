@@ -5,7 +5,7 @@ description: Plans a goal as a queue of small tasks, then runs the queue unatten
 
 # Autopilot
 
-You plan and write briefs. [run.mjs](scripts/run.mjs) does the coordinating without a model: Codex builds, Claude reviews (or the reverse when one is near its usage limit), and problems are parked for the user. Do not start other agents, relay messages between them or poll the run.
+You plan and write briefs. [run.mjs](scripts/run.mjs) does the coordinating without a model: Codex builds, Claude reviews (or the reverse when one is near its usage limit, with Gemini as a backup reviewer), and problems are parked for the user. Do not start other agents, relay messages between them or poll the run.
 
 ## 1. Plan
 
@@ -60,7 +60,7 @@ node scripts/run.mjs <queue.json> --retry <task id>
 
 It needs `git`, `codex` and `claude` on PATH. On Windows each must be an `.exe`, not an npm `.cmd` wrapper. Start the run in the background and end your turn. Tell the user to keep the computer awake. When it exits, read only `.orchestration/autopilot/<name>/summary.md`. Exit code 0 means everything passed, 2 means something needs the user, 3 means paused for usage.
 
-A run opens a local progress page in the browser and prints its address (normally `http://127.0.0.1:4717`). Give the user that address. The page uses no tokens and shows every project that has used autopilot. There the user can answer a parked task and try it again, pause, stop, resume, or skip a task. Only the tab that opens by itself has these buttons. An address typed by hand gives a view-only tab with a button that opens one with controls. It stays up after the run and closes itself after 12 hours with no open tab and no active run. To reopen it, run `node scripts/view.mjs`. Set `"view": false` in the queue if the user does not want it.
+A run opens a local progress page in the browser and prints its address (normally `http://127.0.0.1:4717`). Give the user that address. The page uses no tokens and shows every project that has used autopilot. There the user can answer a parked task and try it again, pause, stop, resume, or skip a task. Only the tab that opens by itself has these buttons. An address typed by hand gives a view-only tab with a button that opens one with controls. It stays up after the run and closes itself after 12 hours with no open tab and no active run. To reopen it, run `node scripts/view.mjs`. If the Cletus desktop app has been opened on this computer, the run opens that instead of a browser tab. Set `"view": false` in the queue if the user does not want it.
 
 The user may answer and resume on the page without telling you, so read `status.json` again before you retry or report. Their answers are in `answers.json` beside it. Never press the buttons, write to `requests/` or edit `answers.json` for the user.
 
@@ -73,5 +73,5 @@ For a parked task, read its reason and `open-problems.txt`, improve the brief or
 - The test sandbox blocks writes outside the worktree. Test commands can still read other files on the computer, and with `network` they can reach the internet. Variables that look like secrets are removed.
 - The project's Git hooks do not run on these commits, because a hook could run builder-written code outside the sandbox. Put any check a hook makes in `tests`.
 - A step already running can pass `pauseAt`, so leave some margin. Unreadable usage counts as unavailable.
-- Antigravity is refused as a builder or reviewer: in testing, its sandbox flag let it write outside the project.
+- Gemini (Antigravity, `agy`) only reviews, and only when it is installed and the usual reviewer is near its limit. It never builds or reviews `high` risk tasks: in testing it wrote outside the project even in its own sandbox. For reviews, explicit rules deny every write and command. Like the test commands, it can still read other files on the computer. To leave it out, set `"reviewers": ["claude", "codex"]`.
 - Report what passed, what is parked, and the tokens from the summary. Say what was not checked.

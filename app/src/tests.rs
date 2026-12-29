@@ -1,0 +1,192 @@
+use crate::herdr;
+use crate::notices::{mood, Mood, Watcher};
+use crate::runs::{text, Runs};
+use serde_json::{json, Value};
+use std::fs;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+
+type Started = Arc<Mutex<Vec<(String, PathBuf, Box<dyn FnOnce(bool) + Send>)>>>;
+
+struct Fixture {
+    root: PathBuf,
+    runs: Runs,
+    started: Started,
+}
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+impl Fixture {
+    fn new() -> Self {
+        static COUNT: AtomicU32 = AtomicU32::new(0);
+        let root = std::env::temp_dir().join(format!("cletus-test-{}-{}", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed)));
+        let cache = root.join("cache");
+        fs::create_dir_all(&cache).unwrap();
+        fs::create_dir_all(root.join("project/.orchestration/autopilot/demo")).unwrap();
+        let started: Started = Arc::default();
+        let log = started.clone();
+        let start = move |_: &Value, file: &str, out: &std::path::Path, done| {
+            log.lock().unwrap().push((file.to_owned(), out.to_owned(), done));
+            Ok(())
+        };
+        let f = Fixture { runs: Runs::with_start(cache, Arc::new(start)), root, started };
+        f.cache("projects", json!([f.project()]));
+        f
+    }
+    fn project(&self) -> String {
+        self.root.join("project").to_string_lossy().into_owned()
+    }
+    fn home(&self) -> PathBuf {
+        self.root.join("project/.orchestration/autopilot")
+    }
+    fn cache(&self, name: &str, value: Value) {
+        fs::write(self.root.join(format!("cache/autopilot-{name}.json")), value.to_string()).unwrap();
+    }
+    fn save(&self, state: &str, tasks: &[(&str, &str)]) {
+        let tasks: Vec<Value> = tasks.iter().map(|(id, s)| json!({ "id": id, "title": id, "status": s })).collect();
+        fs::write(self.home().join("demo/status.json"), json!({ "version": 1, "name": "demo", "state": state, "pid": 42, "updatedAt": "2026-01-01", "tasks": tasks }).to_string()).unwrap();
+    }
+    fn lock(&self, pid: &str) {
+        fs::write(self.home().join("run.lock"), pid).unwrap();
+    }
+    fn act(&self, action: &str, task: &str, answer: Value) -> Result<(), String> {
+        self.runs.act(&json!({ "id": format!("{}|demo", self.project()), "action": action, "task": task, "answer": answer }))
+    }
+    fn requests(&self) -> Vec<Value> {
+        let mut files: Vec<_> = fs::read_dir(self.home().join("demo/requests")).into_iter().flatten().flatten().map(|e| e.path()).collect();
+        files.sort();
+        files.iter().map(|f| serde_json::from_slice(&fs::read(f).unwrap()).unwrap()).collect()
+    }
+    fn started(&self) -> usize {
+        self.started.lock().unwrap().len()
+    }
+}
+fn says(result: Result<(), String>, part: &str) {
+    let error = result.expect_err(part);
+    assert!(error.contains(part), "{error}");
+}
+
+#[test]
+fn a_run_is_active_only_while_its_own_lock_is_fresh() {
+    let f = Fixture::new();
+    f.save("running", &[]);
+    let interrupted = || f.runs.read()[0]["interrupted"].clone();
+    assert_eq!(interrupted(), true);
+    f.lock("42");
+    assert_eq!(interrupted(), false);
+    f.lock("43");
+    assert_eq!(interrupted(), true);
+    f.lock("42");
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(600);
+    fs::File::options().write(true).open(f.home().join("run.lock")).unwrap().set_modified(old).unwrap();
+    assert_eq!(interrupted(), true);
+}
+
+#[test]
+fn a_half_written_status_keeps_the_last_good_one() {
+    let f = Fixture::new();
+    f.save("paused", &[("one", "parked")]);
+    fs::write(f.home().join("demo/log.jsonl"), "{\"event\":\"building\"}\n{\"event\":\"te").unwrap();
+    assert_eq!(f.runs.read()[0]["events"], json!([{ "event": "building" }]));
+    fs::write(f.home().join("demo/status.json"), "{\"version\":").unwrap();
+    assert_eq!(text(&f.runs.read()[0]["status"], "state"), "paused");
+}
+
+#[test]
+fn buttons_only_do_what_fits_the_state_of_the_run() {
+    let f = Fixture::new();
+    f.save("paused", &[("one", "parked"), ("two", "pending"), ("three", "parked")]);
+    says(f.act("pause", "", Value::Null), "not active");
+    says(f.act("resume", "", Value::Null), "could not be found");
+    says(f.act("retry", "one", Value::Null), "could not be found");
+    assert!(f.requests().is_empty(), "a retry that cannot start leaves nothing behind");
+    says(f.act("retry", "two", Value::Null), "not waiting");
+    says(f.act("retry", "one", json!("x".repeat(4001))), "4,000");
+    says(f.act("retry", "one", json!({ "a": 1 })), "4,000");
+    says(f.act("format-disk", "", Value::Null), "Unknown");
+
+    let queue = f.root.join("queue.json");
+    fs::write(&queue, "{}").unwrap();
+    let key = format!("{}|demo", f.project());
+    f.cache("queues", json!({ key: queue }));
+    says(f.act("resume", "", Value::Null), "Start one run from your agent");
+    f.cache("runner", json!({}));
+    f.act("retry", "one", json!("Blue")).unwrap();
+    assert_eq!(f.requests(), [json!({ "action": "retry", "task": "one", "answer": "Blue" })]);
+    assert_eq!(f.runs.read()[0]["starting"], true);
+    says(f.act("resume", "", Value::Null), "already active");
+    f.act("retry", "three", Value::Null).unwrap();
+    assert_eq!((f.requests().len(), f.started()), (2, 1), "an answer is accepted while the run starts");
+    let (file, out, done) = f.started.lock().unwrap().pop().unwrap();
+    assert_eq!(PathBuf::from(file), queue);
+    fs::write(out, "It broke").unwrap();
+    done(false);
+    assert_eq!(f.runs.read()[0]["problem"], "It broke");
+    assert_eq!(f.runs.read()[0]["starting"], false);
+}
+
+#[test]
+fn an_answer_sent_as_a_run_ends_starts_it_again() {
+    let f = Fixture::new();
+    let queue = f.root.join("queue.json");
+    fs::write(&queue, "{}").unwrap();
+    f.cache("queues", json!({ format!("{}|demo", f.project()): queue }));
+    f.cache("runner", json!({}));
+    f.lock("42");
+    f.save("running", &[("one", "parked"), ("two", "pending")]);
+    f.act("retry", "one", json!("Red")).unwrap();
+    says(f.act("retry", "one", Value::Null), "already set");
+    f.act("skip", "two", Value::Null).unwrap();
+    f.runs.follow_up();
+    assert_eq!(f.started(), 0);
+    f.save("finished", &[("one", "parked")]);
+    fs::remove_file(f.home().join("run.lock")).unwrap();
+    f.runs.follow_up();
+    f.runs.follow_up();
+    assert_eq!(f.started(), 1);
+}
+
+fn run(state: &str, reason: &str, tasks: Value) -> Value {
+    json!({ "id": "p|demo", "folder": "p", "name": "demo", "interrupted": false, "status": { "state": state, "reason": reason, "tasks": tasks } })
+}
+#[test]
+fn notifications_cover_changes_that_matter_once() {
+    let stuck = json!({ "id": "a", "title": "Import", "status": "parked", "reason": "**BLOCKED:** Replace or copy?" });
+    let mut w = Watcher::default();
+    assert!(w.look(&[run("running", "", json!([stuck]))]).is_empty(), "old news on opening");
+    let mut w = Watcher::default();
+    w.look(&[]);
+    let first = w.look(&[run("running", "", json!([stuck]))]);
+    assert_eq!((first[0].title.as_str(), first[0].body.as_str(), first.len()), ("Needs you: Import", "Replace or copy?", 1));
+    assert!(w.look(&[run("running", "", json!([stuck]))]).is_empty());
+    assert!(w.look(&[run("paused", "Paused from the progress page. Resume when you are ready.", json!([stuck]))]).is_empty(), "you did that yourself");
+    let done = w.look(&[run("finished", "", json!([{ "id": "a", "title": "Import", "status": "passed" }]))]);
+    assert_eq!((done[0].title.as_str(), done[0].body.as_str()), ("demo finished", "1 of 1 tasks passed"));
+    let paused = w.look(&[run("paused", "Paused for usage (codex)", json!([]))]);
+    assert_eq!((paused[0].title.as_str(), paused[0].body.as_str()), ("demo paused", "Paused for usage (codex)"));
+}
+
+#[test]
+fn the_tray_ignores_older_runs_of_a_project() {
+    let parked = json!([{ "id": "a", "status": "parked" }]);
+    assert_eq!(mood(&[run("finished", "", json!([])), run("finished", "", parked.clone())]).0, Mood::Idle);
+    assert_eq!(mood(&[run("running", "", json!([]))]).0, Mood::Working);
+    assert_eq!(mood(&[run("running", "", parked)]), (Mood::NeedsYou, "1 task for you to look at, 1 run active".into()));
+}
+
+#[test]
+fn agents_on_other_computers_stay_hidden_until_asked_for() {
+    let listing = json!({ "terminals": [
+        { "address": "t1", "agent": "codex", "cwd": "C:\\git\\shop", "state": "live", "status": "working", "where": "shop / 1", "argv": ["secret prompt"] },
+        { "address": "t2", "agent": null, "cwd": "/", "state": "live", "status": null },
+        { "address": "work/t5", "agent": "claude-code", "cwd": "/home/me/private", "state": "live", "status": "idle", "where": "private" } ] });
+    let here = herdr::agents(&listing, false);
+    assert_eq!(here["list"].as_array().unwrap().len(), 1);
+    assert_eq!((&here["list"][0]["folder"], &here["others"]), (&json!("shop"), &json!(1)));
+    assert!(!here.to_string().contains("private") && !here.to_string().contains("secret"));
+    let all = herdr::agents(&listing, true);
+    assert_eq!(all["list"][1]["computer"], "work");
+}

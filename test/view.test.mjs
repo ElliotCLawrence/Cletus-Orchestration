@@ -194,3 +194,23 @@ test('buttons only do what fits the state of the run', (t) => {
   c.followUp();
   assert.equal(started.length, 2);
 });
+
+test('the desktop app is used instead of a browser tab when it is installed', async (t) => {
+  const p = project(t), home = ownHome(t), cache = join(home, '.cache', 'herdr-orchestration');
+  mkdirSync(cache, { recursive: true });
+  const app = join(cache, 'autopilot-app.json');
+  writeFileSync(app, JSON.stringify({ exe: process.execPath }));
+  // Port 9 has no viewer, so an answer can only mean that the app was found. The file is fresh, so nothing is started.
+  assert.equal(await showView(p.root, { port: 9, queue: { name: 'demo', file: join(p.root, 'queue.json') } }), 'the Cletus app');
+  const runner = JSON.parse(readFileSync(join(cache, 'autopilot-runner.json'), 'utf8'));
+  assert.equal(runner.node, process.execPath);
+  assert.match(runner.script, /run\.mjs$/);
+
+  const opened = [];
+  const server = createView({ read: () => [] }, { open: (u) => opened.push(u) });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  writeFileSync(app, JSON.stringify({ exe: join(home, 'removed.exe') }));
+  assert.match(await showView(p.root, { port: server.address().port }), /^http/, 'an app that was removed is ignored');
+  assert.equal(opened.length, 1);
+});

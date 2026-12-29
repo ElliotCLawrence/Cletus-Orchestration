@@ -13,18 +13,20 @@ const FAKE = `
 const fs = require('node:fs'), path = require('node:path'), cp = require('node:child_process');
 const [root, host, ...args] = process.argv.slice(2);
 if (args[0] === 'sandbox') { const [c, ...a] = args.slice(args.indexOf('--') + 1); process.exit(cp.spawnSync(c, a, { stdio: 'inherit' }).status); }
-const prompt = fs.readFileSync(0, 'utf8');
+const input = fs.readFileSync(0, 'utf8');
+const prompt = host === 'agy' ? JSON.parse(input).message.content : input;
 const edit = host === 'codex' ? args.includes('workspace-write') : args.includes('acceptEdits');
 const file = path.join(root, host + (edit ? '-build' : '-review') + '.json');
 const queue = JSON.parse(fs.readFileSync(file, 'utf8'));
 const r = queue.shift() ?? { fail: 'no scripted reply left' };
 fs.writeFileSync(file, JSON.stringify(queue));
-fs.appendFileSync(path.join(root, 'calls.jsonl'), JSON.stringify({ host, edit, prompt, args }) + '\\n');
+fs.appendFileSync(path.join(root, 'calls.jsonl'), JSON.stringify({ host, edit, prompt, args, cwd: process.cwd() }) + '\\n');
 if (r.fail) { console.error(r.fail); process.exit(1); }
 for (const [l, to] of Object.entries(r.links ?? {})) fs.symlinkSync(to, l, 'junction');
 for (const [f, text] of Object.entries(r.files ?? {})) text === null ? fs.rmSync(f) : fs.writeFileSync(f, text);
 const text = edit ? r.say ?? 'done' : JSON.stringify({ verdict: r.blockers ? 'changes' : 'pass', blockers: r.blockers ?? [], notes: '' });
-if (host === 'codex') {
+if (host === 'agy') console.log(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', structured_output: JSON.parse(text), usage: { input_tokens: 10, cache_read_tokens: 30, output_tokens: 5 } } }));
+else if (host === 'codex') {
   fs.writeFileSync(args[args.indexOf('-o') + 1], text);
   console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 100, cached_input_tokens: 80, output_tokens: 5 } }));
 } else console.log(JSON.stringify({ type: 'result', is_error: false, result: text, structured_output: edit ? undefined : JSON.parse(text), usage: { input_tokens: 1, cache_read_input_tokens: 50, output_tokens: 5 } }));
@@ -32,7 +34,7 @@ if (host === 'codex') {
 const GOOD = { files: { 'value.txt': 'good' } };
 const CALM = [{ name: 'five_hour', used: 10, resetsAt: null }];
 
-function setup(t, { tasks = [{ id: 'one' }], script = {}, queue = {}, usage } = {}) {
+function setup(t, { tasks = [{ id: 'one' }], script = {}, queue = {}, usage, hosts = ['codex', 'claude'] } = {}) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'autopilot-')));
   t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
   const repo = join(root, 'repo');
@@ -49,12 +51,12 @@ function setup(t, { tasks = [{ id: 'one' }], script = {}, queue = {}, usage } = 
   git('commit', '-qm', 'start');
   writeFileSync(join(root, 'brief.md'), 'Make the value good.');
   writeFileSync(join(root, 'fake.cjs'), FAKE);
-  for (const f of ['codex-build', 'codex-review', 'claude-build', 'claude-review']) writeFileSync(join(root, f + '.json'), JSON.stringify(script[f] ?? []));
+  for (const f of ['codex-build', 'codex-review', 'claude-build', 'claude-review', 'agy-review']) writeFileSync(join(root, f + '.json'), JSON.stringify(script[f] ?? []));
   const file = join(root, 'queue.json');
   writeFileSync(file, JSON.stringify({ name: 'demo', repo, sandbox: 'none', tests: ['node check.cjs'], tasks: tasks.map((x) => ({ title: `Task ${x.id}`, brief: 'brief.md', ...x })), ...queue }));
   const clock = { t: 1_800_000_000_000, sleeps: [] };
   const deps = {
-    bins: Object.fromEntries(['codex', 'claude'].map((h) => [h, [process.execPath, join(root, 'fake.cjs'), root, h]])),
+    bins: Object.fromEntries(hosts.map((h) => [h, [process.execPath, join(root, 'fake.cjs'), root, h]])),
     usage: async (h) => (usage ? usage(h, clock) : CALM),
     now: () => (clock.t += 1), sleep: async (until) => { clock.sleeps.push(until); clock.t = until; }, log: () => {},
   };
@@ -80,6 +82,41 @@ test('a passing task lands on the queue branch and leaves your branch alone', as
   assert.deepEqual(status.tasks[0].tokens.builder, { input: 100, cached: 80, output: 5 });
   assert.match(readFileSync(join(s.repo, '.orchestration/autopilot/demo/summary.md'), 'utf8'), /1 of 1 tasks passed/);
   assert.ok(!existsSync(join(s.repo, '.orchestration/autopilot/lock')));
+});
+
+const claudeFull = (h, clock) => (h === 'claude' ? [{ name: 'five_hour', used: 90, resetsAt: clock.t + 3_600_000 }] : CALM);
+test('Gemini reviews when Claude is near its limit, with every write denied', async (t) => {
+  const s = setup(t, { hosts: ['codex', 'claude', 'agy'], usage: claudeFull, script: { 'codex-build': [GOOD], 'agy-review': [{}] } });
+  const { code, status } = await s.run();
+  assert.equal(code, 0, status.reason);
+  assert.equal(status.tasks[0].reviewer, 'agy');
+  assert.deepEqual(status.tasks[0].tokens.reviewer, { input: 40, cached: 30, output: 5 });
+  assert.deepEqual(s.clock.sleeps, []);
+  const call = s.calls().at(-1);
+  const { deny } = JSON.parse(call.args[call.args.indexOf('--settings') + 1]).permissions;
+  for (const rule of ['write_file(*)', 'command(*)', 'mcp(*)']) assert.ok(deny.includes(rule), rule);
+  assert.ok(!call.args.includes('--dangerously-skip-permissions'));
+  assert.ok(!call.cwd.startsWith(s.root), 'it does not start inside the project');
+  assert.ok(!existsSync(call.cwd), 'its empty folder is removed');
+});
+
+test('Gemini is never used for high-risk work, and is only a backup', async (t) => {
+  const high = setup(t, { hosts: ['codex', 'claude', 'agy'], usage: (h, clock) => (clock.sleeps.length ? CALM : claudeFull(h, clock)), tasks: [{ id: 'one', risk: 'high' }], script: { 'codex-build': [GOOD], 'claude-review': [{}] } });
+  assert.equal((await high.run()).status.tasks[0].reviewer, 'claude');
+  assert.equal(high.clock.sleeps.length, 1, 'it waits for Claude');
+  const normal = setup(t, { hosts: ['codex', 'claude', 'agy'], script: { 'codex-build': [GOOD], 'claude-review': [{}] } });
+  assert.equal((await normal.run()).status.tasks[0].reviewer, 'claude');
+  // If its usage cannot be read, the run waits for Claude as it would without Gemini.
+  const unread = setup(t, { hosts: ['codex', 'claude', 'agy'], usage: (h, clock) => (h === 'agy' ? null : clock.sleeps.length ? CALM : claudeFull(h, clock)), script: { 'codex-build': [GOOD], 'claude-review': [{}] } });
+  assert.equal((await unread.run()).status.tasks[0].reviewer, 'claude');
+});
+
+test('a Gemini review that changes the project is not accepted', async (t) => {
+  const s = setup(t, { hosts: ['codex', 'claude', 'agy'], usage: claudeFull, script: { 'codex-build': [GOOD] } });
+  s.script('agy-review', [{ files: { [join(s.repo, '.orchestration/worktrees/demo_one/value.txt')]: 'changed' } }]);
+  const { status } = await s.run();
+  assert.equal(status.tasks[0].status, 'parked');
+  assert.match(status.tasks[0].reason, /Files changed while Gemini/);
 });
 
 const ask = (s, request) => addRequest(join(s.repo, '.orchestration/autopilot/demo'), request);

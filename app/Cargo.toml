@@ -1,0 +1,20 @@
+[package]
+name = "cletus"
+version = "0.1.0"
+description = "Desktop companion for Cletus Orchestration"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-notification = "2"
+tauri-plugin-single-instance = "2"
+
+[profile.release]
+strip = true
+lto = "thin"
