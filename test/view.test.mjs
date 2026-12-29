@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createView, demoRuns, readRuns, showView } from '../.agents/skills/autopilot/scripts/view.mjs';
+import { listRequests } from '../.agents/skills/autopilot/scripts/requests.mjs';
+import { createControls, createView, demoRuns, readRuns, rememberQueue, showView } from '../.agents/skills/autopilot/scripts/view.mjs';
 
 const script = fileURLToPath(new URL('../.agents/skills/autopilot/scripts/view.mjs', import.meta.url));
 
@@ -20,12 +21,19 @@ function project(t, { state = 'running', pid = 42 } = {}) {
   writeFileSync(join(run, 'status.json'), JSON.stringify(status));
   return { root, home, run, lock: join(home, 'run.lock'), status };
 }
+function ownHome(t) {
+  const home = mkdtempSync(join(tmpdir(), 'autopilot-home-'));
+  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  Object.assign(process.env, { HOME: home, USERPROFILE: home });
+  t.after(() => { for (const [k, v] of Object.entries(saved)) v === undefined ? delete process.env[k] : process.env[k] = v; rmSync(home, { recursive: true, force: true }); });
+  return home;
+}
 const get = (server, path, options = {}) => new Promise((done, fail) => {
   const r = request({ host: '127.0.0.1', port: server.address().port, path, ...options }, (res) => {
     let body = '';
     res.setEncoding('utf8').on('data', (d) => { body += d; }).on('end', () => done({ code: res.statusCode, headers: res.headers, body }));
   });
-  r.on('error', fail).end();
+  r.on('error', fail).end(options.body);
 });
 
 test('a run is active only while its own lock is fresh', (t) => {
@@ -58,8 +66,8 @@ test('half-written files keep the last good view and reading changes nothing', (
   assert.deepEqual(readRuns([join(p.root, 'missing')]), []);
 });
 
-test('the page is read-only, local and refuses other hosts', async (t) => {
-  const server = createView(() => demoRuns());
+test('the page is local and refuses other hosts', async (t) => {
+  const server = createView({ read: () => demoRuns() });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   t.after(() => server.close());
   const page = await get(server, '/');
@@ -68,7 +76,7 @@ test('the page is read-only, local and refuses other hosts', async (t) => {
   assert.doesNotMatch(page.body, /innerHTML|https?:\/\/(?!www\.w3\.org)/);
   assert.equal(JSON.parse((await get(server, '/data')).body).runs[0].status.tasks.length, 5);
   assert.equal((await get(server, '/data', { headers: { host: 'example.com' } })).code, 403);
-  assert.equal((await get(server, '/data', { method: 'POST' })).code, 405);
+  assert.equal((await get(server, '/data', { method: 'PUT' })).code, 405);
   assert.equal((await get(server, '/../view.mjs')).code, 404);
 });
 
@@ -82,27 +90,22 @@ test('wrong arguments explain the usage', () => {
 
 test('one viewer serves every project and a tab opens only when none is open', async (t) => {
   const a = project(t), b = project(t);
-  const home = mkdtempSync(join(tmpdir(), 'autopilot-home-'));
-  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
-  Object.assign(process.env, { HOME: home, USERPROFILE: home });
-  t.after(() => { for (const [k, v] of Object.entries(saved)) v === undefined ? delete process.env[k] : process.env[k] = v; rmSync(home, { recursive: true, force: true }); });
-  const child = spawn(process.execPath, [script, '--background', '--port', '0'], { stdio: ['ignore', 'pipe', 'inherit'] });
-  t.after(() => child.kill());
-  const url = await new Promise((r) => child.stdout.setEncoding('utf8').on('data', (d) => { const m = /http:\S+/.exec(d); if (m) r(m[0]); }));
-  const port = Number(new URL(url).port);
+  const home = ownHome(t);
   const opened = [];
-  const show = (p) => showView(p.root, { port, open: (u) => opened.push(u) });
+  const server = createView(createControls(() => JSON.parse(readFileSync(join(home, '.cache', 'herdr-orchestration', 'autopilot-projects.json'), 'utf8'))), { open: (u) => opened.push(u) });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const port = server.address().port, url = `http://127.0.0.1:${port}`;
+  const show = (p) => showView(p.root, { port });
   assert.equal(await show(a), url);
-  assert.deepEqual(opened, [url]);
+  assert.equal(opened.length, 1);
+  assert.match(opened[0], new RegExp(`^${url}/#[0-9a-f]{48}$`));
   assert.equal((await (await fetch(url + '/data')).json()).runs.length, 1);
   await show(b);
   assert.equal(opened.length, 1, 'the open tab is reused');
   assert.equal((await (await fetch(url + '/data')).json()).runs.length, 2, 'a running viewer picks up a new project');
   await show(a);
   assert.deepEqual(JSON.parse(readFileSync(join(home, '.cache', 'herdr-orchestration', 'autopilot-projects.json'), 'utf8')), [a.root, b.root]);
-  const again = spawnSync(process.execPath, [script, '--port', String(port)], { encoding: 'utf8', timeout: 10_000 });
-  assert.equal(again.status, 0);
-  assert.match(again.stdout, /already running/);
 });
 
 test('active runs come first', (t) => {
@@ -110,4 +113,84 @@ test('active runs come first', (t) => {
   writeFileSync(old.lock, '42');
   writeFileSync(join(done.run, 'status.json'), JSON.stringify({ ...done.status, updatedAt: '2027-01-01T00:00:00Z' }));
   assert.deepEqual(readRuns([done.root, old.root]).map((r) => r.status.state), ['running', 'finished']);
+});
+
+test('only a tab the viewer opened can press buttons', async (t) => {
+  const done = [], opened = [];
+  const server = createView({ read: () => [], act: (x) => done.push(x) }, { open: (u) => opened.push(u) });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => server.close());
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const send = (path, body, headers = {}) => get(server, path, { method: 'POST', body: JSON.stringify(body), headers: { origin, 'content-type': 'application/json', ...headers } });
+  const request = { id: 'x', action: 'stop' };
+
+  assert.equal((await send('/act', request)).code, 401, 'no key');
+  assert.equal((await send('/open', {}, { origin: 'http://example.com' })).code, 403);
+  const asked = await get(server, '/open', { method: 'POST' });
+  assert.equal(asked.code, 200);
+  assert.doesNotMatch(asked.body, /[0-9a-f]{20}/, 'the code goes only to the browser');
+  assert.doesNotMatch((await get(server, '/')).body + (await get(server, '/data')).body + (await get(server, '/health')).body, /[0-9a-f]{48}/);
+  await send('/open', {});
+  assert.equal(opened.length, 1, 'cannot be used to open many tabs');
+
+  const code = opened[0].split('#')[1];
+  assert.equal((await send('/session', { code: 'wrong' })).code, 401);
+  assert.equal((await send('/session', { code }, { origin: 'http://example.com' })).code, 403);
+  const { key } = JSON.parse((await send('/session', { code })).body);
+  assert.equal((await send('/session', { code })).code, 401, 'a code works once');
+  assert.equal((await send('/act', request, { 'x-autopilot-key': key, origin: 'http://example.com' })).code, 403);
+  assert.equal((await send('/act', request, { 'x-autopilot-key': key, 'content-type': 'text/plain' })).code, 403);
+  assert.deepEqual(done, []);
+  assert.equal((await send('/act', request, { 'x-autopilot-key': key })).code, 200);
+  assert.deepEqual(done, [request]);
+});
+
+test('buttons only do what fits the state of the run', (t) => {
+  ownHome(t);
+  const p = project(t, { state: 'paused' });
+  const save = (state, ...tasks) => writeFileSync(join(p.run, 'status.json'), JSON.stringify({ ...p.status, state, tasks }));
+  const task = (id, status) => ({ id, title: id, status });
+  const started = [];
+  const c = createControls(() => [p.root], { start: (file, output, done) => started.push({ file, output, done }) });
+  const id = () => c.read()[0].id;
+  const act = (action, more) => c.act({ id: id(), action, ...more });
+  const requests = () => listRequests(p.run).map(({ action, task: x, answer }) => ({ action, task: x, answer }));
+
+  save('paused', task('one', 'parked'), task('two', 'pending'), task('three', 'parked'));
+  assert.throws(() => act('pause'), /not active/);
+  assert.throws(() => act('resume'), /could not be found/, 'a project cannot name its own queue');
+  assert.throws(() => act('retry', { task: 'one' }), /could not be found/);
+  assert.deepEqual(requests(), [], 'a retry that cannot start leaves nothing behind');
+  assert.throws(() => act('retry', { task: 'two' }), /not waiting/);
+  assert.throws(() => act('retry', { task: 'one', answer: 'x'.repeat(4001) }), /4,000/);
+  assert.throws(() => act('format-disk'), /Unknown/);
+
+  const queue = join(p.root, 'queue.json');
+  writeFileSync(queue, '{}');
+  rememberQueue(p.root, { name: 'demo', file: queue });
+  act('retry', { task: 'one', answer: 'Blue' });
+  assert.deepEqual(requests(), [{ action: 'retry', task: 'one', answer: 'Blue' }]);
+  assert.equal(started[0].file, queue);
+  assert.equal(c.read()[0].starting, true);
+  assert.throws(() => act('resume'), /already active/, 'a double click starts one run');
+  act('retry', { task: 'three' });
+  assert.equal(requests().length, 2, 'an answer is accepted while the run starts');
+  assert.equal(started.length, 1);
+  writeFileSync(started[0].output, 'It broke');
+  started[0].done(2);
+  assert.equal(c.read()[0].problem, 'It broke');
+
+  // While active, a request waits for the run. If the run ends first, it is started again.
+  rmSync(join(p.run, 'requests'), { recursive: true });
+  writeFileSync(p.lock, '42');
+  save('running', task('one', 'parked'), task('two', 'pending'));
+  act('retry', { task: 'one', answer: 'Red' });
+  assert.throws(() => act('retry', { task: 'one' }), /already set/);
+  act('skip', { task: 'two' });
+  c.followUp();
+  assert.equal(started.length, 1);
+  save('finished', task('one', 'parked'));
+  rmSync(p.lock);
+  c.followUp();
+  assert.equal(started.length, 2);
 });

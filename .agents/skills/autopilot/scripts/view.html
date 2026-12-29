@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Autopilot</title>
 <style>
-:root { color-scheme: light; --page: #f9f9f9; --surface: #fff; --ink: #191919; --ink-2: #666; --line: #e7e7e7; --blue: #257de0; --track: #cce3fd; --good: #0aac23; --warn: #fbb315; --bad: #dc3c3d; }
-@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --line: #303030; --blue: #338ced; --track: #0e3d7e; } }
+:root { color-scheme: light; --page: #f9f9f9; --surface: #fff; --ink: #191919; --ink-2: #666; --line: #e7e7e7; --blue: #257de0; --track: #cce3fd; --good: #0aac23; --warn: #fbb315; --bad: #dc3c3d; --act: #1b64be; --error: #b3261e; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --line: #303030; --blue: #338ced; --track: #0e3d7e; --act: #2370cd; --error: #ff9c96; } }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
 main { max-width: 1080px; margin: 0 auto; padding: 28px 20px 60px; }
@@ -18,6 +18,15 @@ h3 { font-size: 15px; }
 .small { font-size: 13px; }
 header { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; align-items: start; margin-bottom: 20px; }
 select { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--ink-2); border-radius: 6px; padding: 6px 8px; max-width: 100%; }
+button { font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); background: var(--surface); border: 1px solid var(--ink-2); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+button:hover { background: var(--page); }
+button.main { background: var(--act); border-color: var(--act); color: #fff; }
+button.main:hover { filter: brightness(1.08); }
+button[aria-disabled] { opacity: .55; cursor: default; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+.need label { display: block; margin-top: 12px; }
+textarea { display: block; width: 100%; min-height: 66px; margin-top: 4px; padding: 8px 10px; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--ink-2); border-radius: 6px; resize: vertical; }
+.error { color: var(--error); font-weight: 600; margin-top: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .state { font-size: 17px; margin-top: 6px; }
 .reason { margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -67,7 +76,33 @@ ol.log li { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px
 'use strict';
 const app = document.getElementById('app'), live = document.getElementById('live'), offline = document.getElementById('offline');
 const HOST = { codex: 'Codex', claude: 'Claude' }, open = new Set();
-let runs = [], chosen = '', picked = false, last = 0, shown = '', said = '';
+let runs = [], chosen = '', picked = false, last = 0, busy = false, problem = '', shown = '', said = '';
+
+// The viewer opens this tab with a one-time code, which is swapped for a key kept only by this tab.
+let key = sessionStorage.getItem('key');
+const drafts = new Map();
+const post = (path, body = {}) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Autopilot-Key': key ?? '' }, body: JSON.stringify(body) });
+async function signIn() {
+  const code = location.hash.slice(1);
+  if (!code) return;
+  history.replaceState(null, '', '/');
+  try { const r = await post('/session', { code }); if (r.ok) sessionStorage.setItem('key', key = (await r.json()).key); } catch { /* the tab stays view-only */ }
+}
+async function act(run, action, more = {}) {
+  if (busy) return;
+  busy = true; problem = ''; render();
+  try {
+    const r = await post('/act', { id: run.id, action, ...more });
+    if (r.status === 401) { key = null; sessionStorage.removeItem('key'); problem = 'This tab can no longer control runs. Open a new one below.'; }
+    else if (!r.ok) problem = (await r.json()).error;
+    else if (more.task) drafts.delete(run.id + '|' + more.task);
+  } catch { problem = 'The viewer did not answer. Nothing was changed.'; }
+  busy = false;
+  await refresh().catch(() => {});
+  render();
+}
+// Stays focusable while busy, so that the keyboard position is not lost.
+const button = (text, id, go, main) => el('button', { type: 'button', class: main && 'main', 'data-key': id, 'aria-disabled': busy && 'true', on: { click: () => busy || go() } }, text);
 
 // Everything from a run is added as text, never as HTML.
 function el(tag, props = {}, ...kids) {
@@ -84,7 +119,7 @@ function icon(kind) {
   if (kind === 'passed') { add('circle', { cx: 10, cy: 10, r: 9, fill: 'var(--good)' }); line('M6 10.5l2.7 2.7L14 7.5', '#fff'); }
   else if (kind === 'parked') { add('circle', { cx: 10, cy: 10, r: 9, fill: 'var(--warn)' }); line('M10 5.5v5.5M10 14.3v.1', '#0b0b0b'); }
   else if (kind === 'running') { add('circle', { cx: 10, cy: 10, r: 8, fill: 'none', stroke: 'var(--track)', 'stroke-width': 2.5 }); line('M10 2a8 8 0 0 1 8 8', 'var(--blue)'); add('circle', { cx: 10, cy: 10, r: 3, fill: 'var(--blue)' }); }
-  else { add('circle', { cx: 10, cy: 10, r: 8, fill: 'none', stroke: 'var(--ink-2)', 'stroke-width': 1.5 }); if (kind === 'blocked') line('M6.5 10h7', 'var(--ink-2)'); }
+  else { add('circle', { cx: 10, cy: 10, r: 8, fill: 'none', stroke: 'var(--ink-2)', 'stroke-width': 1.5 }); if (kind === 'blocked' || kind === 'skipped') line('M6.5 10h7', 'var(--ink-2)'); }
   return svg;
 }
 const big = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1000 ? Math.round(n / 1000) + 'k' : String(Math.round(n));
@@ -95,14 +130,19 @@ function tick(n) { n.textContent = n.dataset.before + span(Math.abs(Date.now() -
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const when = (at) => { const d = new Date(at); return (d.toDateString() === new Date().toDateString() ? '' : d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) + ', ') + clock(at); };
 
-const LABEL = { passed: 'Passed', parked: 'Needs you', running: 'Working', pending: 'Not started', blocked: 'Held back by an earlier task' };
+const LABEL = { passed: 'Passed', parked: 'Needs you', running: 'Working', pending: 'Not started', blocked: 'Held back by an earlier task', skipped: 'Skipped' };
 const WINDOW = { five_hour: '5-hour limit', seven_day: 'Weekly limit' };
 const STEP = { building: 0, fixing: 0, testing: 1, reviewing: 2 };
+const isActive = (r) => ['running', 'waiting'].includes(r.status.state) && !r.interrupted;
+const asked = (r, action, task) => r.requests.some((x) => x.action === action && (task === undefined || x.task === task));
 function stateText(run) {
   const s = run.status, parked = s.tasks.filter((t) => t.status === 'parked').length;
-  if (run.interrupted) return 'Not responding. The run ended early or the computer slept. Run the queue again to resume.';
+  if (run.starting) return 'Starting…';
+  if (asked(run, 'stop')) return 'Stopping…';
+  if (isActive(run) && (s.pausing || asked(run, 'pause'))) return 'Pausing once the current work is saved';
+  if (run.interrupted) return 'Not responding. The run ended early or the computer slept.';
   if (s.state === 'waiting') return 'Waiting for usage to reset' + (s.waitingUntil ? ' at ' + when(s.waitingUntil) : '');
-  if (s.state === 'paused') return 'Paused for usage. Run the queue again to resume.';
+  if (s.state === 'paused') return 'Paused';
   if (s.state === 'stopped') return 'Stopped';
   if (s.state === 'ready') return 'Checked and ready to start';
   if (s.state === 'finished') return parked ? 'Finished, with ' + parked + (parked === 1 ? ' task' : ' tasks') + ' for you to look at' : 'Finished';
@@ -127,9 +167,34 @@ function taskRow(run, t) {
     el('summary', { 'data-key': key }, icon(t.status),
       el('div', {}, el('h3', {}, t.title),
         live && t.step in STEP && el('ol', { class: 'steps' }, [t.step === 'fixing' ? 'Fix' : 'Build', 'Test', 'Review'].map((x, i) => el('li', { 'aria-current': STEP[t.step] === i && 'step' }, x)))),
-      el('div', { class: 'right small muted' }, el('div', {}, t.status === 'running' && !live ? 'Interrupted' : LABEL[t.status] ?? t.status), live && t.stepSince && ticking(t.stepSince, 'this step: '))),
-    el('div', { class: 'body small' }, el('dl', {}, facts), t.notes && el('div', { class: 'notes' }, el('h3', {}, 'Reviewer notes'), t.notes.replaceAll('**', ''))));
+      el('div', { class: 'right small muted' }, el('div', {}, asked(run, 'skip', t.id) ? 'Will be skipped' : asked(run, 'retry', t.id) ? 'Will try again' : t.status === 'running' && !live ? 'Interrupted' : LABEL[t.status] ?? t.status), live && t.stepSince && ticking(t.stepSince, 'this step: '))),
+    el('div', { class: 'body small' }, el('dl', {}, facts), t.notes && el('div', { class: 'notes' }, el('h3', {}, 'Reviewer notes'), t.notes.replaceAll('**', '')),
+      key && t.status === 'pending' && !asked(run, 'skip', t.id) && el('div', { class: 'actions' }, button('Skip this task', 'skip|' + t.id, () => act(run, 'skip', { task: t.id }))),
+      key && t.status === 'skipped' && !asked(run, 'retry', t.id) && el('div', { class: 'actions' }, button('Do this task after all', 'back|' + t.id, () => act(run, 'retry', { task: t.id })))));
   return d;
+}
+function needCard(run, t) {
+  const id = run.id + '|' + t.id, waiting = asked(run, 'retry', t.id);
+  const box = el('div', { class: 'box need' }, el('h3', {}, t.title), el('p', { tabindex: 0, role: 'group', 'aria-label': 'Reason', 'data-key': 'need|' + t.id }, t.reason?.replace(/^\W*BLOCKED\W*/, '') || 'No reason was recorded.'));
+  if (waiting) box.append(el('p', { class: 'small muted' }, 'It will try again with your answer when the current task is done.'));
+  else if (key) {
+    const text = el('textarea', { maxlength: 4000, 'data-key': 'answer|' + t.id, on: { input: (e) => drafts.set(id, e.target.value) } });
+    text.value = drafts.get(id) ?? '';
+    box.append(el('label', { class: 'small' }, 'Your answer or extra instructions (optional)', text),
+      el('div', { class: 'actions' }, button('Try again', 'retry|' + t.id, () => act(run, 'retry', { task: t.id, answer: text.value }), true)));
+  }
+  return box;
+}
+function runButtons(run) {
+  const s = run.status, list = [];
+  if (!key) return el('div', { class: 'actions' }, el('span', { class: 'small muted' }, 'This tab can only view.'), button('Open a tab with controls', 'open', () => post('/open').catch(() => {})));
+  if (isActive(run)) {
+    if (!s.pausing && !asked(run, 'pause') && !asked(run, 'stop')) list.push(button('Pause', 'pause', () => act(run, 'pause')));
+    if (!asked(run, 'stop')) list.push(button('Stop now', 'stop', () => confirm('Stop now? Work since the last saved step will be redone when you resume.') && act(run, 'stop')));
+  } else if (!run.starting && ['running', 'waiting', 'paused', 'stopped', 'ready'].includes(s.state)) {
+    list.push(run.startable ? button(s.state === 'ready' ? 'Start' : 'Resume', 'resume', () => act(run, 'resume'), true) : el('span', { class: 'small muted' }, 'Start this run again from your agent.'));
+  }
+  return list.length > 0 && el('div', { class: 'actions' }, list);
 }
 function platform(id, p) {
   const box = el('div', {}, el('h3', {}, HOST[id] ?? id));
@@ -149,12 +214,12 @@ function platform(id, p) {
 }
 function render() {
   // Stays on the run you picked. Otherwise follows the active one, without jumping between two active runs.
-  const active = (r) => ['running', 'waiting'].includes(r.status.state) && !r.interrupted;
   let run = runs.find((r) => r.id === chosen);
-  if (!run || (!picked && !active(run))) run = runs[0];
+  if (!run || (!picked && !isActive(run))) run = runs[0];
   chosen = run?.id ?? '';
   if (!run) return app.replaceChildren(el('h1', {}, 'No autopilot runs yet'), el('p', { class: 'state muted' }, 'Start a queue in this project and it will show up here.'));
-  const focus = document.activeElement?.dataset?.key, s = run.status, tasks = s.tasks;
+  const field = document.activeElement, caret = field?.tagName === 'TEXTAREA' && [field.selectionStart, field.selectionEnd, field.scrollTop];
+  const focus = field?.dataset?.key, s = run.status, tasks = s.tasks;
   const done = tasks.filter((t) => t.status === 'passed').length, parked = tasks.filter((t) => t.status === 'parked'), sum = total(tasks);
   document.title = `${done}/${tasks.length} ${s.name} · Autopilot`;
   const text = stateText(run);
@@ -163,39 +228,43 @@ function render() {
   const fill = el('i'); fill.style.width = (tasks.length ? 100 * done / tasks.length : 0) + '%';
   app.replaceChildren(
     el('header', {},
-      el('div', {}, el('h1', {}, s.name), el('p', { class: 'state' }, text), s.reason && el('p', { class: 'reason muted small' }, s.reason)),
-      runs.length > 1 && el('label', { class: 'small' }, el('span', { class: 'muted' }, 'Run '), el('select', { 'data-key': 'run', on: { change: (e) => { chosen = e.target.value; picked = true; render(); } } },
+      el('div', {}, el('h1', {}, s.name), el('p', { class: 'state' }, text), s.reason && el('p', { class: 'reason muted small' }, s.reason), runButtons(run), (problem || run.problem) && el('p', { class: 'error small', role: 'alert' }, problem || run.problem)),
+      runs.length > 1 && el('label', { class: 'small' }, el('span', { class: 'muted' }, 'Run '), el('select', { 'data-key': 'run', on: { change: (e) => { chosen = e.target.value; picked = true; problem = ''; render(); } } },
         runs.map((r) => el('option', { value: r.id, selected: r === run }, `${r.project} / ${r.status.name}`))))),
     el('div', { class: 'progress' },
       el('p', {}, el('span', {}, el('strong', {}, `${done} of ${tasks.length}`), ' tasks passed'), sum.input > 0 && el('span', { class: 'muted' }, `${big(sum.input)} tokens in (${Math.round(100 * sum.cached / sum.input)}% cached), ${big(sum.output)} out`)),
       el('div', { class: 'bar', role: 'img', 'aria-label': `${done} of ${tasks.length} tasks passed` }, fill)),
     el('div', { class: 'cols' },
       el('div', {},
-        parked.length > 0 && el('section', {}, el('h2', {}, 'Needs you'), parked.map((t) => el('div', { class: 'box need' }, el('h3', {}, t.title), el('p', { tabindex: 0, role: 'group', 'aria-label': 'Reason', 'data-key': 'need|' + t.id }, t.reason?.replace(/^\W*BLOCKED\W*/, '') || 'No reason was recorded.')))),
+        parked.length > 0 && el('section', {}, el('h2', {}, 'Needs you'), parked.map((t) => needCard(run, t))),
         el('section', {}, el('h2', {}, 'Tasks'), el('div', { class: 'box' }, tasks.map((t) => taskRow(run, t)))),
         run.events.length > 0 && el('section', {}, el('h2', {}, 'Recent activity'), el('ol', { class: 'log small' }, run.events.slice(-15).reverse().map((e) =>
           el('li', {}, el('time', { class: 'muted num', datetime: e.at }, clock(e.at)), el('span', {}, [tasks.find((t) => t.id === e.task)?.title, e.event].filter(Boolean).join(': '), e.detail && el('span', { class: 'muted' }, ' (' + (HOST[e.detail] ?? e.detail) + ')'))))))),
       el('div', {},
         Object.keys(s.platforms ?? {}).length > 0 && el('section', {}, el('h2', {}, 'Usage'), el('div', { class: 'box side' }, Object.entries(s.platforms).map(([id, p]) => platform(id, p)))),
         el('section', { class: 'small muted' }, el('p', {}, 'Finished work is on the local branch'), el('p', {}, el('code', {}, s.branch))))));
-  if (focus) [...app.querySelectorAll('[data-key]')].find((n) => n.dataset.key === focus)?.focus({ preventScroll: true });
+  const again = focus && [...app.querySelectorAll('[data-key]')].find((n) => n.dataset.key === focus);
+  if (again) { again.focus({ preventScroll: true }); if (caret) { again.setSelectionRange(caret[0], caret[1]); again.scrollTop = caret[2]; } }
+}
+async function refresh() {
+  const r = await fetch('/data');
+  if (!r.ok) throw Error();
+  const text = await r.text();
+  offline.hidden = true;
+  if (text !== shown) { runs = JSON.parse(text).runs; render(); shown = text; }
 }
 async function load() {
   // A tab in the background only checks in once a minute.
   if (!document.hidden || Date.now() - last > 60_000) {
     last = Date.now();
     try {
-      const r = await fetch('/data');
-      if (!r.ok) throw Error();
-      const text = await r.text();
-      offline.hidden = true;
-      if (text !== shown) { runs = JSON.parse(text).runs; render(); shown = text; }
+      await refresh();
       document.querySelectorAll('[data-at]').forEach(tick);
     } catch { if (offline.hidden) { offline.textContent = 'Not updating. The viewer may have been closed. The run itself is separate.'; offline.hidden = false; } }
   }
   setTimeout(load, 2000);
 }
-load();
+signIn().then(load);
 </script>
 </body>
 </html>

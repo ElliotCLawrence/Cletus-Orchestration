@@ -60,7 +60,9 @@ node scripts/run.mjs <queue.json> --retry <task id>
 
 It needs `git`, `codex` and `claude` on PATH. On Windows each must be an `.exe`, not an npm `.cmd` wrapper. Start the run in the background and end your turn. Tell the user to keep the computer awake. When it exits, read only `.orchestration/autopilot/<name>/summary.md`. Exit code 0 means everything passed, 2 means something needs the user, 3 means paused for usage.
 
-A run opens a local progress page in the browser and prints its address (normally `http://127.0.0.1:4717`). Give the user that address. The page is read-only, uses no tokens and shows every project that has used autopilot. It stays up after the run and closes itself after 12 hours with no open tab and no active run. To reopen it, run `node scripts/view.mjs`. Set `"view": false` in the queue if the user does not want it.
+A run opens a local progress page in the browser and prints its address (normally `http://127.0.0.1:4717`). Give the user that address. The page uses no tokens and shows every project that has used autopilot. There the user can answer a parked task and try it again, pause, stop, resume, or skip a task. Only the tab that opens by itself has these buttons. An address typed by hand gives a view-only tab with a button that opens one with controls. It stays up after the run and closes itself after 12 hours with no open tab and no active run. To reopen it, run `node scripts/view.mjs`. Set `"view": false` in the queue if the user does not want it.
+
+The user may answer and resume on the page without telling you, so read `status.json` again before you retry or report. Their answers are in `answers.json` beside it. Never press the buttons, write to `requests/` or edit `answers.json` for the user.
 
 For a parked task, read its reason and `open-problems.txt`, improve the brief or get the decision, then `--retry`. That starts the task again and keeps the old attempt on an `_old_` branch. Open diffs or raw logs only when the reason is not enough. A run that was paused or interrupted continues from its last commit or review.
 
