@@ -16,6 +16,8 @@ The app never answers or sends anything by itself. A key is pressed only if the 
 
 Herdr does not report models. The app takes the model from the agent's command line, or else from the newest Claude Code or Codex session file for that folder on this computer. It reads the end of that file, keeps only the model name and sends nothing anywhere. Claude Code records which session each window has open, so several in one folder are told apart. If two Codex agents share a folder, it shows "model not reported" instead of guessing.
 
+**Appearance**, at the bottom of the page, switches between light, dark and the same as your computer.
+
 Closing the window keeps the tray icon. Quitting from the tray does not stop a run. After you open the app once, autopilot opens it instead of a browser tab.
 
 ## Build

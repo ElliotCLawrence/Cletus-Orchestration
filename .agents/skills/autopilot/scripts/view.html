@@ -6,7 +6,8 @@
 <title>Autopilot</title>
 <style>
 :root { color-scheme: light; --page: #f9f9f9; --surface: #fff; --ink: #191919; --ink-2: #666; --line: #e7e7e7; --blue: #257de0; --track: #cce3fd; --good: #0aac23; --warn: #fbb315; --bad: #dc3c3d; --act: #1b64be; --error: #b3261e; --wire: #a8a8a8; }
-@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --line: #303030; --blue: #338ced; --track: #0e3d7e; --act: #2370cd; --error: #ff9c96; --wire: #6a6a6a; } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --line: #303030; --blue: #338ced; --track: #0e3d7e; --act: #2370cd; --error: #ff9c96; --wire: #6a6a6a; } }
+:root[data-theme="dark"] { color-scheme: dark; --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --line: #303030; --blue: #338ced; --track: #0e3d7e; --act: #2370cd; --error: #ff9c96; --wire: #6a6a6a; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
 main { max-width: 1080px; margin: 0 auto; padding: 28px 20px 60px; }
@@ -121,6 +122,7 @@ ul.agents button { align-self: start; }
 .first { margin-top: 28px; }
 ol.log { list-style: none; margin: 0; padding: 0; }
 ol.log li { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; padding: 3px 0; overflow-wrap: anywhere; }
+footer { max-width: 1080px; margin: 0 auto; padding: 0 20px 28px; }
 #offline { background: var(--warn); color: #0b0b0b; padding: 8px 20px; text-align: center; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (forced-colors: active) { .bar { border: 1px solid; } .bar > i { background: Highlight; forced-color-adjust: none; } }
@@ -130,12 +132,21 @@ ol.log li { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px
 <p id="offline" role="alert" hidden></p>
 <p id="live" class="sr" role="status"></p>
 <main id="app"><p class="muted">Loading…</p></main>
+<footer class="small"><label>Appearance <select id="theme"><option value="system">Same as my computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label></footer>
 <script>
 'use strict';
 const app = document.getElementById('app'), live = document.getElementById('live'), offline = document.getElementById('offline');
 const HOST = { codex: 'Codex', claude: 'Claude', agy: 'Gemini' }, open = new Set();
 // This page also runs inside the desktop app, which answers directly instead of through a local web server.
 const desktop = window.__TAURI__?.core;
+const theme = document.getElementById('theme');
+function useTheme(value) {
+  theme.value = ['light', 'dark'].includes(value) ? value : 'system';
+  document.documentElement.dataset.theme = theme.value;
+  desktop?.invoke('theme', { value: theme.value }).catch(() => {}); // the window's title bar
+}
+useTheme(localStorage.getItem('theme'));
+theme.addEventListener('change', () => { localStorage.setItem('theme', theme.value); useTheme(theme.value); });
 let agents, others = localStorage.getItem('others') === 'yes', confirming = false, view = localStorage.getItem('view') === 'map' ? 'map' : 'tasks';
 let usage = {}, runs = [], chosen = '', picked = false, last = 0, busy = false, problem = '', shown = '', said = '';
 let stuckSaid = '', screens = {}, agentChosen = '', agentSaid = {}; // the last seen screens of stuck and chosen agents, and what came of your last click
@@ -503,7 +514,8 @@ async function load() {
   }
   setTimeout(load, 2000);
 }
-signIn().then(load);
+// The app's window stays hidden until there is something to see, so it does not flash white.
+signIn().then(load).finally(() => desktop?.invoke('ready').catch(() => {}));
 </script>
 </body>
 </html>

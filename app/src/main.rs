@@ -21,9 +21,25 @@ struct Shared {
     agents: Mutex<Value>,
     usage: Mutex<Value>,
     others: AtomicBool,
+    shown: AtomicBool,
     cache: PathBuf,
 }
 
+/// The page is drawn, so the window can appear. Only once: after that, you decide.
+#[tauri::command]
+fn ready(app: AppHandle, shared: State<'_, Shared>) {
+    if !shared.shown.swap(true, Ordering::Relaxed) {
+        show(&app);
+    }
+}
+#[tauri::command]
+fn theme(window: tauri::WebviewWindow, value: &str) {
+    let _ = window.set_theme(match value {
+        "light" => Some(tauri::Theme::Light),
+        "dark" => Some(tauri::Theme::Dark),
+        _ => None,
+    });
+}
 #[tauri::command(async)]
 fn data(shared: State<'_, Shared>, others: bool) -> Value {
     shared.others.store(others, Ordering::Relaxed);
@@ -98,12 +114,12 @@ fn register(cache: &std::path::Path) {
 
 fn main() {
     let cache = std::env::home_dir().expect("a home folder").join(".cache").join("herdr-orchestration");
-    let shared = Shared { runs: runs::Runs::new(cache.clone()), agents: Mutex::new(json!({ "state": "loading" })), usage: Mutex::new(json!({})), others: AtomicBool::new(false), cache: cache.clone() };
+    let shared = Shared { runs: runs::Runs::new(cache.clone()), agents: Mutex::new(json!({ "state": "loading" })), usage: Mutex::new(json!({})), others: AtomicBool::new(false), shown: AtomicBool::new(false), cache: cache.clone() };
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_notification::init())
         .manage(shared)
-        .invoke_handler(tauri::generate_handler![data, act, herdr_act])
+        .invoke_handler(tauri::generate_handler![ready, theme, data, act, herdr_act])
         .setup(move |app| {
             let status = MenuItem::with_id(app, "status", "Nothing running", false, None::<&str>)?;
             let open = MenuItem::with_id(app, "open", "Open Cletus Orchestration", true, None::<&str>)?;
@@ -124,6 +140,13 @@ fn main() {
                     }
                 })
                 .build(app)?;
+
+            // If the page has trouble, show the window anyway.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(5));
+                ready(handle.clone(), handle.state::<Shared>());
+            });
 
             let handle = app.handle().clone();
             let home = cache.clone();
