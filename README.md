@@ -1,6 +1,6 @@
-# Herdr Orchestration
+# Cletus Orchestration
 
-[![CI](https://github.com/ElliotCLawrence/herdr-orchestration-public/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ElliotCLawrence/herdr-orchestration-public/actions/workflows/ci.yml)
+[![CI](https://github.com/ElliotCLawrence/Cletus-Orchestration/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ElliotCLawrence/Cletus-Orchestration/actions/workflows/ci.yml)
 
 Coordinate software projects across **Codex, Claude Code, and Google Antigravity**. One lead manages the work in Herdr. By default the team reviews one technical design from three perspectives, assigns each patch to a different platform for review, and brings release decisions back to you.
 
@@ -180,7 +180,7 @@ The lead can assign multiple roles to one host where independence permits. Each 
 
 ## Development and releases
 
-[Public main](https://github.com/ElliotCLawrence/herdr-orchestration-public/tree/main) is the canonical version. Develop on feature branches, review the exact change in a pull request and wait for all three operating systems to pass before merging. Keep local preferences, credentials and project records outside version control. GitHub Actions tests pull requests and main updates with read-only repository permissions. It does not deploy or update installed skills.
+[Public main](https://github.com/ElliotCLawrence/Cletus-Orchestration/tree/main) is the canonical version. Develop on feature branches, review the exact change in a pull request and wait for all three operating systems to pass before merging. Keep local preferences, credentials and project records outside version control. GitHub Actions tests pull requests and main updates with read-only repository permissions. It does not deploy or update installed skills.
 
 ## Sync changes to selected clients
 
