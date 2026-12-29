@@ -116,6 +116,7 @@ button.node:hover { background: var(--page); }
 }
 ul.agents { list-style: none; margin: 0; padding: 0; }
 ul.agents li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 10px; padding: 6px 0; overflow-wrap: anywhere; }
+ul.agents button { align-self: start; }
 .others { display: block; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .first { margin-top: 28px; }
 ol.log { list-style: none; margin: 0; padding: 0; }
@@ -425,8 +426,8 @@ function agentList() {
     const order = Object.keys(DOING), rank = (a) => order.indexOf(a.status) < 0 ? 9 : order.indexOf(a.status);
     if (!agents.list.length) box.append(el('p', { class: 'muted' }, herdrNote()));
     else box.append(el('ul', { class: 'agents' }, [...agents.list].sort((a, b) => rank(a) - rank(b)).map((a) => el('li', {}, icon(agentIcon(a)),
-      el('div', {}, el('strong', {}, a.name || a.where || a.folder || a.address), el('p', { class: 'muted' }, [who(AGENT[a.agent] ?? a.agent, a.model), a.computer && 'on ' + a.computer].filter(Boolean).join(' '))),
-      el('span', { class: 'muted' }, statusOf(a), canUse(a) && a.status !== 'blocked' && el('div', {}, button(agentChosen === a.address ? 'Hide' : 'Show', 'node|' + a.address, () => chooseAgent(a))))))));
+      el('div', {}, el('strong', {}, a.name || a.where || a.folder || a.address), el('p', { class: 'muted' }, [who(AGENT[a.agent] ?? a.agent, a.model), a.computer && 'on ' + a.computer].filter(Boolean).join(' ')), el('p', { class: 'muted' }, statusOf(a))),
+      canUse(a) && a.status !== 'blocked' && button(agentChosen === a.address ? 'Hide' : 'Show', 'node|' + a.address, () => chooseAgent(a))))));
     const more = othersBox();
     if (more) box.append(more);
   }
