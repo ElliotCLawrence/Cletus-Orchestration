@@ -1,11 +1,16 @@
-// A read-only web page showing autopilot runs. Uses no tokens and changes nothing.
-// Usage: node view.mjs [project folder ...] [--port 4717] | node view.mjs --demo
+// A read-only web page showing autopilot runs. Uses no tokens and never changes a project.
+// A run opens it automatically. By hand: node view.mjs [project folder ...] [--port 4717] | node view.mjs --demo
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, fstatSync, lstatSync, openSync, readFileSync, readSync, readdirSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { basename, join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { homedir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { program } from './usage.mjs';
 
+const APP = 'autopilot-view';
+const PORT = 4717;
 const ACTIVE = ['running', 'waiting'];
 const MAX = 5_000_000;
 const lastGood = new Map(); // shown if a file is caught mid-write
@@ -22,6 +27,8 @@ function tail(file, bytes = 60_000) {
   } finally { closeSync(fd); }
 }
 const plainFile = (f) => { try { const s = lstatSync(f); return s.isFile() && s.size < MAX; } catch { return false; } };
+
+const active = (r) => Number(ACTIVE.includes(r.status.state) && !r.interrupted);
 
 export function readRuns(projects, now = Date.now()) {
   return projects.flatMap((project) => {
@@ -48,7 +55,8 @@ export function readRuns(projects, now = Date.now()) {
       const alive = Boolean(lock && lock.pid === status.pid && now - lock.at < 5 * 60_000);
       return [{ id, project: basename(project), status, events, interrupted: ACTIVE.includes(status.state) && !alive }];
     });
-  }).sort((a, b) => String(b.status.updatedAt).localeCompare(String(a.status.updatedAt)));
+  // Active runs first, then the newest.
+  }).sort((a, b) => active(b) - active(a) || String(b.status.updatedAt).localeCompare(String(a.status.updatedAt)));
 }
 
 export function demoRuns(now = Date.now()) {
@@ -78,13 +86,30 @@ export function demoRuns(now = Date.now()) {
   }];
 }
 
-export function createView(read) {
+// ---- which projects to show ----
+// One page shows every project that has used autopilot, so only one viewer is needed.
+const listFile = () => join(homedir(), '.cache', 'herdr-orchestration', 'autopilot-projects.json');
+export function knownProjects() {
+  try { return JSON.parse(readFileSync(listFile(), 'utf8')).filter((p) => typeof p === 'string'); } catch { return []; }
+}
+export function remember(folders) {
+  const old = knownProjects();
+  const list = [...new Set([...folders.map((f) => resolve(f)), ...old])].slice(0, 20);
+  if (JSON.stringify(list) === JSON.stringify(old)) return;
+  mkdirSync(dirname(listFile()), { recursive: true });
+  const temp = `${listFile()}.${process.pid}.tmp`;
+  writeFileSync(temp, JSON.stringify(list, null, 2) + '\n');
+  renameSync(temp, listFile());
+}
+
+export function createView(read, { app = APP } = {}) {
   const page = readFileSync(new URL('./view.html', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   const hash = (tag) => `'sha256-${createHash('sha256').update(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(page)[1]).digest('base64')}'`;
   const headers = {
     'Content-Security-Policy': `default-src 'none'; script-src ${hash('script')}; style-src ${hash('style')}; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
     'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'same-origin', 'Cache-Control': 'no-store',
   };
+  let seen = -Infinity;
   const server = createServer((req, res) => {
     const send = (code, type, body) => { res.writeHead(code, { ...headers, 'Content-Type': `${type}; charset=utf-8` }); res.end(body); };
     // Checking the host stops another website from reaching this page through a changed DNS name.
@@ -92,25 +117,69 @@ export function createView(read) {
     if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(req.headers.host)) return send(403, 'text/plain', 'Not allowed');
     if (req.method !== 'GET') return send(405, 'text/plain', 'Read only');
     if (req.url === '/') return send(200, 'text/html', page);
+    if (req.url === '/health') return send(200, 'application/json', JSON.stringify({ app, watched: server.watched() }));
     if (req.url !== '/data') return send(404, 'text/plain', 'Not found');
+    seen = Date.now();
     try { send(200, 'application/json', JSON.stringify({ runs: read() })); } catch { send(500, 'text/plain', 'Could not read the runs'); }
   });
+  // Whether a browser tab has the page open. A tab in the background asks about once a minute.
+  server.watched = () => Date.now() - seen < 150_000;
   return server;
+}
+
+// ---- opening it automatically ----
+const address = (port) => `http://127.0.0.1:${port}`;
+async function health(port) {
+  try {
+    const h = await (await fetch(`${address(port)}/health`, { signal: AbortSignal.timeout(1500) })).json();
+    return h.app === APP ? h : null;
+  } catch { return null; }
+}
+function openBrowser(url) {
+  if (process.platform === 'linux' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) return;
+  const [cmd, ...args] = process.platform === 'win32' ? [join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'rundll32.exe'), 'url.dll,FileProtocolHandler']
+    : [process.platform === 'darwin' ? '/usr/bin/open' : program('xdg-open')];
+  spawn(cmd, [...args, url], { cwd: homedir(), detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+}
+// Starts the viewer unless it is already running, and opens a tab unless one is already open. Returns its address, or null.
+export async function showView(project, { port = PORT, open = openBrowser } = {}) {
+  remember([project]);
+  let h = await health(port);
+  if (!h) {
+    // Started from the home folder so that it does not hold the project folder open.
+    spawn(process.execPath, [fileURLToPath(import.meta.url), '--background', '--port', String(port)], { cwd: homedir(), detached: true, stdio: 'ignore', windowsHide: true }).on('error', () => {}).unref();
+    for (let i = 0; i < 25 && !h; i++) { await new Promise((r) => setTimeout(r, 200)); h = await health(port); }
+  }
+  if (!h) return null;
+  if (!h.watched) open(address(port));
+  return address(port);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const args = process.argv.slice(2);
   const at = args.indexOf('--port');
-  const port = at < 0 ? 4717 : Number(args.splice(at, 2)[1]);
+  const port = at < 0 ? PORT : Number(args.splice(at, 2)[1]);
   const demo = args.includes('--demo');
-  const folders = args.filter((a) => a !== '--demo');
+  const background = args.includes('--background');
+  const folders = args.filter((a) => !['--demo', '--background'].includes(a));
   if (folders.some((f) => f.startsWith('-')) || !Number.isInteger(port) || port < 0 || port > 65535) {
     console.error('Usage: node view.mjs [project folder ...] [--port 4717] | node view.mjs --demo');
     process.exitCode = 2;
   } else {
-    const projects = [...new Set((folders.length ? folders : ['.']).map((f) => resolve(f)))];
-    const server = createView(demo ? () => demoRuns() : () => readRuns(projects));
-    server.on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? `Port ${port} is in use. The page may already be open there, or choose another with --port.` : e.message); process.exitCode = 2; });
-    server.listen(port, '127.0.0.1', () => console.log(`Autopilot view: http://127.0.0.1:${server.address().port}  (Ctrl+C to close; this does not stop a run)`));
+    if (!demo && folders.length) remember(folders);
+    else if (!demo && !background && existsSync(join('.orchestration', 'autopilot'))) remember(['.']);
+    const read = demo ? () => demoRuns() : () => readRuns(knownProjects());
+    const server = createView(read, { app: demo ? 'autopilot-demo' : APP });
+    server.on('error', async (e) => {
+      if (e.code === 'EADDRINUSE' && !demo && await health(port)) return console.log(`Autopilot view is already running: ${address(port)}`);
+      console.error(e.code === 'EADDRINUSE' ? `Port ${port} is in use. Choose another with --port.` : e.message);
+      process.exitCode = 2;
+    });
+    server.listen(port, '127.0.0.1', () => console.log(`Autopilot view: ${address(server.address().port)}  (Ctrl+C to close; this does not stop a run)`));
+    if (background) {
+      // Closes itself after 12 hours with no open tab and no active run. Counted in minutes awake, so sleep does not use them up.
+      let idle = 0;
+      setInterval(() => { idle = server.watched() || read().some((r) => active(r)) ? 0 : idle + 1; if (idle >= 720) process.exit(); }, 60_000);
+    }
   }
 }

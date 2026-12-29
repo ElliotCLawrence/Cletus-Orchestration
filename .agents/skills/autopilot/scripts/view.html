@@ -67,7 +67,7 @@ ol.log li { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px
 'use strict';
 const app = document.getElementById('app'), live = document.getElementById('live'), offline = document.getElementById('offline');
 const HOST = { codex: 'Codex', claude: 'Claude' }, open = new Set();
-let runs = [], chosen = '', shown = '', said = '';
+let runs = [], chosen = '', picked = false, last = 0, shown = '', said = '';
 
 // Everything from a run is added as text, never as HTML.
 function el(tag, props = {}, ...kids) {
@@ -148,7 +148,11 @@ function platform(id, p) {
   return box;
 }
 function render() {
-  const run = runs.find((r) => r.id === chosen) ?? runs[0];
+  // Stays on the run you picked. Otherwise follows the active one, without jumping between two active runs.
+  const active = (r) => ['running', 'waiting'].includes(r.status.state) && !r.interrupted;
+  let run = runs.find((r) => r.id === chosen);
+  if (!run || (!picked && !active(run))) run = runs[0];
+  chosen = run?.id ?? '';
   if (!run) return app.replaceChildren(el('h1', {}, 'No autopilot runs yet'), el('p', { class: 'state muted' }, 'Start a queue in this project and it will show up here.'));
   const focus = document.activeElement?.dataset?.key, s = run.status, tasks = s.tasks;
   const done = tasks.filter((t) => t.status === 'passed').length, parked = tasks.filter((t) => t.status === 'parked'), sum = total(tasks);
@@ -160,7 +164,7 @@ function render() {
   app.replaceChildren(
     el('header', {},
       el('div', {}, el('h1', {}, s.name), el('p', { class: 'state' }, text), s.reason && el('p', { class: 'reason muted small' }, s.reason)),
-      runs.length > 1 && el('label', { class: 'small' }, el('span', { class: 'muted' }, 'Run '), el('select', { 'data-key': 'run', on: { change: (e) => { chosen = e.target.value; render(); } } },
+      runs.length > 1 && el('label', { class: 'small' }, el('span', { class: 'muted' }, 'Run '), el('select', { 'data-key': 'run', on: { change: (e) => { chosen = e.target.value; picked = true; render(); } } },
         runs.map((r) => el('option', { value: r.id, selected: r === run }, `${r.project} / ${r.status.name}`))))),
     el('div', { class: 'progress' },
       el('p', {}, el('span', {}, el('strong', {}, `${done} of ${tasks.length}`), ' tasks passed'), sum.input > 0 && el('span', { class: 'muted' }, `${big(sum.input)} tokens in (${Math.round(100 * sum.cached / sum.input)}% cached), ${big(sum.output)} out`)),
@@ -177,7 +181,9 @@ function render() {
   if (focus) [...app.querySelectorAll('[data-key]')].find((n) => n.dataset.key === focus)?.focus({ preventScroll: true });
 }
 async function load() {
-  if (!document.hidden) {
+  // A tab in the background only checks in once a minute.
+  if (!document.hidden || Date.now() - last > 60_000) {
+    last = Date.now();
     try {
       const r = await fetch('/data');
       if (!r.ok) throw Error();

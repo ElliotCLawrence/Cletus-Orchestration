@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createView, demoRuns, readRuns } from '../.agents/skills/autopilot/scripts/view.mjs';
+import { createView, demoRuns, readRuns, showView } from '../.agents/skills/autopilot/scripts/view.mjs';
 
 const script = fileURLToPath(new URL('../.agents/skills/autopilot/scripts/view.mjs', import.meta.url));
 
@@ -78,4 +78,36 @@ test('wrong arguments explain the usage', () => {
     assert.equal(r.status, 2);
     assert.match(r.stderr, /Usage/);
   }
+});
+
+test('one viewer serves every project and a tab opens only when none is open', async (t) => {
+  const a = project(t), b = project(t);
+  const home = mkdtempSync(join(tmpdir(), 'autopilot-home-'));
+  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  Object.assign(process.env, { HOME: home, USERPROFILE: home });
+  t.after(() => { for (const [k, v] of Object.entries(saved)) v === undefined ? delete process.env[k] : process.env[k] = v; rmSync(home, { recursive: true, force: true }); });
+  const child = spawn(process.execPath, [script, '--background', '--port', '0'], { stdio: ['ignore', 'pipe', 'inherit'] });
+  t.after(() => child.kill());
+  const url = await new Promise((r) => child.stdout.setEncoding('utf8').on('data', (d) => { const m = /http:\S+/.exec(d); if (m) r(m[0]); }));
+  const port = Number(new URL(url).port);
+  const opened = [];
+  const show = (p) => showView(p.root, { port, open: (u) => opened.push(u) });
+  assert.equal(await show(a), url);
+  assert.deepEqual(opened, [url]);
+  assert.equal((await (await fetch(url + '/data')).json()).runs.length, 1);
+  await show(b);
+  assert.equal(opened.length, 1, 'the open tab is reused');
+  assert.equal((await (await fetch(url + '/data')).json()).runs.length, 2, 'a running viewer picks up a new project');
+  await show(a);
+  assert.deepEqual(JSON.parse(readFileSync(join(home, '.cache', 'herdr-orchestration', 'autopilot-projects.json'), 'utf8')), [a.root, b.root]);
+  const again = spawnSync(process.execPath, [script, '--port', String(port)], { encoding: 'utf8', timeout: 10_000 });
+  assert.equal(again.status, 0);
+  assert.match(again.stdout, /already running/);
+});
+
+test('active runs come first', (t) => {
+  const old = project(t), done = project(t, { state: 'finished' });
+  writeFileSync(old.lock, '42');
+  writeFileSync(join(done.run, 'status.json'), JSON.stringify({ ...done.status, updatedAt: '2027-01-01T00:00:00Z' }));
+  assert.deepEqual(readRuns([done.root, old.root]).map((r) => r.status.state), ['running', 'finished']);
 });
