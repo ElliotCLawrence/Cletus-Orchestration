@@ -84,6 +84,22 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .node.parked { border-color: var(--warn); }
 .node strong { font-size: 14px; }
 .node .model { font-weight: 600; }
+.node span { display: block; }
+.node .muted span { display: inline; }
+button.node { font-weight: 400; text-align: left; color: inherit; }
+button.node:hover { background: var(--page); }
+.node.chosen { outline: 2px solid var(--ink); outline-offset: 1px; }
+.node.idle { border-style: dashed; border-color: var(--ink-2); }
+/* Stuck: a slow pulse, or a steady yellow for people who ask for less motion. */
+.node.parked, .node.parked:hover { background: color-mix(in srgb, var(--warn) 16%, var(--surface)); border-width: 2px; padding: 9px 11px; animation: stuck 1.6s ease-in-out infinite; }
+.node.parked .muted { color: inherit; }
+@keyframes stuck { 50% { background: color-mix(in srgb, var(--warn) 45%, var(--surface)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--warn) 40%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .node.parked { animation: none; background: color-mix(in srgb, var(--warn) 32%, var(--surface)); } }
+.box.agent { padding: 14px 16px; margin-bottom: 10px; }
+.box.agent .top { display: flex; justify-content: space-between; gap: 12px; align-items: start; }
+.box.agent label { display: block; margin-top: 12px; }
+.screen { font: 12px/1.45 ui-monospace, Consolas, Menlo, monospace; background: var(--page); border: 1px solid var(--line); border-radius: 6px; padding: 10px; margin: 10px 0 0; max-height: 320px; overflow: auto; white-space: pre; }
+.keys button { min-width: 38px; }
 @media (max-width: 820px) {
   .tree { width: auto; }
   .tree li { display: block; }
@@ -117,6 +133,7 @@ const HOST = { codex: 'Codex', claude: 'Claude', agy: 'Gemini' }, open = new Set
 const desktop = window.__TAURI__?.core;
 let agents, others = localStorage.getItem('others') === 'yes', confirming = false, view = localStorage.getItem('view') === 'map' ? 'map' : 'tasks';
 let runs = [], chosen = '', picked = false, last = 0, busy = false, problem = '', shown = '', said = '';
+let stuckSaid = '', screens = {}, agentChosen = '', agentSaid = {}; // the last seen screens of stuck and chosen agents, and what came of your last click
 
 // The viewer opens this tab with a one-time code, which is swapped for a key kept only by this tab.
 let key = desktop ? 'app' : sessionStorage.getItem('key');
@@ -142,6 +159,24 @@ async function act(run, action, more = {}) {
   await refresh().catch(() => {});
   render();
 }
+// Goes through Herdr. The app checks that an agent still shows the question you saw before it presses a key.
+async function agentAct(a, action, value = '') {
+  if (busy) return;
+  busy = true; agentSaid = {}; render();
+  try {
+    await desktop.invoke('herdr_act', { address: a.address, action, value, seen: screens[a.address]?.text ?? '' });
+    if (action === 'send') { drafts.delete('agent|' + a.address); agentSaid = { address: a.address, text: 'Sent.' }; }
+  } catch (e) { agentSaid = { address: a.address, text: String(e), bad: true }; }
+  busy = false;
+  await refresh().catch(() => {});
+  render();
+}
+const canUse = (a) => desktop && !a.computer;
+const stuckAgents = () => (agents?.list ?? []).filter((a) => a.status === 'blocked' && canUse(a));
+async function readScreens() {
+  const wanted = new Set([...stuckAgents().slice(0, 8).map((a) => a.address), ...(agents?.list ?? []).filter((a) => a.address === agentChosen && canUse(a)).map((a) => a.address)]);
+  return Object.fromEntries(await Promise.all([...wanted].map(async (address) => [address, await desktop.invoke('herdr_act', { address, action: 'screen' }).catch((e) => ({ error: String(e) }))])));
+}
 // Stays focusable while busy, so that the keyboard position is not lost.
 const button = (text, id, go, main) => el('button', { type: 'button', class: main && 'main', 'data-key': id, 'aria-disabled': busy && 'true', on: { click: () => busy || go() } }, text);
 
@@ -160,6 +195,7 @@ function icon(kind) {
   if (kind === 'passed') { add('circle', { cx: 10, cy: 10, r: 9, fill: 'var(--good)' }); line('M6 10.5l2.7 2.7L14 7.5', '#fff'); }
   else if (kind === 'parked') { add('circle', { cx: 10, cy: 10, r: 9, fill: 'var(--warn)' }); line('M10 5.5v5.5M10 14.3v.1', '#0b0b0b'); }
   else if (kind === 'running') { add('circle', { cx: 10, cy: 10, r: 8, fill: 'none', stroke: 'var(--track)', 'stroke-width': 2.5 }); line('M10 2a8 8 0 0 1 8 8', 'var(--blue)'); add('circle', { cx: 10, cy: 10, r: 3, fill: 'var(--blue)' }); }
+  else if (kind === 'idle') { add('circle', { cx: 10, cy: 10, r: 8, fill: 'none', stroke: 'var(--ink-2)', 'stroke-width': 1.5, 'stroke-dasharray': '3 2.5' }); line('M8 7.5v5M12 7.5v5', 'var(--ink-2)'); }
   else { add('circle', { cx: 10, cy: 10, r: 8, fill: 'none', stroke: 'var(--ink-2)', 'stroke-width': 1.5 }); if (kind === 'blocked' || kind === 'skipped') line('M6.5 10h7', 'var(--ink-2)'); }
   return svg;
 }
@@ -256,7 +292,7 @@ function platform(id, p) {
   box.append(el('p', { class: 'small muted' }, ticking(p.checkedAt, 'Checked ', ' ago')));
   return box;
 }
-const focusOn = (id) => app.querySelector(`[data-key="${id}"]`)?.focus();
+const focusOn = (id) => { const n = app.querySelector(`[data-key="${id}"]`); n?.focus(); return !!n; };
 // "claude-sonnet-5-6" becomes "Sonnet 5.6". Anything unfamiliar is shown as it is.
 function modelName(id) {
   if (!id) return '';
@@ -267,7 +303,11 @@ function modelName(id) {
   return id;
 }
 const who = (host, model) => [host, modelName(model)].filter(Boolean).join(' · ');
-const node = (kind, title, sub, doing, children = []) => el('li', {}, el('div', { class: 'node ' + kind }, icon(kind), el('div', {}, el('strong', {}, title), sub && el('div', { class: 'model' }, sub), doing && el('div', { class: 'muted' }, doing))), children.length > 0 && el('ul', {}, children));
+// With `go`, the box is a button.
+const node = (kind, title, sub, doing, children = [], { id, go, on } = {}) => el('li', {},
+  el(go ? 'button' : 'div', { class: 'node ' + kind + (on ? ' chosen' : ''), type: go && 'button', 'data-key': go && 'node|' + id, 'aria-pressed': go && on !== undefined && String(on), on: go ? { click: go } : {} },
+    icon(kind), el('span', {}, el('strong', {}, title), sub && el('span', { class: 'model' }, sub), doing && el('span', { class: 'muted' }, doing))),
+  children.length > 0 && el('ul', {}, children));
 
 // The script leads and uses no model. It hands each task to a builder, the tests and a reviewer.
 function runTree(run) {
@@ -285,7 +325,7 @@ function runTree(run) {
   };
   return node(on ? 'running' : by('parked').length ? 'parked' : s.state === 'finished' ? 'passed' : 'pending', s.name, 'Autopilot script · no model', stateText(run), [
     ...count(by('passed'), 'passed', 'passed'),
-    ...by('parked').map((t) => node('parked', t.title, who(HOST[t.builder], t.models?.builder), 'Needs you')),
+    ...by('parked').map((t) => node('parked', t.title, who(HOST[t.builder], t.models?.builder), asked(run, 'retry', t.id) ? 'Will try again' : 'Needs you: click to answer', [], { id: 'task|' + t.id, go: () => { focusOn('answer|' + t.id) || focusOn('need|' + t.id); } })),
     ...by('running').map((t) => node(on ? 'running' : 'pending', t.title, '', on ? { building: 'Being built', fixing: 'Being fixed', testing: 'Being tested', reviewing: 'Being reviewed' }[t.step] ?? 'Starting' : 'Interrupted', on ? crew(t) : [])),
     ...count(by('pending'), 'pending', 'not started'),
     ...count(by('blocked', 'skipped'), 'blocked', 'held back or skipped'),
@@ -293,21 +333,61 @@ function runTree(run) {
 }
 function agentTrees() {
   const list = agents?.list ?? [], ids = new Set(list.map((a) => a.address)), placed = new Set();
-  const kind = (s) => ({ blocked: 'parked', working: 'running', done: 'passed' }[s] ?? 'pending');
+  const kind = (s) => ({ blocked: 'parked', working: 'running', done: 'passed', idle: 'idle' }[s] ?? 'pending');
   const draw = (a) => {
     placed.add(a.address);
     const jobs = (a.jobs ?? []).map((j) => node(kind(j.state), j.title || 'Helper', '', j.state === 'blocked' ? 'Needs you' : 'Helper, working'));
-    return node(kind(a.status), a.name || a.where || a.folder || a.address, who(AGENT[a.agent] ?? a.agent, a.model), [DOING[a.status] ?? a.status ?? 'No status', a.computer && 'on ' + a.computer, !a.model && 'model not reported'].filter(Boolean).join(' · '),
-      [...list.filter((b) => b.parent === a.address && !placed.has(b.address)).map(draw), ...jobs]);
+    return node(kind(a.status), a.name || a.where || a.folder || a.address, who(AGENT[a.agent] ?? a.agent, a.model), [statusOf(a), ...[a.computer && 'on ' + a.computer, !a.model && 'model not reported'].filter(Boolean).map((x) => ' · ' + x)],
+      [...list.filter((b) => b.parent === a.address && !placed.has(b.address)).map(draw), ...jobs], canUse(a) ? { id: a.address, on: agentChosen === a.address, go: () => chooseAgent(a) } : {});
   };
   const roots = list.filter((a) => !a.parent || !ids.has(a.parent)).map(draw);
   return [...roots, ...list.filter((a) => !placed.has(a.address)).map((a) => placed.has(a.address) ? false : draw(a))];
+}
+const statusOf = (a) => ['idle', 'done'].includes(a.status) && a.since ? ticking(a.since, DOING[a.status] + ' for ') : DOING[a.status] ?? a.status ?? 'No status';
+function chooseAgent(a) {
+  const stuck = a.status === 'blocked';
+  agentChosen = agentChosen === a.address && !stuck ? '' : a.address; agentSaid = {};
+  render();
+  if (agentChosen) { focusOn('screen|' + a.address); refresh().catch(() => {}); }
+}
+function agentCard(a) {
+  const stuck = a.status === 'blocked', seen = screens[a.address], id = 'agent|' + a.address;
+  const box = el('div', { class: 'box agent' + (stuck ? ' need' : '') },
+    el('div', { class: 'top' }, el('div', {}, el('h3', {}, a.name || a.where || a.folder || a.address), el('div', { class: 'small muted' }, who(AGENT[a.agent] ?? a.agent, a.model), ' · ', stuck && a.since ? ticking(a.since, 'Waiting for ') : statusOf(a))),
+      !stuck && button('Close', 'close|' + a.address, () => { agentChosen = ''; render(); focusOn('node|' + a.address); })),
+    el('pre', { class: 'screen', tabindex: 0, role: 'group', 'aria-label': 'Its screen', 'data-key': 'screen|' + a.address }, seen?.error ?? (seen ? seen.text || 'Its screen is empty.' : 'Reading its screen…')));
+  const show = button('Open in Herdr', 'herdr|' + a.address, () => agentAct(a, 'open'));
+  if (stuck) {
+    // No text box here: the Enter after a message could choose an answer.
+    const press = (key, text, label) => { const n = button(text, 'key|' + a.address + '|' + key, () => agentAct(a, 'key', key)); if (label) n.setAttribute('aria-label', label); return n; };
+    if (seen && !seen.error) box.append(el('p', { class: 'small muted' }, 'Each button presses that key in its terminal.'), el('div', { class: 'actions keys', role: 'group', 'aria-label': 'Keys' },
+      ['1', '2', '3', '4', '5'].map((k) => press(k, k)), press('up', '↑', 'Up'), press('down', '↓', 'Down'), press('tab', 'Tab'), press('enter', 'Enter'), press('esc', 'Esc')));
+    box.append(el('div', { class: 'actions' }, show, el('span', { class: 'small muted' }, 'To type an answer, open it in Herdr.')));
+  } else {
+    const text = el('textarea', { maxlength: 4000, 'data-key': id, on: { input: (e) => drafts.set(id, e.target.value) } });
+    text.value = drafts.get(id) ?? '';
+    box.append(el('label', { class: 'small' }, 'Message', text), el('div', { class: 'actions' }, button('Send', 'send|' + a.address, () => agentAct(a, 'send', text.value), true), show));
+  }
+  if (agentSaid.address === a.address) box.append(el('p', { class: 'small ' + (agentSaid.bad ? 'error' : 'muted'), role: agentSaid.bad ? 'alert' : 'status' }, agentSaid.text));
+  return box;
+}
+// One place for everything that waits for you, from the run and from Herdr, and for the agent you picked.
+function attention(run) {
+  const stuck = stuckAgents(), parked = run?.status.tasks.filter((t) => t.status === 'parked') ?? [], picked = agents?.list?.find((a) => a.address === agentChosen && a.status !== 'blocked' && canUse(a));
+  return [
+    stuck.length + parked.length > 0 && el('section', {}, el('h2', {}, 'Needs you'), stuck.map(agentCard), parked.map((t) => needCard(run, t))),
+    picked && el('section', {}, el('h2', {}, 'Agent'), agentCard(picked)),
+  ];
+}
+function tally() {
+  const n = (s) => (agents?.list ?? []).filter((a) => a.status === s).length;
+  return [n('blocked') && n('blocked') + (n('blocked') === 1 ? ' needs you' : ' need you'), n('working') && n('working') + ' working', n('done') && n('done') + ' done', n('idle') && n('idle') + ' idle'].filter(Boolean).join(' · ');
 }
 function mapView(run) {
   const trees = agentTrees();
   return el('div', {},
     run && el('section', {}, el('h2', {}, 'This run'), el('div', { class: 'scroll', tabindex: 0, role: 'region', 'aria-label': 'Map of this run', 'data-key': 'map-run' }, el('ul', { class: 'tree' }, runTree(run)))),
-    agents && el('section', {}, el('h2', {}, 'Herdr agents'), trees.length ? el('div', { class: 'scroll', tabindex: 0, role: 'region', 'aria-label': 'Map of Herdr agents', 'data-key': 'map-agents' }, el('ul', { class: 'tree' }, trees)) : el('p', { class: 'muted small' }, herdrNote()), othersBox()));
+    agents && el('section', {}, el('h2', {}, 'Herdr agents'), tally() && el('p', { class: 'small muted' }, tally()), trees.length ? el('div', { class: 'scroll', tabindex: 0, role: 'region', 'aria-label': 'Map of Herdr agents', 'data-key': 'map-agents' }, el('ul', { class: 'tree' }, trees)) : el('p', { class: 'muted small' }, herdrNote()), othersBox()));
 }
 const herdrNote = () => ({ loading: 'Looking for Herdr…', missing: 'Herdr Core was not found on this computer.', closed: 'Herdr is not running.', ready: 'No agents are open.' }[agents.state] ?? 'Unknown');
 function othersBox() {
@@ -328,9 +408,9 @@ function agentList() {
   else {
     const order = Object.keys(DOING), rank = (a) => order.indexOf(a.status) < 0 ? 9 : order.indexOf(a.status);
     if (!agents.list.length) box.append(el('p', { class: 'muted' }, herdrNote()));
-    else box.append(el('ul', { class: 'agents' }, [...agents.list].sort((a, b) => rank(a) - rank(b)).map((a) => el('li', {}, icon({ blocked: 'parked', working: 'running', done: 'passed' }[a.status] ?? 'pending'),
-      el('div', {}, el('strong', {}, a.where || a.folder || a.address), el('p', { class: 'muted' }, [who(AGENT[a.agent] ?? a.agent, a.model), a.computer && 'on ' + a.computer].filter(Boolean).join(' '))),
-      el('span', { class: 'muted' }, DOING[a.status] ?? a.status ?? 'No status')))));
+    else box.append(el('ul', { class: 'agents' }, [...agents.list].sort((a, b) => rank(a) - rank(b)).map((a) => el('li', {}, icon({ blocked: 'parked', working: 'running', done: 'passed', idle: 'idle' }[a.status] ?? 'pending'),
+      el('div', {}, el('strong', {}, a.name || a.where || a.folder || a.address), el('p', { class: 'muted' }, [who(AGENT[a.agent] ?? a.agent, a.model), a.computer && 'on ' + a.computer].filter(Boolean).join(' '))),
+      el('span', { class: 'muted' }, statusOf(a), canUse(a) && a.status !== 'blocked' && el('div', {}, button(agentChosen === a.address ? 'Hide' : 'Show', 'node|' + a.address, () => chooseAgent(a))))))));
     const more = othersBox();
     if (more) box.append(more);
   }
@@ -341,17 +421,15 @@ function render() {
   let run = runs.find((r) => r.id === chosen);
   if (!run || (!picked && !isActive(run))) run = runs[0];
   chosen = run?.id ?? '';
-  if (!run) return app.replaceChildren(el('h1', {}, 'No autopilot runs yet'), el('p', { class: 'state muted' }, 'Ask Codex, Claude Code or Gemini (Antigravity) to “use autopilot” in a project, and the run will show up here.'), el('div', { class: 'first' }, agents && mapView()));
-  const scrolls = [...app.querySelectorAll('.scroll')].map((n) => n.scrollLeft);
-  const field = document.activeElement, caret = field?.tagName === 'TEXTAREA' && [field.selectionStart, field.selectionEnd, field.scrollTop];
-  const focus = field?.dataset?.key, s = run.status, tasks = s.tasks;
-  const done = tasks.filter((t) => t.status === 'passed').length, parked = tasks.filter((t) => t.status === 'parked'), sum = total(tasks);
+  if (!run) return paint(el('h1', {}, 'No autopilot runs yet'), el('p', { class: 'state muted' }, 'Ask Codex, Claude Code or Gemini (Antigravity) to “use autopilot” in a project, and the run will show up here.'), el('div', { class: 'first' }, attention(), agents && mapView()));
+  const s = run.status, tasks = s.tasks;
+  const done = tasks.filter((t) => t.status === 'passed').length, sum = total(tasks);
   document.title = `${done}/${tasks.length} ${s.name} · Autopilot`;
   const text = stateText(run);
   const now = `${s.name}: ${text}. ${done} of ${tasks.length} tasks passed.`;
   if (now !== said) live.textContent = said = now;
   const fill = el('i'); fill.style.width = (tasks.length ? 100 * done / tasks.length : 0) + '%';
-  app.replaceChildren(
+  paint(
     el('header', {},
       el('div', {}, el('h1', {}, s.name), el('p', { class: 'state' }, text), s.reason && el('p', { class: 'reason muted small' }, s.reason), runButtons(run), (problem || run.problem) && el('p', { class: 'error small', role: 'alert' }, problem || run.problem)),
       runs.length > 1 && el('label', { class: 'small' }, el('span', { class: 'muted' }, 'Run '), el('select', { 'data-key': 'run', on: { change: (e) => { chosen = e.target.value; picked = true; problem = ''; confirming = false; render(); } } },
@@ -360,10 +438,10 @@ function render() {
       el('p', {}, el('span', {}, el('strong', {}, `${done} of ${tasks.length}`), ' tasks passed'), sum.input > 0 && el('span', { class: 'muted' }, `${big(sum.input)} tokens in (${Math.round(100 * sum.cached / sum.input)}% cached), ${big(sum.output)} out`)),
       el('div', { class: 'bar', role: 'img', 'aria-label': `${done} of ${tasks.length} tasks passed` }, fill)),
     el('div', { class: 'progress' }, viewSwitch()),
+    attention(run),
     view === 'map' && mapView(run),
     el('div', { class: 'cols' },
       el('div', {},
-        parked.length > 0 && el('section', {}, el('h2', {}, 'Needs you'), parked.map((t) => needCard(run, t))),
         view === 'tasks' && el('section', {}, el('h2', {}, 'Tasks'), el('div', { class: 'box' }, tasks.map((t) => taskRow(run, t)))),
         run.events.length > 0 && el('section', {}, el('h2', {}, 'Recent activity'), el('ol', { class: 'log small' }, run.events.slice(-15).reverse().map((e) =>
           el('li', {}, el('time', { class: 'muted num', datetime: e.at }, clock(e.at)), el('span', {}, [tasks.find((t) => t.id === e.task)?.title, e.event].filter(Boolean).join(': '), e.detail && el('span', { class: 'muted' }, ' (' + (HOST[e.detail] ?? e.detail) + ')'))))))),
@@ -371,7 +449,16 @@ function render() {
         Object.keys(s.platforms ?? {}).length > 0 && el('section', {}, el('h2', {}, 'Usage'), el('div', { class: 'box side' }, Object.entries(s.platforms).map(([id, p]) => platform(id, p)))),
         view === 'tasks' && agentList(),
         el('section', { class: 'small muted' }, el('p', {}, 'Finished work is on the local branch'), el('p', {}, el('code', {}, s.branch))))));
-  app.querySelectorAll('.scroll').forEach((n, i) => { n.scrollLeft = scrolls[i] ?? 0; });
+}
+// Replaces the page but keeps your place: scrolling, focus, and the cursor in a text box.
+function paint(...parts) {
+  const at = (n) => n.dataset.key, places = new Map([...app.querySelectorAll('.scroll, .screen')].map((n) => [at(n), [n.scrollLeft, n.scrollTop, n.scrollTop + n.clientHeight >= n.scrollHeight - 4]]));
+  const field = document.activeElement, focus = field?.dataset?.key, caret = field?.tagName === 'TEXTAREA' && [field.selectionStart, field.selectionEnd, field.scrollTop];
+  app.replaceChildren(...parts.flat(2).filter((x) => x));
+  for (const n of app.querySelectorAll('.scroll, .screen')) { const [left, top, end] = places.get(at(n)) ?? [0, 0, true]; n.scrollLeft = left; n.scrollTop = end && n.className === 'screen' ? n.scrollHeight : top; }
+  for (const n of app.querySelectorAll('.node.parked')) n.style.animationDelay = -(Date.now() % 1600) + 'ms'; // the pulse carries on instead of starting over
+  const waiting = stuckAgents().map((a) => a.name || a.where || a.address).join(', ');
+  if (waiting !== stuckSaid) { stuckSaid = waiting; if (waiting) live.textContent = 'Needs you: ' + waiting; }
   const again = focus && [...app.querySelectorAll('[data-key]')].find((n) => n.dataset.key === focus);
   if (again) { again.focus({ preventScroll: true }); if (caret) { again.setSelectionRange(caret[0], caret[1]); again.scrollTop = caret[2]; } }
 }
@@ -384,7 +471,9 @@ async function refresh() {
     text = await r.text();
   }
   offline.hidden = true;
-  if (text !== shown) { ({ runs, agents } = JSON.parse(text)); render(); shown = text; }
+  const next = JSON.parse(text);
+  if (desktop) { agents = next.agents; screens = await readScreens(); text += JSON.stringify(screens); }
+  if (text !== shown) { ({ runs, agents } = next); render(); shown = text; }
 }
 async function load() {
   // A tab in the background only checks in once a minute.

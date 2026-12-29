@@ -19,6 +19,7 @@ struct Shared {
     runs: runs::Runs,
     agents: Mutex<Value>,
     others: AtomicBool,
+    cache: PathBuf,
 }
 
 #[tauri::command(async)]
@@ -30,6 +31,10 @@ fn data(shared: State<'_, Shared>, others: bool) -> Value {
 #[tauri::command(async)]
 fn act(shared: State<'_, Shared>, request: Value) -> Result<(), String> {
     shared.runs.act(&request)
+}
+#[tauri::command(async)]
+fn herdr_act(shared: State<'_, Shared>, address: String, action: String, value: Option<String>, seen: Option<String>) -> Result<Value, String> {
+    herdr::act(&shared.cache, &address, &action, value.as_deref().unwrap_or(""), seen.as_deref().unwrap_or(""))
 }
 
 fn show(app: &AppHandle) {
@@ -83,12 +88,12 @@ fn register(cache: &std::path::Path) {
 
 fn main() {
     let cache = std::env::home_dir().expect("a home folder").join(".cache").join("herdr-orchestration");
-    let shared = Shared { runs: runs::Runs::new(cache.clone()), agents: Mutex::new(json!({ "state": "loading" })), others: AtomicBool::new(false) };
+    let shared = Shared { runs: runs::Runs::new(cache.clone()), agents: Mutex::new(json!({ "state": "loading" })), others: AtomicBool::new(false), cache: cache.clone() };
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_notification::init())
         .manage(shared)
-        .invoke_handler(tauri::generate_handler![data, act])
+        .invoke_handler(tauri::generate_handler![data, act, herdr_act])
         .setup(move |app| {
             let status = MenuItem::with_id(app, "status", "Nothing running", false, None::<&str>)?;
             let open = MenuItem::with_id(app, "open", "Open Cletus Orchestration", true, None::<&str>)?;
@@ -128,7 +133,7 @@ fn main() {
                     for n in watcher.look(&now) {
                         let _ = handle.notification().builder().title(n.title).body(n.body).show();
                     }
-                    let (mood, words) = notices::mood(&now);
+                    let (mood, words) = notices::mood(&now, &handle.state::<Shared>().agents.lock().unwrap_or_else(|e| e.into_inner()));
                     if words != last {
                         let _ = tray.set_icon(Some(tray_image(mood)));
                         let _ = tray.set_tooltip(Some(format!("Cletus Orchestration: {words}")));
@@ -142,14 +147,22 @@ fn main() {
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 let mut models = herdr::Models::default();
+                let mut watcher = notices::AgentWatcher::default();
+                let mut last: Option<Instant> = None;
                 loop {
-                // Only looks at Herdr while the window can be seen.
-                if handle.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false)) {
-                    let shared = handle.state::<Shared>();
-                    let found = herdr::read(&cache, shared.others.load(Ordering::Relaxed), &mut models);
-                    *shared.agents.lock().unwrap_or_else(|e| e.into_inner()) = found;
-                }
-                std::thread::sleep(Duration::from_secs(3));
+                    // Looks less often while the window is hidden, only to tell you when an agent gets stuck.
+                    let visible = handle.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false));
+                    if visible || last.is_none_or(|t| t.elapsed() > Duration::from_secs(15)) {
+                        let shared = handle.state::<Shared>();
+                        let found = herdr::read(&cache, shared.others.load(Ordering::Relaxed), &mut models);
+                        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+                        for n in watcher.look(&found, now) {
+                            let _ = handle.notification().builder().title(n.title).body(n.body).show();
+                        }
+                        *shared.agents.lock().unwrap_or_else(|e| e.into_inner()) = found;
+                        last = Some(Instant::now());
+                    }
+                    std::thread::sleep(Duration::from_secs(3));
                 }
             });
             Ok(())
