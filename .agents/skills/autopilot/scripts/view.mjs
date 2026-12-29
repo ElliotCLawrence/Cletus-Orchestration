@@ -72,9 +72,9 @@ export function demoRuns(now = Date.now()) {
         claude: { pauseAt: 80, checkedAt: ago(4), windows: [{ name: 'five_hour', used: 83, resetsAt: now + 2_400_000 }, { name: 'seven_day', used: 34, resetsAt: now + 2 * 86_400_000 }] },
       },
       tasks: [
-        { id: 'index', title: 'Index recipes by ingredient', risk: 'normal', status: 'passed', builder: 'codex', reviewer: 'claude', testFixes: 0, reviewFixes: 1, blockersFound: 1, proof: 'yes', sha: 'b6ba25f0000', startedAt: ago(38), endedAt: ago(29), tokens: tokens(212_000, 104_000), notes: 'The empty-search problem is resolved.\n\nMinor: the index could share its tokenizer with the import screen.' },
+        { id: 'index', title: 'Index recipes by ingredient', risk: 'normal', status: 'passed', builder: 'codex', reviewer: 'claude', models: { builder: 'gpt-6.3-astra', reviewer: 'claude-opus-5-6' }, testFixes: 0, reviewFixes: 1, blockersFound: 1, proof: 'yes', sha: 'b6ba25f0000', startedAt: ago(38), endedAt: ago(29), tokens: tokens(212_000, 104_000), notes: 'The empty-search problem is resolved.\n\nMinor: the index could share its tokenizer with the import screen.' },
         { id: 'import', title: 'Import recipes from a file', risk: 'high', status: 'parked', kind: 'decision', reason: 'BLOCKED: Should an imported recipe replace one with the same name, or be saved as a copy?', builder: 'codex', testFixes: 0, reviewFixes: 0, startedAt: ago(29), endedAt: ago(27), tokens: { builder: { input: 41_000, cached: 30_000, output: 400 } } },
-        { id: 'search', title: 'Search by ingredient', risk: 'normal', status: 'running', step: 'testing', stepSince: ago(2), builder: 'codex', testFixes: 1, reviewFixes: 0, startedAt: ago(9), tokens: { builder: { input: 178_000, cached: 160_000, output: 2400 } } },
+        { id: 'search', title: 'Search by ingredient', risk: 'normal', status: 'running', step: 'fixing', doing: 'Editing search.ts', stepSince: ago(2), builder: 'codex', models: { builder: 'gpt-6.3-astra' }, testFixes: 1, reviewFixes: 0, startedAt: ago(9), tokens: { builder: { input: 178_000, cached: 160_000, output: 2400 } } },
         { id: 'empty', title: 'Explain an empty result', risk: 'low', after: ['search'], status: 'pending' },
         { id: 'undo', title: 'Undo an import', risk: 'normal', after: ['import'], status: 'blocked' },
       ],
@@ -82,7 +82,7 @@ export function demoRuns(now = Date.now()) {
     events: [
       { at: ago(29), event: 'passed', task: 'index', detail: 'b6ba25f' }, { at: ago(27), event: 'parked', task: 'import', detail: 'Needs a decision' },
       { at: ago(9), event: 'building', task: 'search', detail: 'codex' }, { at: ago(5), event: 'tests failed', task: 'search', detail: 'npm test (exit 1)' },
-      { at: ago(4), event: 'fixing', task: 'search', detail: 'codex' }, { at: ago(2), event: 'testing', task: 'search' },
+      { at: ago(4), event: 'fixing', task: 'search', detail: 'codex' },
     ],
   }];
 }

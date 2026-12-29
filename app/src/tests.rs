@@ -183,10 +183,36 @@ fn agents_on_other_computers_stay_hidden_until_asked_for() {
         { "address": "t1", "agent": "codex", "cwd": "C:\\git\\shop", "state": "live", "status": "working", "where": "shop / 1", "argv": ["secret prompt"] },
         { "address": "t2", "agent": null, "cwd": "/", "state": "live", "status": null },
         { "address": "work/t5", "agent": "claude-code", "cwd": "/home/me/private", "state": "live", "status": "idle", "where": "private" } ] });
-    let here = herdr::agents(&listing, false);
+    let here = herdr::agents(&listing, false, |_| Value::Null);
     assert_eq!(here["list"].as_array().unwrap().len(), 1);
     assert_eq!((&here["list"][0]["folder"], &here["others"]), (&json!("shop"), &json!(1)));
     assert!(!here.to_string().contains("private") && !here.to_string().contains("secret"));
-    let all = herdr::agents(&listing, true);
+    let all = herdr::agents(&listing, true, |a| { assert_eq!(a, "t1", "other computers are not asked for details"); Value::Null });
     assert_eq!(all["list"][1]["computer"], "work");
+}
+
+#[test]
+fn agent_details_keep_the_model_and_helpers_but_not_the_prompt() {
+    let d = herdr::detail(&json!({ "parent": "t1", "argv": ["powershell.exe", "-Command", "& 'codex.exe' '--model' 'gpt-6.3-astra' 'my secret prompt'"],
+        "records": { "a": { "state": "working", "title": "Run tests" }, "b": { "state": "done", "title": "Old" } } }));
+    assert_eq!((&d["parent"], &d["model"]), (&json!("t1"), &json!("gpt-6.3-astra")));
+    assert_eq!(d["jobs"], json!([{ "id": "a", "state": "working", "title": "Run tests" }]));
+    assert!(!d.to_string().contains("secret"));
+    assert!(herdr::detail(&json!({ "argv": ["claude", "--model", "<b>x</b>"] }))["model"].is_null());
+}
+
+#[test]
+fn a_model_comes_from_the_newest_session_of_that_folder() {
+    let f = Fixture::new();
+    let claude = f.root.join(".claude/projects/C--git-shop");
+    fs::create_dir_all(&claude).unwrap();
+    fs::write(claude.join("a.jsonl"), "{\"message\":{\"model\":\"claude-opus-5-6\"}}\n{\"message\":{\"model\":\"<synthetic>\"}}\n{\"type\":\"user\"}\n").unwrap();
+    assert_eq!(herdr::session_model(&f.root, "claude-code", "C:\\git\\shop", 0).as_deref(), Some("claude-opus-5-6"));
+    assert_eq!(herdr::session_model(&f.root, "claude-code", "C:\\git\\shop", u128::MAX), None, "older than the agent");
+    let codex = f.root.join(".codex/sessions/2026/12/28");
+    fs::create_dir_all(&codex).unwrap();
+    for (name, cwd, model) in [("1", "/git/shop", "gpt-a"), ("2", "/git/other", "gpt-b")] {
+        fs::write(codex.join(format!("{name}.jsonl")), json!({ "type": "turn_context", "payload": { "cwd": cwd, "model": model } }).to_string()).unwrap();
+    }
+    assert_eq!(herdr::session_model(&f.root, "codex", "/git/shop", 0).as_deref(), Some("gpt-a"));
 }

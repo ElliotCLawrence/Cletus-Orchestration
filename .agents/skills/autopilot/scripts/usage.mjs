@@ -99,6 +99,46 @@ const readers = {
   },
 };
 
+// The model a platform uses when none is chosen, or undefined. Costs no tokens. Claude names its model in each reply instead.
+export async function defaultModel(host, [cmd, ...pre]) {
+  try {
+    if (host === 'agy') return JSON.parse(await capture(cmd, [...pre, '-p=/model', '--output-format', 'json'])).command?.data?.id;
+    if (host !== 'codex') return undefined;
+    return await new Promise((done) => {
+      const child = spawn(cmd, [...pre, 'app-server'], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+      const finish = (v) => { clearTimeout(timer); child.kill(); done(v); };
+      const timer = setTimeout(finish, 10_000);
+      child.on('error', () => finish());
+      child.on('exit', () => finish());
+      child.stdin.on('error', () => {});
+      const send = (m) => child.stdin.write(JSON.stringify(m) + '\n');
+      let text = '';
+      child.stdout.setEncoding('utf8').on('data', (data) => {
+        text += data;
+        const lines = text.split('\n');
+        text = lines.pop();
+        for (const e of events(lines.join('\n'))) {
+          if (e.id === 1) { send({ method: 'initialized' }); send({ id: 2, method: 'model/list', params: {} }); }
+          if (e.id === 2) finish(e.result?.data?.find((m) => m.isDefault)?.id);
+        }
+      });
+      send({ id: 1, method: 'initialize', params: { clientInfo: { name: 'autopilot', version: '1' } } });
+    });
+  } catch { return undefined; }
+}
+
+// What a builder or reviewer is doing, from one line of its output. File names only, never commands or text.
+export function activity(e) {
+  const name = (p) => String(p ?? '').split(/[\\/]/).pop();
+  const tool = (t, file) => (/^(Read|read_file|view_file)$/.test(t) ? `Reading ${name(file) || 'a file'}` : /^(Edit|Write)$/.test(t) ? `Editing ${name(file) || 'a file'}`
+    : /^(Grep|Glob|grep_search|find_by_name|list_dir)$/.test(t) ? 'Searching the code' : t === 'StructuredOutput' ? 'Writing its verdict' : undefined);
+  if (e.type === 'item.started' && e.item?.type === 'file_change') { const [first, ...more] = e.item.changes ?? []; return `Editing ${name(first?.path) || 'files'}${more.length ? ` and ${more.length} more` : ''}`; }
+  if (e.type === 'item.started' && e.item?.type === 'command_execution') return 'Running a command';
+  if (e.type === 'assistant') { const use = e.message?.content?.findLast?.((c) => c.type === 'tool_use'); return use && tool(use.name, use.input?.file_path); }
+  if (e.event === 'step_update' && e.step_update?.state === 'ACTIVE') { const s = e.step_update; return s.tool_name && tool(s.tool_name, s.tool_info?.parameters?.Path ?? s.tool_info?.parameters?.AbsolutePath); }
+  return undefined;
+}
+
 export async function readUsage(host, bin) {
   try { return await readers[host](bin ?? [program(host)]); } catch { return null; }
 }

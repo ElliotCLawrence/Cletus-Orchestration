@@ -140,14 +140,17 @@ fn main() {
             });
 
             let handle = app.handle().clone();
-            std::thread::spawn(move || loop {
+            std::thread::spawn(move || {
+                let mut models = herdr::Models::default();
+                loop {
                 // Only looks at Herdr while the window can be seen.
                 if handle.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false)) {
                     let shared = handle.state::<Shared>();
-                    let found = herdr::read(&cache, shared.others.load(Ordering::Relaxed));
+                    let found = herdr::read(&cache, shared.others.load(Ordering::Relaxed), &mut models);
                     *shared.agents.lock().unwrap_or_else(|e| e.into_inner()) = found;
                 }
                 std::thread::sleep(Duration::from_secs(3));
+                }
             });
             Ok(())
         })
