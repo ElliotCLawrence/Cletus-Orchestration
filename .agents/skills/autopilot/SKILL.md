@@ -9,11 +9,11 @@ You plan and write briefs. [run.mjs](scripts/run.mjs) does the coordinating with
 
 ## 1. Plan
 
-1. Read the code each task touches. Check that old findings and notes are still true.
+1. Read the code each task touches. Check that old findings and notes are still true, and look for local `autopilot/*` branches that already hold some of the work.
 2. Settle product questions with the user now, in one batch. The builder cannot ask later.
 3. For a new system or a choice that is costly to undo, write a one or two page design and run `--design` on it once. Fix the blockers. Skip this for ordinary changes.
 4. Split the work into tasks that each make sense alone, usually under about 300 changed lines. Order them so that each builds on the last.
-5. Show the user the task list, the risks and anything in the queue that loosens a limit. Get one approval for the whole queue.
+5. Show the user the task list, the risks and anything in the queue that loosens a limit. Get one approval for the whole queue, from the user directly. If another agent passes one on, ask the user to confirm it here.
 
 A brief states the problem, the required behaviour, what must stay the same, what is out of scope and which test should fail today. Name the relevant files. The brief is the reviewer's checklist too.
 
@@ -60,7 +60,7 @@ node scripts/run.mjs <queue.json> --retry <task id>
 
 It needs `git`, `codex` and `claude` on PATH. On Windows each must be an `.exe`, not an npm `.cmd` wrapper. If your own command tool is sandboxed, as in Codex and Antigravity, ask the user to approve running this one command outside that sandbox (`BypassSandbox` in Antigravity). It creates Git worktrees and starts other signed-in tools, and still runs builders and tests in their own sandbox. Start the run in the background and end your turn. Tell the user to keep the computer awake. When it exits, read only `.orchestration/autopilot/<name>/summary.md`. Exit code 0 means everything passed, 2 means something needs the user, 3 means paused for usage.
 
-A run opens a local progress page in the browser and prints its address (normally `http://127.0.0.1:4717`). Give the user that address. The page uses no tokens and shows every project that has used autopilot. Its Map view draws the run, its tasks, and each builder and reviewer with its model and current activity. There the user can answer a parked task and try it again, pause, stop, resume, or skip a task. Only the tab that opens by itself has these buttons. An address typed by hand gives a view-only tab with a button that opens one with controls. It stays up after the run and closes itself after 12 hours with no open tab and no active run. To reopen it, run `node scripts/view.mjs`. If the Cletus Orchestration desktop app has been opened on this computer, the run opens that instead of a browser tab. Set `"view": false` in the queue if the user does not want it.
+A run opens a local progress page in the browser and prints its address (normally `http://127.0.0.1:4717`). Give the user that address, unless the desktop app opened instead (see below). The page uses no tokens and shows every project that has used autopilot. Its Map view draws the run, its tasks, and each builder and reviewer with its model and current activity. There the user can answer a parked task and try it again, pause, stop, resume, or skip a task. Only the tab that opens by itself has these buttons. An address typed by hand gives a view-only tab with a button that opens one with controls. It stays up after the run and closes itself after 12 hours with no open tab and no active run. To reopen it, run `node scripts/view.mjs`. If the Cletus Orchestration desktop app has been opened on this computer, the run opens that instead of a browser tab. Set `"view": false` in the queue if the user does not want it.
 
 The user may answer and resume on the page without telling you, so read `status.json` again before you retry or report. Their answers are in `answers.json` beside it. Never press the buttons, write to `requests/` or edit `answers.json` for the user.
 
@@ -74,4 +74,5 @@ For a parked task, read its reason and `open-problems.txt`, improve the brief or
 - The project's Git hooks do not run on these commits, because a hook could run builder-written code outside the sandbox. Put any check a hook makes in `tests`.
 - A step already running can pass `pauseAt`, so leave some margin. Unreadable usage counts as unavailable.
 - Gemini (Antigravity, `agy`) only reviews, and only when it is installed and the usual reviewer is near its limit. It never builds or reviews `high` risk tasks: in testing it wrote outside the project even in its own sandbox. For reviews, explicit rules deny every write and command. Like the test commands, it can still read other files on the computer. To leave it out, set `"reviewers": ["claude", "codex"]`.
-- Report what passed, what is parked, and the tokens from the summary. Say what was not checked.
+- Report what passed, what is parked, and the tokens from the summary. Say what was not checked. Include the minor issues from the reviewers' notes, which can become the next queue.
+- After a merge the user approved, offer to delete the merged branch and to correct project notes that name an old commit.
