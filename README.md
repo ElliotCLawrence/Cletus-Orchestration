@@ -37,6 +37,8 @@ node .agents/skills/autopilot/scripts/view.mjs --demo
 node .agents/skills/autopilot/scripts/view.mjs "/path/to/project"
 ```
 
+There is also a [desktop app](app/README.md) with the same page, a tray icon, notifications and a list of your Herdr agents.
+
 ## Instructions for AI clients
 
 [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) and [GEMINI.md](GEMINI.md) point to the [shared guide](docs/agent-guide.md). Each reusable skill has its own SKILL.md. A fresh client can read the guide directly before setup.

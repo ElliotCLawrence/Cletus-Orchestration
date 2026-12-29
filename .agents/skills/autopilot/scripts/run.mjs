@@ -717,8 +717,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
       const q = loadQueue(file);
       if (q.view !== false && (!flag || flag === '--retry')) {
         // The page is a convenience, so a problem with it never stops the run.
-        const url = await showView(q.repo, { queue: { name: q.name, file: resolve(file) } }).catch(() => null);
-        console.log(url ? `Watch at ${url}` : 'The progress page could not be opened. The run continues.');
+        const place = await showView(q.repo, { queue: { name: q.name, file: resolve(file) } }).catch(() => null);
+        console.log(place ? `Watch the run: ${place}` : 'The progress page could not be opened. The run continues.');
       }
       process.exitCode = (await runQueue(file, { mode: flag === '--check' ? 'check' : 'run', retry: flag === '--retry' ? value : undefined, design: flag === '--design' ? value : undefined })).code;
     } catch (e) { console.error(e.message); process.exitCode = 2; }

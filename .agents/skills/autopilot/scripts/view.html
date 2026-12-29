@@ -61,6 +61,10 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .win { margin-top: 12px; }
 .win p { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
 .num { font-variant-numeric: tabular-nums; }
+ul.agents { list-style: none; margin: 0; padding: 0; }
+ul.agents li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 10px; padding: 6px 0; overflow-wrap: anywhere; }
+.others { display: block; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.first { margin-top: 28px; }
 ol.log { list-style: none; margin: 0; padding: 0; }
 ol.log li { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; padding: 3px 0; overflow-wrap: anywhere; }
 #offline { background: var(--warn); color: #0b0b0b; padding: 8px 20px; text-align: center; }
@@ -76,23 +80,27 @@ ol.log li { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px
 'use strict';
 const app = document.getElementById('app'), live = document.getElementById('live'), offline = document.getElementById('offline');
 const HOST = { codex: 'Codex', claude: 'Claude' }, open = new Set();
+// This page also runs inside the desktop app, which answers directly instead of through a local web server.
+const desktop = window.__TAURI__?.core;
+let agents, others = localStorage.getItem('others') === 'yes', confirming = false;
 let runs = [], chosen = '', picked = false, last = 0, busy = false, problem = '', shown = '', said = '';
 
 // The viewer opens this tab with a one-time code, which is swapped for a key kept only by this tab.
-let key = sessionStorage.getItem('key');
+let key = desktop ? 'app' : sessionStorage.getItem('key');
 const drafts = new Map();
 const post = (path, body = {}) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Autopilot-Key': key ?? '' }, body: JSON.stringify(body) });
 async function signIn() {
   const code = location.hash.slice(1);
-  if (!code) return;
+  if (desktop || !code) return;
   history.replaceState(null, '', '/');
   try { const r = await post('/session', { code }); if (r.ok) sessionStorage.setItem('key', key = (await r.json()).key); } catch { /* the tab stays view-only */ }
 }
 async function act(run, action, more = {}) {
   if (busy) return;
-  busy = true; problem = ''; render();
+  busy = true; problem = ''; confirming = false; render();
+  const request = { id: run.id, action, ...more };
   try {
-    const r = await post('/act', { id: run.id, action, ...more });
+    const r = desktop ? await desktop.invoke('act', { request }).then(() => ({ ok: true }), (e) => ({ json: async () => ({ error: String(e) }) })) : await post('/act', request);
     if (r.status === 401) { key = null; sessionStorage.removeItem('key'); problem = 'This tab can no longer control runs. Open a new one below.'; }
     else if (!r.ok) problem = (await r.json()).error;
     else if (more.task) drafts.delete(run.id + '|' + more.task);
@@ -190,7 +198,9 @@ function runButtons(run) {
   if (!key) return el('div', { class: 'actions' }, el('span', { class: 'small muted' }, 'This tab can only view.'), button('Open a tab with controls', 'open', () => post('/open').catch(() => {})));
   if (isActive(run)) {
     if (!s.pausing && !asked(run, 'pause') && !asked(run, 'stop')) list.push(button('Pause', 'pause', () => act(run, 'pause')));
-    if (!asked(run, 'stop')) list.push(button('Stop now', 'stop', () => confirm('Stop now? Work since the last saved step will be redone when you resume.') && act(run, 'stop')));
+    if (confirming && !asked(run, 'stop')) return el('div', { class: 'actions' }, el('span', { class: 'small' }, 'Stop now? Work since the last saved step will be redone when you resume.'),
+      button('Stop', 'stop', () => act(run, 'stop'), true), button('Keep going', 'keep', () => { confirming = false; render(); focusOn('stop'); }));
+    if (!asked(run, 'stop')) list.push(button('Stop now', 'stop', () => { confirming = true; render(); focusOn('keep'); }));
   } else if (!run.starting && ['running', 'waiting', 'paused', 'stopped', 'ready'].includes(s.state)) {
     list.push(run.startable ? button(s.state === 'ready' ? 'Start' : 'Resume', 'resume', () => act(run, 'resume'), true) : el('span', { class: 'small muted' }, 'Start this run again from your agent.'));
   }
@@ -212,12 +222,34 @@ function platform(id, p) {
   box.append(el('p', { class: 'small muted' }, ticking(p.checkedAt, 'Checked ', ' ago')));
   return box;
 }
+const focusOn = (id) => app.querySelector(`[data-key="${id}"]`)?.focus();
+const AGENT = { 'claude-code': 'Claude Code', codex: 'Codex' };
+const DOING = { blocked: 'Needs you', working: 'Working', done: 'Done', idle: 'Idle' };
+// Only the desktop app sends these.
+function agentList() {
+  if (!agents) return false;
+  const box = el('div', { class: 'box side small' });
+  if (agents.state !== 'ready') box.append(el('p', { class: 'muted' }, { loading: 'Looking for Herdr…', missing: 'Herdr Core was not found on this computer.', closed: 'Herdr is not running.' }[agents.state] ?? 'Unknown'));
+  else {
+    const order = Object.keys(DOING), rank = (a) => order.indexOf(a.status) < 0 ? 9 : order.indexOf(a.status);
+    if (!agents.list.length) box.append(el('p', { class: 'muted' }, 'No agents are open.'));
+    else box.append(el('ul', { class: 'agents' }, [...agents.list].sort((a, b) => rank(a) - rank(b)).map((a) => el('li', {}, icon({ blocked: 'parked', working: 'running', done: 'passed' }[a.status] ?? 'pending'),
+      el('div', {}, el('strong', {}, a.where || a.folder || a.address), el('p', { class: 'muted' }, [AGENT[a.agent] ?? a.agent, a.computer && 'on ' + a.computer].filter(Boolean).join(' '))),
+      el('span', { class: 'muted' }, DOING[a.status] ?? a.status ?? 'No status')))));
+    if (agents.others > 0) {
+      const check = el('input', { type: 'checkbox', 'data-key': 'others', on: { change: (e) => { others = e.target.checked; localStorage.setItem('others', others ? 'yes' : 'no'); refresh().catch(() => {}); } } });
+      check.checked = others;
+      box.append(el('label', { class: 'others' }, check, ` Show ${agents.others} on other computers`));
+    }
+  }
+  return el('section', {}, el('h2', {}, 'Herdr agents'), box);
+}
 function render() {
   // Stays on the run you picked. Otherwise follows the active one, without jumping between two active runs.
   let run = runs.find((r) => r.id === chosen);
   if (!run || (!picked && !isActive(run))) run = runs[0];
   chosen = run?.id ?? '';
-  if (!run) return app.replaceChildren(el('h1', {}, 'No autopilot runs yet'), el('p', { class: 'state muted' }, 'Start a queue in this project and it will show up here.'));
+  if (!run) return app.replaceChildren(el('h1', {}, 'No autopilot runs yet'), el('p', { class: 'state muted' }, 'Ask Codex or Claude Code to “use autopilot” in a project, and the run will show up here.'), el('div', { class: 'cols first' }, agentList()));
   const field = document.activeElement, caret = field?.tagName === 'TEXTAREA' && [field.selectionStart, field.selectionEnd, field.scrollTop];
   const focus = field?.dataset?.key, s = run.status, tasks = s.tasks;
   const done = tasks.filter((t) => t.status === 'passed').length, parked = tasks.filter((t) => t.status === 'parked'), sum = total(tasks);
@@ -229,7 +261,7 @@ function render() {
   app.replaceChildren(
     el('header', {},
       el('div', {}, el('h1', {}, s.name), el('p', { class: 'state' }, text), s.reason && el('p', { class: 'reason muted small' }, s.reason), runButtons(run), (problem || run.problem) && el('p', { class: 'error small', role: 'alert' }, problem || run.problem)),
-      runs.length > 1 && el('label', { class: 'small' }, el('span', { class: 'muted' }, 'Run '), el('select', { 'data-key': 'run', on: { change: (e) => { chosen = e.target.value; picked = true; problem = ''; render(); } } },
+      runs.length > 1 && el('label', { class: 'small' }, el('span', { class: 'muted' }, 'Run '), el('select', { 'data-key': 'run', on: { change: (e) => { chosen = e.target.value; picked = true; problem = ''; confirming = false; render(); } } },
         runs.map((r) => el('option', { value: r.id, selected: r === run }, `${r.project} / ${r.status.name}`))))),
     el('div', { class: 'progress' },
       el('p', {}, el('span', {}, el('strong', {}, `${done} of ${tasks.length}`), ' tasks passed'), sum.input > 0 && el('span', { class: 'muted' }, `${big(sum.input)} tokens in (${Math.round(100 * sum.cached / sum.input)}% cached), ${big(sum.output)} out`)),
@@ -242,16 +274,21 @@ function render() {
           el('li', {}, el('time', { class: 'muted num', datetime: e.at }, clock(e.at)), el('span', {}, [tasks.find((t) => t.id === e.task)?.title, e.event].filter(Boolean).join(': '), e.detail && el('span', { class: 'muted' }, ' (' + (HOST[e.detail] ?? e.detail) + ')'))))))),
       el('div', {},
         Object.keys(s.platforms ?? {}).length > 0 && el('section', {}, el('h2', {}, 'Usage'), el('div', { class: 'box side' }, Object.entries(s.platforms).map(([id, p]) => platform(id, p)))),
+        agentList(),
         el('section', { class: 'small muted' }, el('p', {}, 'Finished work is on the local branch'), el('p', {}, el('code', {}, s.branch))))));
   const again = focus && [...app.querySelectorAll('[data-key]')].find((n) => n.dataset.key === focus);
   if (again) { again.focus({ preventScroll: true }); if (caret) { again.setSelectionRange(caret[0], caret[1]); again.scrollTop = caret[2]; } }
 }
 async function refresh() {
-  const r = await fetch('/data');
-  if (!r.ok) throw Error();
-  const text = await r.text();
+  let text;
+  if (desktop) text = JSON.stringify(await desktop.invoke('data', { others }));
+  else {
+    const r = await fetch('/data');
+    if (!r.ok) throw Error();
+    text = await r.text();
+  }
   offline.hidden = true;
-  if (text !== shown) { runs = JSON.parse(text).runs; render(); shown = text; }
+  if (text !== shown) { ({ runs, agents } = JSON.parse(text)); render(); shown = text; }
 }
 async function load() {
   // A tab in the background only checks in once a minute.

@@ -5,7 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { homedir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { addRequest, listRequests, removeRequest } from './requests.mjs';
 import { program } from './usage.mjs';
@@ -117,6 +117,16 @@ export function rememberQueue(project, { name, file }) {
   const temp = `${queuesFile()}.${process.pid}.tmp`;
   writeFileSync(temp, JSON.stringify({ ...all, [key]: file }, null, 2) + '\n');
   renameSync(temp, queuesFile());
+}
+// How this run was started, so that the desktop app can start it again the same way.
+function rememberRunner() {
+  const file = join(homedir(), '.cache', 'herdr-orchestration', 'autopilot-runner.json');
+  const text = JSON.stringify({ node: process.execPath, script: fileURLToPath(new URL('./run.mjs', import.meta.url)), path: process.env.PATH ?? process.env.Path ?? '' }, null, 2) + '\n';
+  if (existsSync(file) && readFileSync(file, 'utf8') === text) return;
+  mkdirSync(dirname(file), { recursive: true });
+  const temp = `${file}.${process.pid}.tmp`;
+  writeFileSync(temp, text);
+  renameSync(temp, file);
 }
 function startRun(file, output, done) {
   const fd = openSync(output, 'w');
@@ -264,10 +274,23 @@ function openBrowser(url) {
 // Asks the viewer to open a tab, because only the viewer can give a tab its key.
 const askToOpen = (port) => fetch(`${address(port)}/open`, { method: 'POST', signal: AbortSignal.timeout(3000) }).then((r) => r.ok, () => false);
 
-// Starts the viewer unless it is already running, and opens a tab unless one is already open. Returns its address, or null.
+// The desktop app writes this file when it has been opened, and refreshes it while it is running.
+function showApp() {
+  const file = join(homedir(), '.cache', 'herdr-orchestration', 'autopilot-app.json');
+  try {
+    const { exe } = JSON.parse(readFileSync(file, 'utf8'));
+    if (!isAbsolute(exe) || !lstatSync(exe).isFile()) return false;
+    if (Date.now() - lstatSync(file).mtimeMs > 90_000) spawn(exe, [], { cwd: homedir(), detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+    return true;
+  } catch { return false; } // not installed
+}
+
+// Starts the viewer unless it is already running, and opens a tab unless one is already open. Uses the desktop app instead if it is installed.
+// Returns where to look, or null.
 export async function showView(project, { port = PORT, queue } = {}) {
   remember([project]);
-  if (queue) rememberQueue(project, queue);
+  if (queue) { rememberQueue(project, queue); rememberRunner(); }
+  if (showApp()) return 'the Cletus app';
   let h = await health(port);
   if (!h) {
     // Started from the home folder so that it does not hold the project folder open.
