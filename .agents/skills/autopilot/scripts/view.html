@@ -89,6 +89,10 @@ dd { margin: 0; overflow-wrap: anywhere; }
 button.node { font-weight: 400; text-align: left; color: inherit; }
 button.node:hover { background: var(--page); }
 .node.chosen { outline: 2px solid var(--ink); outline-offset: 1px; }
+.node.reply, .node.reply:hover { background: color-mix(in srgb, var(--blue) 14%, var(--surface)); border: 2px solid var(--blue); padding: 9px 11px; }
+.node.reply .muted { color: inherit; }
+.box.reply { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; margin-bottom: 10px; border: 2px solid var(--blue); background: color-mix(in srgb, var(--blue) 14%, var(--surface)); }
+.box.reply .muted { color: inherit; }
 .node.idle { border-style: dashed; border-color: var(--ink-2); }
 /* Stuck: a slow pulse, or a steady yellow for people who ask for less motion. */
 .node.parked, .node.parked:hover { background: color-mix(in srgb, var(--warn) 16%, var(--surface)); border-width: 2px; padding: 9px 11px; animation: stuck 1.6s ease-in-out infinite; }
@@ -132,7 +136,7 @@ const HOST = { codex: 'Codex', claude: 'Claude', agy: 'Gemini' }, open = new Set
 // This page also runs inside the desktop app, which answers directly instead of through a local web server.
 const desktop = window.__TAURI__?.core;
 let agents, others = localStorage.getItem('others') === 'yes', confirming = false, view = localStorage.getItem('view') === 'map' ? 'map' : 'tasks';
-let runs = [], chosen = '', picked = false, last = 0, busy = false, problem = '', shown = '', said = '';
+let usage = {}, runs = [], chosen = '', picked = false, last = 0, busy = false, problem = '', shown = '', said = '';
 let stuckSaid = '', screens = {}, agentChosen = '', agentSaid = {}; // the last seen screens of stuck and chosen agents, and what came of your last click
 
 // The viewer opens this tab with a one-time code, which is swapped for a key kept only by this tab.
@@ -172,6 +176,9 @@ async function agentAct(a, action, value = '') {
   render();
 }
 const canUse = (a) => desktop && !a.computer;
+// Herdr cannot tell a question in a finished turn from a finished job. A helper reports to the agent that started it, not to you.
+const mayWait = (a) => a.status === 'done' && !agents.list.some((b) => b.address === a.parent);
+const agentIcon = (a) => mayWait(a) ? 'reply' : { blocked: 'parked', working: 'running', done: 'passed', idle: 'idle' }[a.status] ?? 'pending';
 const stuckAgents = () => (agents?.list ?? []).filter((a) => a.status === 'blocked' && canUse(a));
 async function readScreens() {
   const wanted = new Set([...stuckAgents().slice(0, 8).map((a) => a.address), ...(agents?.list ?? []).filter((a) => a.address === agentChosen && canUse(a)).map((a) => a.address)]);
@@ -194,6 +201,7 @@ function icon(kind) {
   const line = (d, stroke) => add('path', { d, stroke, 'stroke-width': 2, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
   if (kind === 'passed') { add('circle', { cx: 10, cy: 10, r: 9, fill: 'var(--good)' }); line('M6 10.5l2.7 2.7L14 7.5', '#fff'); }
   else if (kind === 'parked') { add('circle', { cx: 10, cy: 10, r: 9, fill: 'var(--warn)' }); line('M10 5.5v5.5M10 14.3v.1', '#0b0b0b'); }
+  else if (kind === 'reply') { add('circle', { cx: 10, cy: 10, r: 9, fill: 'var(--act)' }); line('M6 10v.1M10 10v.1M14 10v.1', '#fff'); }
   else if (kind === 'running') { add('circle', { cx: 10, cy: 10, r: 8, fill: 'none', stroke: 'var(--track)', 'stroke-width': 2.5 }); line('M10 2a8 8 0 0 1 8 8', 'var(--blue)'); add('circle', { cx: 10, cy: 10, r: 3, fill: 'var(--blue)' }); }
   else if (kind === 'idle') { add('circle', { cx: 10, cy: 10, r: 8, fill: 'none', stroke: 'var(--ink-2)', 'stroke-width': 1.5, 'stroke-dasharray': '3 2.5' }); line('M8 7.5v5M12 7.5v5', 'var(--ink-2)'); }
   else { add('circle', { cx: 10, cy: 10, r: 8, fill: 'none', stroke: 'var(--ink-2)', 'stroke-width': 1.5 }); if (kind === 'blocked' || kind === 'skipped') line('M6.5 10h7', 'var(--ink-2)'); }
@@ -278,19 +286,25 @@ function runButtons(run) {
 }
 function platform(id, p) {
   const box = el('div', {}, el('h3', {}, HOST[id] ?? id));
-  if (!p.windows?.length) return box.append(el('p', { class: 'small' }, 'Usage could not be read, so it gets no new work.')), box;
+  if (!p.windows?.length) return box.append(el('p', { class: 'small' }, p.pauseAt ? 'Usage could not be read, so it gets no new work.' : 'Usage could not be read. Trying again in a few minutes.')), box;
   for (const w of p.windows) {
-    const past = w.resetsAt && w.resetsAt <= Date.now(), used = Math.round(w.used), over = !past && w.used >= p.pauseAt, name = WINDOW[w.name] ?? w.name.replaceAll('_', ' ');
+    const past = w.resetsAt && w.resetsAt <= Date.now(), used = Math.round(w.used), over = !past && w.used >= (p.pauseAt ?? 100), name = WINDOW[w.name] ?? w.name.replaceAll('_', ' ');
     const fill = el('i'), mark = el('b');
-    fill.style.width = (past ? 0 : Math.min(100, w.used)) + '%'; mark.style.left = `calc(${p.pauseAt}% - 1px)`;
+    fill.style.width = (past ? 0 : Math.min(100, w.used)) + '%'; mark.style.left = `calc(${p.pauseAt ?? 0}% - 1px)`;
     if (over) fill.style.background = 'var(--bad)';
     box.append(el('div', { class: 'win small' },
       el('p', {}, el('span', {}, name), el('span', { class: 'num' }, past ? 'Reset since last check' : used + '% used')),
-      el('div', { class: 'bar', role: 'img', 'aria-label': `${name}: ${past ? 'reset since last check' : used + '% used'}, pauses at ${p.pauseAt}%` }, fill, mark),
-      el('p', { class: 'muted' }, el('span', {}, over ? el('strong', {}, '⚠ No new work until it resets') : `Pauses at ${p.pauseAt}%`), !past && w.resetsAt && el('span', {}, 'Resets ' + when(w.resetsAt)))));
+      el('div', { class: 'bar', role: 'img', 'aria-label': `${name}: ${past ? 'reset since last check' : used + '% used'}${p.pauseAt ? `, pauses at ${p.pauseAt}%` : ''}` }, fill, p.pauseAt && mark),
+      el('p', { class: 'muted' }, el('span', {}, over ? el('strong', {}, p.pauseAt ? '⚠ No new work until it resets' : '⚠ Limit reached') : p.pauseAt ? `Pauses at ${p.pauseAt}%` : ''), !past && w.resetsAt && el('span', {}, 'Resets ' + when(w.resetsAt)))));
   }
   box.append(el('p', { class: 'small muted' }, ticking(p.checkedAt, 'Checked ', ' ago')));
   return box;
+}
+// The run's own numbers, and in the desktop app newer ones for every platform in use.
+function usageBox(run) {
+  const all = Object.fromEntries(Object.entries(run?.status.platforms ?? {}).filter(([id]) => !desktop || isActive(run) || !usage[id]));
+  for (const [id, u] of Object.entries(usage)) if (!all[id] || (u.windows && u.checkedAt > new Date(all[id].checkedAt).getTime())) all[id] = { ...u, pauseAt: all[id]?.pauseAt };
+  return Object.keys(all).length > 0 && el('section', {}, el('h2', {}, 'Usage'), el('div', { class: 'box side' }, Object.entries(all).map(([id, p]) => platform(id, p))));
 }
 const focusOn = (id) => { const n = app.querySelector(`[data-key="${id}"]`); n?.focus(); return !!n; };
 // "claude-sonnet-5-6" becomes "Sonnet 5.6". Anything unfamiliar is shown as it is.
@@ -333,17 +347,17 @@ function runTree(run) {
 }
 function agentTrees() {
   const list = agents?.list ?? [], ids = new Set(list.map((a) => a.address)), placed = new Set();
-  const kind = (s) => ({ blocked: 'parked', working: 'running', done: 'passed', idle: 'idle' }[s] ?? 'pending');
+  const kind = (s) => ({ blocked: 'parked', working: 'running' }[s] ?? 'pending');
   const draw = (a) => {
     placed.add(a.address);
     const jobs = (a.jobs ?? []).map((j) => node(kind(j.state), j.title || 'Helper', '', j.state === 'blocked' ? 'Needs you' : 'Helper, working'));
-    return node(kind(a.status), a.name || a.where || a.folder || a.address, who(AGENT[a.agent] ?? a.agent, a.model), [statusOf(a), ...[a.computer && 'on ' + a.computer, !a.model && 'model not reported'].filter(Boolean).map((x) => ' · ' + x)],
+    return node(agentIcon(a), a.name || a.where || a.folder || a.address, who(AGENT[a.agent] ?? a.agent, a.model), [statusOf(a), ...[a.computer && 'on ' + a.computer, !a.model && !a.computer && 'model not reported'].filter(Boolean).map((x) => ' · ' + x)],
       [...list.filter((b) => b.parent === a.address && !placed.has(b.address)).map(draw), ...jobs], canUse(a) ? { id: a.address, on: agentChosen === a.address, go: () => chooseAgent(a) } : {});
   };
   const roots = list.filter((a) => !a.parent || !ids.has(a.parent)).map(draw);
   return [...roots, ...list.filter((a) => !placed.has(a.address)).map((a) => placed.has(a.address) ? false : draw(a))];
 }
-const statusOf = (a) => ['idle', 'done'].includes(a.status) && a.since ? ticking(a.since, DOING[a.status] + ' for ') : DOING[a.status] ?? a.status ?? 'No status';
+const statusOf = (a) => mayWait(a) ? el('span', {}, a.since ? ticking(a.since, 'Finished ', ' ago') : 'Finished', ', may be waiting for your reply') : a.status === 'done' && a.since ? ticking(a.since, 'Finished ', ' ago') : a.status === 'idle' && a.since ? ticking(a.since, 'Idle for ') : DOING[a.status] ?? a.status ?? 'No status';
 function chooseAgent(a) {
   const stuck = a.status === 'blocked';
   agentChosen = agentChosen === a.address && !stuck ? '' : a.address; agentSaid = {};
@@ -374,14 +388,16 @@ function agentCard(a) {
 // One place for everything that waits for you, from the run and from Herdr, and for the agent you picked.
 function attention(run) {
   const stuck = stuckAgents(), parked = run?.status.tasks.filter((t) => t.status === 'parked') ?? [], picked = agents?.list?.find((a) => a.address === agentChosen && a.status !== 'blocked' && canUse(a));
+  const replies = (agents?.list ?? []).filter((a) => mayWait(a) && canUse(a) && a !== picked);
   return [
     stuck.length + parked.length > 0 && el('section', {}, el('h2', {}, 'Needs you'), stuck.map(agentCard), parked.map((t) => needCard(run, t))),
+    replies.length > 0 && el('section', {}, el('h2', {}, 'Finished'), replies.map((a) => el('div', { class: 'box reply' }, el('div', {}, el('h3', {}, a.name || a.where || a.folder || a.address), el('div', { class: 'small muted' }, who(AGENT[a.agent] ?? a.agent, a.model), ' · ', statusOf(a))), button('Read and reply', 'reply|' + a.address, () => chooseAgent(a))))),
     picked && el('section', {}, el('h2', {}, 'Agent'), agentCard(picked)),
   ];
 }
 function tally() {
   const n = (s) => (agents?.list ?? []).filter((a) => a.status === s).length;
-  return [n('blocked') && n('blocked') + (n('blocked') === 1 ? ' needs you' : ' need you'), n('working') && n('working') + ' working', n('done') && n('done') + ' done', n('idle') && n('idle') + ' idle'].filter(Boolean).join(' · ');
+  return [n('blocked') && n('blocked') + (n('blocked') === 1 ? ' needs you' : ' need you'), n('working') && n('working') + ' working', n('done') && n('done') + ' finished', n('idle') && n('idle') + ' idle'].filter(Boolean).join(' · ');
 }
 function mapView(run) {
   const trees = agentTrees();
@@ -394,12 +410,12 @@ function othersBox() {
   if (!(agents.others > 0)) return false;
   const check = el('input', { type: 'checkbox', 'data-key': 'others', on: { change: (e) => { others = e.target.checked; localStorage.setItem('others', others ? 'yes' : 'no'); refresh().catch(() => {}); } } });
   check.checked = others;
-  return el('label', { class: 'others small' }, check, ` Show ${agents.others} on other computers`);
+  return el('label', { class: 'others small' }, check, ` Show ${agents.others} on other computers`, others && el('span', { class: 'muted' }, ' (their models are not shown)'));
 }
 const viewSwitch = () => el('div', { class: 'views', role: 'group', 'aria-label': 'View' }, [['tasks', 'Tasks'], ['map', 'Map']].map(([id, text]) =>
   el('button', { type: 'button', 'data-key': 'view-' + id, 'aria-pressed': String(view === id), on: { click: () => { view = id; localStorage.setItem('view', id); render(); } } }, text)));
 const AGENT = { 'claude-code': 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
-const DOING = { blocked: 'Needs you', working: 'Working', done: 'Done', idle: 'Idle' };
+const DOING = { blocked: 'Needs you', working: 'Working', done: 'Finished', idle: 'Idle' };
 // Only the desktop app sends these.
 function agentList() {
   if (!agents) return false;
@@ -408,7 +424,7 @@ function agentList() {
   else {
     const order = Object.keys(DOING), rank = (a) => order.indexOf(a.status) < 0 ? 9 : order.indexOf(a.status);
     if (!agents.list.length) box.append(el('p', { class: 'muted' }, herdrNote()));
-    else box.append(el('ul', { class: 'agents' }, [...agents.list].sort((a, b) => rank(a) - rank(b)).map((a) => el('li', {}, icon({ blocked: 'parked', working: 'running', done: 'passed', idle: 'idle' }[a.status] ?? 'pending'),
+    else box.append(el('ul', { class: 'agents' }, [...agents.list].sort((a, b) => rank(a) - rank(b)).map((a) => el('li', {}, icon(agentIcon(a)),
       el('div', {}, el('strong', {}, a.name || a.where || a.folder || a.address), el('p', { class: 'muted' }, [who(AGENT[a.agent] ?? a.agent, a.model), a.computer && 'on ' + a.computer].filter(Boolean).join(' '))),
       el('span', { class: 'muted' }, statusOf(a), canUse(a) && a.status !== 'blocked' && el('div', {}, button(agentChosen === a.address ? 'Hide' : 'Show', 'node|' + a.address, () => chooseAgent(a))))))));
     const more = othersBox();
@@ -421,7 +437,7 @@ function render() {
   let run = runs.find((r) => r.id === chosen);
   if (!run || (!picked && !isActive(run))) run = runs[0];
   chosen = run?.id ?? '';
-  if (!run) return paint(el('h1', {}, 'No autopilot runs yet'), el('p', { class: 'state muted' }, 'Ask Codex, Claude Code or Gemini (Antigravity) to “use autopilot” in a project, and the run will show up here.'), el('div', { class: 'first' }, attention(), agents && mapView()));
+  if (!run) return paint(el('h1', {}, 'No autopilot runs yet'), el('p', { class: 'state muted' }, 'Ask Codex, Claude Code or Gemini (Antigravity) to “use autopilot” in a project, and the run will show up here.'), el('div', { class: 'first' }, attention(), agents && mapView(), usageBox()));
   const s = run.status, tasks = s.tasks;
   const done = tasks.filter((t) => t.status === 'passed').length, sum = total(tasks);
   document.title = `${done}/${tasks.length} ${s.name} · Autopilot`;
@@ -446,7 +462,7 @@ function render() {
         run.events.length > 0 && el('section', {}, el('h2', {}, 'Recent activity'), el('ol', { class: 'log small' }, run.events.slice(-15).reverse().map((e) =>
           el('li', {}, el('time', { class: 'muted num', datetime: e.at }, clock(e.at)), el('span', {}, [tasks.find((t) => t.id === e.task)?.title, e.event].filter(Boolean).join(': '), e.detail && el('span', { class: 'muted' }, ' (' + (HOST[e.detail] ?? e.detail) + ')'))))))),
       el('div', {},
-        Object.keys(s.platforms ?? {}).length > 0 && el('section', {}, el('h2', {}, 'Usage'), el('div', { class: 'box side' }, Object.entries(s.platforms).map(([id, p]) => platform(id, p)))),
+        usageBox(run),
         view === 'tasks' && agentList(),
         el('section', { class: 'small muted' }, el('p', {}, 'Finished work is on the local branch'), el('p', {}, el('code', {}, s.branch))))));
 }
@@ -472,7 +488,7 @@ async function refresh() {
   }
   offline.hidden = true;
   const next = JSON.parse(text);
-  if (desktop) { agents = next.agents; screens = await readScreens(); text += JSON.stringify(screens); }
+  if (desktop) { agents = next.agents; usage = next.usage ?? {}; screens = await readScreens(); text += JSON.stringify(screens); }
   if (text !== shown) { ({ runs, agents } = next); render(); shown = text; }
 }
 async function load() {

@@ -1,5 +1,5 @@
 // Reads how much of each subscription window is used. Prints no account data.
-// Usage: node usage.mjs [codex claude agy]
+// Usage: node usage.mjs [--json] [codex claude agy]
 import { spawn, spawnSync } from 'node:child_process';
 import { statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -42,6 +42,21 @@ export function claudeWindows(stream) {
     windows.push({ name: info.rateLimitType ?? 'account', used: 100, resetsAt: info.resetsAt ? info.resetsAt * 1000 : null });
   }
   return checked(windows);
+}
+
+// Reads what `claude -p /usage` prints, such as "Current session: 8% used · ... · resets Dec 29, 1:10pm (America/Los_Angeles)".
+export function claudeText(text, now = Date.now()) {
+  const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return checked([...text.matchAll(/^Current (session|week)(?: \(([^)]+)\))?: (\d+(?:\.\d+)?)% used(.*)$/gm)].map(([, kind, which, used, rest]) => {
+    const [, day, year, hour, minute = '00', half, zone] = /resets ([A-Z][a-z]{2} \d{1,2})(?:, (\d{4}))?,? (\d{1,2})(?::(\d{2}))?(am|pm) \(([^)]+)\)/.exec(rest) ?? [];
+    let resetsAt = null;
+    if (day && zone === here) {
+      const at = (y) => Date.parse(`${day}, ${y} ${hour}:${minute} ${half}`), y = new Date(now).getFullYear();
+      resetsAt = at(year ?? y) || null;
+      if (!year && resetsAt < now - 86_400_000) resetsAt = at(y + 1); // the year is left out near its end
+    }
+    return { name: kind === 'session' ? 'five_hour' : !which || which === 'all models' ? 'seven_day' : `Weekly, ${which}`, used: Number(used), resetsAt };
+  }));
 }
 
 // `agy usage` prints tab-separated rows: group, limit, percent remaining, reset time.
@@ -89,8 +104,10 @@ const readers = {
     });
     return codexWindows(answer(out)?.result);
   },
-  // Claude reports usage only with a reply, so this sends one tiny request.
-  async claude([cmd, ...pre]) {
+  // Claude's own /usage command uses no tokens. If its wording changes, one tiny request gives the same numbers.
+  async claude([cmd, ...pre], free) {
+    const text = claudeText(await capture(cmd, [...pre, '-p', '--restricted', '--tools', 'Read', '--permission-prompts', 'none', '--strict-mcp-config', '--no-session-persistence', '/usage'], { seconds: 30 }));
+    if (free || text?.every((w) => w.resetsAt || w.used === 0)) return text;
     return claudeWindows(await capture(cmd, [...pre, '-p', '--restricted', '--tools', 'Read', '--permission-prompts', 'none', '--strict-mcp-config',
       '--no-session-persistence', '--output-format', 'stream-json', '--verbose', '--model', 'haiku'], { input: 'Reply with the word ok' }));
   },
@@ -139,12 +156,17 @@ export function activity(e) {
   return undefined;
 }
 
-export async function readUsage(host, bin) {
-  try { return await readers[host](bin ?? [program(host)]); } catch { return null; }
+// free: never spend tokens, even if that means no answer.
+export async function readUsage(host, bin, free = false) {
+  try { return await readers[host](bin ?? [program(host)], free); } catch { return null; }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const hosts = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(readers);
+  const args = process.argv.slice(2), json = args[0] === '--json'; // for the desktop app: never spends tokens
+  if (json) args.shift();
+  const hosts = args.length ? args : Object.keys(readers);
+  if (json) console.log(JSON.stringify(Object.fromEntries(await Promise.all(hosts.map(async (h) => [h, await readUsage(h, undefined, true)])))));
+  else
   for (const [i, windows] of (await Promise.all(hosts.map((h) => readUsage(h)))).entries()) {
     if (!windows) console.log(`${hosts[i]}: unknown`);
     for (const w of windows ?? []) console.log(`${hosts[i]}: ${w.name} ${Math.round(w.used)}% used${w.resetsAt ? `, resets ${new Date(w.resetsAt).toLocaleString()}` : ''}`);
