@@ -10,8 +10,8 @@ For a connected checkout, install [Git](https://git-scm.com/downloads) and [GitH
 gh auth status
 # Only if needed, complete browser sign-in yourself
 gh auth login --hostname github.com --git-protocol https --web
-gh repo clone ElliotCLawrence/herdr-orchestration-public
-cd herdr-orchestration-public
+gh repo clone ElliotCLawrence/Cletus-Orchestration
+cd Cletus-Orchestration
 ```
 
 The first `node setup.cjs --install` walks through platform, review, handoff and Git privacy preferences. For unattended runs, first save a confirmed profile interactively. Check that the checkout contains setup.cjs and configure.cjs. Older revisions may only contain the original two skills. Never paste access tokens into chat.
