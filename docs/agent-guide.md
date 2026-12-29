@@ -1,4 +1,4 @@
-# Working in Herdr Orchestration
+# Working in Cletus Orchestration
 
 This checkout distributes reusable skills for Codex, Claude Code and Antigravity. It can also be an extracted offline package. Use the [README](../README.md) for the client paths, role index and installation details. Read only the instructions relevant to the request. Run the commands below from this checkout.
 
