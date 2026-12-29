@@ -34,7 +34,7 @@ test('preview, fresh install and re-run from a home with spaces',t=>{
     const check=run(path.join(home,folder,'agent-readiness/scripts/client.cjs'),host);
     assert.equal(check.status,0,check.stderr);
     assert.equal(JSON.parse(check.stdout).profile,'SELECTED');
-    for(const name of ['herdr', 'orchestration', 'agent-readiness', 'agent-setup', 'herdr-core', 'herdr-app', 'agent-designer', 'agent-builder', 'agent-reviewer', 'agent-tester', 'agent-learner', 'agent-release']) {
+    for(const name of ['herdr', 'orchestration', 'agent-readiness', 'agent-setup', 'herdr-core', 'herdr-app', 'agent-designer', 'agent-builder', 'agent-reviewer', 'agent-tester', 'agent-learner', 'agent-release', 'autopilot']) {
       assert(fs.existsSync(path.join(home,folder,name,'SKILL.md')));
     }
   }
@@ -81,7 +81,7 @@ test('older two-skill installation upgrades without replacing unrelated data',t=
   fs.writeFileSync(path.join(home,'.claude/skills/unrelated.txt'),'preserve');
   const preview=run('sync.cjs','--check');
   assert.equal(preview.status,1);
-  assert.equal(preview.stdout.split(': install').length-1,30);
+  assert.equal(preview.stdout.split(': install').length-1,33);
   assert.equal(run('sync.cjs').status,0);
   assert.equal(run('sync.cjs','--check').status,0);
   assert.equal(fs.readFileSync(path.join(home,'.claude/skills/unrelated.txt'),'utf8'),'preserve');

@@ -1,0 +1,72 @@
+---
+name: autopilot
+description: Plans a goal as a queue of small tasks, then runs the queue unattended with a script that builds, tests, commits locally and gets an independent review for each task. Use when the user asks for autopilot, an unattended or overnight run, a task queue, or to resume, check or retry one. Not for a single quick edit or for Herdr team orchestration.
+---
+
+# Autopilot
+
+You plan and write briefs. [run.mjs](scripts/run.mjs) does the coordinating without a model: Codex builds, Claude reviews (or the reverse when one is near its usage limit), and problems are parked for the user. Do not start other agents, relay messages between them or poll the run.
+
+## 1. Plan
+
+1. Read the code each task touches. Check that old findings and notes are still true.
+2. Settle product questions with the user now, in one batch. The builder cannot ask later.
+3. For a new system or a choice that is costly to undo, write a one or two page design and run `--design` on it once. Fix the blockers. Skip this for ordinary changes.
+4. Split the work into tasks that each make sense alone, usually under about 300 changed lines. Order them so that each builds on the last.
+5. Show the user the task list, the risks and anything in the queue that loosens a limit. Get one approval for the whole queue.
+
+A brief states the problem, the required behaviour, what must stay the same, what is out of scope and which test should fail today. Name the relevant files. The brief is the reviewer's checklist too.
+
+## 2. Write the queue
+
+Keep it in `<project>/.orchestration/queues/<name>/`, with one Markdown brief per task.
+
+```json
+{
+  "name": "settings-fixes",
+  "repo": "../../..",
+  "tests": ["npm run check", { "run": "npm test", "network": true }],
+  "proof": [{ "match": "\\.test\\.ts$", "run": "node --test {files}", "network": true }],
+  "checklist": "sign-out, keyboard focus, screen reader messages",
+  "pauseAt": { "codex": 80, "claude": 80 },
+  "tasks": [
+    { "id": "mute-notice", "title": "Keep the notice after a slow mute", "brief": "mute-notice.md" },
+    { "id": "mute-label", "title": "Name the muted friend", "brief": "mute-label.md", "risk": "low", "after": ["mute-notice"] }
+  ]
+}
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `risk` | `high` (sign-in, privacy, money, data changes): always built by Codex and reviewed by Claude Opus, waiting if needed. `normal`: Opus. `low` (styles, tests, docs): Sonnet. |
+| `after` | Tasks this one needs. If one is parked, this one is not started. |
+| `pauseAt` | Percent used, in any of a platform's windows, at which it gets no new work. |
+| `maxWaitHours` | Longest wait for a reset, 6 by default. Beyond it the run pauses and can be resumed. |
+| `network` | Lets that command use the network. Needed for tests that connect to localhost. |
+| `proof` | How to run changed test files on the old code. At least one must fail there. Set `"proof": false` on a task that should not change behaviour. |
+| `allowDelete`, `allowPackages` | Per task: permit deleted or renamed files, or changed packages, lockfiles and scripts. Tell the user. |
+| `setup` | Trusted command run in each new worktree, such as `npm ci`. Usually unneeded for Node: worktrees sit inside the project and find its `node_modules`. |
+| `env`, `models`, `builders`, `reviewers`, `maxTestFixes`, `maxReviewFixes` | Optional overrides. |
+
+## 3. Run
+
+```sh
+node scripts/usage.mjs                    # usage on each platform
+node scripts/run.mjs <queue.json> --check # checks the sandbox and current tests, uses no builder or reviewer
+node scripts/run.mjs <queue.json>         # runs or resumes
+node scripts/run.mjs <queue.json> --retry <task id>
+```
+
+It needs `git`, `codex` and `claude` on PATH. On Windows each must be an `.exe`, not an npm `.cmd` wrapper. Start the run in the background and end your turn. Tell the user to keep the computer awake. When it exits, read only `.orchestration/autopilot/<name>/summary.md`. Exit code 0 means everything passed, 2 means something needs the user, 3 means paused for usage.
+
+For a parked task, read its reason and `open-problems.txt`, improve the brief or get the decision, then `--retry`. That starts the task again and keeps the old attempt on an `_old_` branch. Open diffs or raw logs only when the reason is not enough. A run that was paused or interrupted continues from its last commit or review.
+
+## Limits
+
+- Work lands on the local branch `autopilot/<name>`. The user's branch and files are not touched. Ask before merging, pushing, deleting branches or changing anything remote.
+- Never add permissions, turn off the sandbox (`"sandbox": "none"`) or raise `pauseAt` just to get past a stop. Ask.
+- The test sandbox blocks writes outside the worktree. Test commands can still read other files on the computer, and with `network` they can reach the internet. Variables that look like secrets are removed.
+- The project's Git hooks do not run on these commits, because a hook could run builder-written code outside the sandbox. Put any check a hook makes in `tests`.
+- A step already running can pass `pauseAt`, so leave some margin. Unreadable usage counts as unavailable.
+- Antigravity is refused as a builder or reviewer: in testing, its sandbox flag let it write outside the project.
+- Report what passed, what is parked, and the tokens from the summary. Say what was not checked.

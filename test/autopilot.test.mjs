@@ -1,0 +1,405 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, test } from 'node:test';
+import { loadQueue, runQueue } from '../.agents/skills/autopilot/scripts/run.mjs';
+import { agyWindows, claudeWindows, codexWindows } from '../.agents/skills/autopilot/scripts/usage.mjs';
+
+// Stand-in CLI: takes the next scripted reply for its platform and role.
+const FAKE = `
+const fs = require('node:fs'), path = require('node:path'), cp = require('node:child_process');
+const [root, host, ...args] = process.argv.slice(2);
+if (args[0] === 'sandbox') { const [c, ...a] = args.slice(args.indexOf('--') + 1); process.exit(cp.spawnSync(c, a, { stdio: 'inherit' }).status); }
+const prompt = fs.readFileSync(0, 'utf8');
+const edit = host === 'codex' ? args.includes('workspace-write') : args.includes('acceptEdits');
+const file = path.join(root, host + (edit ? '-build' : '-review') + '.json');
+const queue = JSON.parse(fs.readFileSync(file, 'utf8'));
+const r = queue.shift() ?? { fail: 'no scripted reply left' };
+fs.writeFileSync(file, JSON.stringify(queue));
+fs.appendFileSync(path.join(root, 'calls.jsonl'), JSON.stringify({ host, edit, prompt, args }) + '\\n');
+if (r.fail) { console.error(r.fail); process.exit(1); }
+for (const [l, to] of Object.entries(r.links ?? {})) fs.symlinkSync(to, l, 'junction');
+for (const [f, text] of Object.entries(r.files ?? {})) text === null ? fs.rmSync(f) : fs.writeFileSync(f, text);
+const text = edit ? r.say ?? 'done' : JSON.stringify({ verdict: r.blockers ? 'changes' : 'pass', blockers: r.blockers ?? [], notes: '' });
+if (host === 'codex') {
+  fs.writeFileSync(args[args.indexOf('-o') + 1], text);
+  console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 100, cached_input_tokens: 80, output_tokens: 5 } }));
+} else console.log(JSON.stringify({ type: 'result', is_error: false, result: text, structured_output: edit ? undefined : JSON.parse(text), usage: { input_tokens: 1, cache_read_input_tokens: 50, output_tokens: 5 } }));
+`;
+const GOOD = { files: { 'value.txt': 'good' } };
+const CALM = [{ name: 'five_hour', used: 10, resetsAt: null }];
+
+function setup(t, { tasks = [{ id: 'one' }], script = {}, queue = {}, usage } = {}) {
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'autopilot-')));
+  t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const repo = join(root, 'repo');
+  mkdirSync(repo);
+  const git = (...a) => execFileSync('git', a, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.email', '1+x@users.noreply.github.com');
+  git('config', 'user.name', 'X');
+  git('config', 'core.autocrlf', 'false');
+  writeFileSync(join(repo, 'value.txt'), 'old');
+  writeFileSync(join(repo, 'check.cjs'), `const v = require('node:fs').readFileSync('value.txt', 'utf8'); if (v.startsWith('broken')) { console.error('value is broken'); process.exit(1); }`);
+  writeFileSync(join(repo, 'package.json'), '{"scripts":{"test":"node check.cjs"}}');
+  git('add', '-A');
+  git('commit', '-qm', 'start');
+  writeFileSync(join(root, 'brief.md'), 'Make the value good.');
+  writeFileSync(join(root, 'fake.cjs'), FAKE);
+  for (const f of ['codex-build', 'codex-review', 'claude-build', 'claude-review']) writeFileSync(join(root, f + '.json'), JSON.stringify(script[f] ?? []));
+  const file = join(root, 'queue.json');
+  writeFileSync(file, JSON.stringify({ name: 'demo', repo, sandbox: 'none', tests: ['node check.cjs'], tasks: tasks.map((x) => ({ title: `Task ${x.id}`, brief: 'brief.md', ...x })), ...queue }));
+  const clock = { t: 1_800_000_000_000, sleeps: [] };
+  const deps = {
+    bins: Object.fromEntries(['codex', 'claude'].map((h) => [h, [process.execPath, join(root, 'fake.cjs'), root, h]])),
+    usage: async (h) => (usage ? usage(h, clock) : CALM),
+    now: () => (clock.t += 1), sleep: async (until) => { clock.sleeps.push(until); clock.t = until; }, log: () => {},
+  };
+  return {
+    root, repo, git, clock,
+    run: (options) => runQueue(file, { ...options, deps }),
+    calls: () => (existsSync(join(root, 'calls.jsonl')) ? readFileSync(join(root, 'calls.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []),
+    script: (name, replies) => writeFileSync(join(root, name + '.json'), JSON.stringify(replies)),
+    show: (path) => git('show', `autopilot/demo:${path}`),
+  };
+}
+
+describe('autopilot', { concurrency: 6 }, () => {
+test('a passing task lands on the queue branch and leaves your branch alone', async (t) => {
+  const s = setup(t, { script: { 'codex-build': [GOOD], 'claude-review': [{}] } });
+  const before = s.git('rev-parse', 'main');
+  const { code, status } = await s.run();
+  assert.equal(code, 0, status.reason);
+  assert.equal(s.show('value.txt'), 'good');
+  assert.equal(s.git('rev-parse', 'main'), before);
+  assert.equal(s.git('status', '--porcelain'), '');
+  assert.deepEqual(s.git('branch', '--format=%(refname:short)').split('\n'), ['autopilot/demo', 'main']);
+  assert.deepEqual(status.tasks[0].tokens.builder, { input: 100, cached: 80, output: 5 });
+  assert.match(readFileSync(join(s.repo, '.orchestration/autopilot/demo/summary.md'), 'utf8'), /1 of 1 tasks passed/);
+  assert.ok(!existsSync(join(s.repo, '.orchestration/autopilot/lock')));
+});
+
+test('a parked task blocks its dependents, and independent work continues', async (t) => {
+  const s = setup(t, {
+    tasks: [{ id: 'one' }, { id: 'two', after: ['one'] }, { id: 'three' }],
+    script: { 'codex-build': [{ files: { 'value.txt': 'half' }, say: 'BLOCKED: which colour?' }, GOOD], 'claude-review': [{}] },
+  });
+  const { code, status } = await s.run();
+  assert.equal(code, 2);
+  assert.deepEqual(status.tasks.map((x) => x.status), ['parked', 'blocked', 'passed']);
+  assert.match(status.tasks[0].reason, /which colour/);
+  assert.equal(s.show('value.txt'), 'good');
+
+  // Retrying keeps the old attempt on its own branch and unblocks the dependent.
+  s.script('codex-build', [{ files: { 'value.txt': 'better' } }, { files: { 'value.txt': 'best' } }]);
+  s.script('claude-review', [{}, {}]);
+  const again = await s.run({ retry: 'one' });
+  assert.equal(again.code, 0, again.status.reason);
+  assert.equal(s.show('value.txt'), 'best');
+  const old = s.git('branch', '--list', 'autopilot/demo_one_old_*', '--format=%(refname:short)');
+  assert.equal(s.git('show', `${old}:value.txt`), 'half');
+});
+
+test('test failures and review findings have separate limits, and a recheck sees only the fix', async (t) => {
+  const s = setup(t, {
+    script: {
+      'codex-build': [{ files: { 'value.txt': 'broken1' } }, { files: { 'value.txt': 'broken2' } }, { files: { 'value.txt': 'first' } }, { files: { 'value.txt': 'second' } }, { files: { 'value.txt': 'third' } }],
+      'claude-review': [{ blockers: ['F1 wrong'] }, { blockers: ['F2 wrong'] }, {}],
+    },
+  });
+  const { code, status } = await s.run();
+  assert.equal(code, 0, status.tasks[0].reason);
+  assert.equal(status.tasks[0].testFixes, 2);
+  assert.equal(status.tasks[0].reviewFixes, 2);
+  const reviews = s.calls().filter((c) => !c.edit);
+  assert.match(reviews[1].prompt, /-first[\s\S]*\+second/);
+  assert.doesNotMatch(reviews[1].prompt, /^-old/m);
+  assert.match(reviews[1].prompt, /F1 wrong/);
+  assert.match(s.calls()[1].prompt, /value is broken/);
+});
+
+test('a task parks when its review fixes run out', async (t) => {
+  const s = setup(t, { queue: { maxReviewFixes: 1 }, script: { 'codex-build': [GOOD, { files: { 'value.txt': 'x' } }], 'claude-review': [{ blockers: ['a'] }, { blockers: ['b'] }] } });
+  const { status } = await s.run();
+  assert.equal(status.tasks[0].status, 'parked');
+  assert.equal(status.tasks[0].kind, 'quality');
+  assert.equal(s.show('value.txt'), 'old');
+});
+
+for (const [name, files, reason] of [
+  ['deleted files', { 'value.txt': null }, /deleted/],
+  ['new packages', { 'package.json': '{"scripts":{"test":"node check.cjs"},"dependencies":{"x":"1"}}' }, /Packages/],
+  ['changed test scripts', { 'package.json': '{"scripts":{"test":"exit 0"}}' }, /scripts/],
+  ['lockfiles', { 'package-lock.json': '{}' }, /Lockfile/],
+]) {
+  test(`parks on ${name}`, async (t) => {
+    const s = setup(t, { script: { 'codex-build': [{ files }] } });
+    const { status } = await s.run();
+    assert.equal(status.tasks[0].status, 'parked');
+    assert.match(status.tasks[0].reason, reason);
+  });
+}
+
+test('tests that also pass on the old code are sent back', async (t) => {
+  const weak = 'process.exit(0)';
+  const strong = `process.exit(require('node:fs').readFileSync('value.txt', 'utf8') === 'old' ? 1 : 0)`;
+  const s = setup(t, {
+    queue: { proof: [{ match: '\\.test\\.cjs$', run: 'node {files}' }] },
+    script: { 'codex-build': [{ files: { 'value.txt': 'good', 'a.test.cjs': weak } }, { files: { 'a.test.cjs': strong } }], 'claude-review': [{}] },
+  });
+  const { code, status } = await s.run();
+  assert.equal(code, 0, status.tasks[0].reason);
+  assert.equal(status.tasks[0].proof, 'yes');
+  assert.match(s.calls()[1].prompt, /also pass on the old code/);
+  assert.equal(s.show('value.txt'), 'good');
+});
+
+test('a platform near its limit hands work to the other one', async (t) => {
+  const s = setup(t, {
+    usage: (h, clock) => [{ name: 'five_hour', used: h === 'codex' && clock.t < 1_800_000_500_000 ? 85 : 10, resetsAt: 1_800_000_500_000 }],
+    script: { 'claude-build': [GOOD], 'codex-review': [{}] },
+  });
+  const { code, status } = await s.run();
+  assert.equal(code, 0, status.tasks[0].reason);
+  assert.equal(status.tasks[0].builder, 'claude');
+  assert.equal(status.tasks[0].reviewer, 'codex');
+  assert.equal(s.clock.sleeps.length, 1); // the Codex review waited for its reset
+});
+
+test('high-risk work waits for its reviewer instead of swapping', async (t) => {
+  const reset = 1_800_000_500_000;
+  const s = setup(t, {
+    tasks: [{ id: 'one', risk: 'high' }],
+    usage: (h, clock) => [{ name: 'five_hour', used: h === 'codex' && clock.t < reset ? 85 : 10, resetsAt: reset }],
+    script: { 'codex-build': [GOOD], 'claude-review': [{}] },
+  });
+  const { code, status } = await s.run();
+  assert.equal(code, 0, status.tasks[0].reason);
+  assert.equal(status.tasks[0].builder, 'codex');
+  assert.deepEqual(s.clock.sleeps, [reset + 60_000]);
+});
+
+test('a long wait or unreadable usage pauses the run, which can resume', async (t) => {
+  let windows = [{ name: 'seven_day', used: 90, resetsAt: 1_800_000_000_000 + 3 * 86_400_000 }];
+  const s = setup(t, { usage: () => windows, script: { 'codex-build': [GOOD], 'claude-review': [{}] } });
+  const paused = await s.run();
+  assert.equal(paused.code, 3);
+  assert.equal(paused.status.state, 'paused');
+  assert.equal(paused.status.tasks[0].status, 'pending');
+  windows = null;
+  assert.equal((await s.run()).code, 3);
+  assert.equal(s.calls().length, 0);
+  windows = CALM;
+  assert.equal((await s.run()).code, 0);
+});
+
+test('hitting a limit during a step waits and tries that step again', async (t) => {
+  let hit = false;
+  const s = setup(t, {
+    usage: (h, clock) => [{ name: 'five_hour', used: h === 'codex' && s.calls().length === 1 && !hit ? ((hit = clock.t), 100) : 10, resetsAt: clock.t + 1000 }],
+    script: { 'codex-build': [{ fail: 'You have hit your usage limit' }, GOOD], 'claude-review': [{}] },
+  });
+  const { code, status } = await s.run();
+  assert.equal(code, 0, status.tasks[0].reason);
+});
+
+test('two tool failures in a row stop the run', async (t) => {
+  const s = setup(t, { tasks: [{ id: 'one' }, { id: 'two' }, { id: 'three' }] });
+  const { code, status } = await s.run();
+  assert.equal(code, 2);
+  assert.deepEqual(status.tasks.map((x) => x.status), ['parked', 'parked', 'pending']);
+});
+
+test('nothing starts when the tests already fail or the sandbox leaks', async (t) => {
+  const s = setup(t, { queue: { sandbox: 'codex' } });
+  const leak = await s.run();
+  assert.match(leak.status.reason, /write outside/); // the stand-in sandbox confines nothing
+  const b = setup(t, { queue: { tests: ['node missing.cjs'] } });
+  assert.match((await b.run()).status.reason, /already fail/);
+  assert.equal(s.calls().length + b.calls().length, 0);
+});
+
+test('design review uses Codex read-only', async (t) => {
+  const s = setup(t, { script: { 'codex-review': [{ blockers: ['no backup'] }] } });
+  assert.equal((await s.run({ design: join(s.root, 'brief.md') })).code, 2);
+  assert.ok(s.calls()[0].args.includes('read-only'));
+});
+
+test('bad queues are refused', (t) => {
+  const refuse = (options, pattern) => assert.throws(() => loadQueue(join(setup(t, options).root, 'queue.json')), pattern);
+  refuse({ queue: { builders: ['agy'] } }, /Antigravity/);
+  refuse({ queue: { builders: ['codex'], reviewers: ['codex'] } }, /different platform/);
+  refuse({ tasks: [{ id: 'one', after: ['two'] }, { id: 'two' }] }, /listed before/);
+  refuse({ tasks: [{ id: '../x' }] }, /lowercase/);
+  refuse({ queue: { pauseAt: { codex: 0 } } }, /pauseAt/);
+  refuse({ tasks: [{ id: 'one', risk: 'high' }], queue: { builders: ['claude'] } }, /high risk/);
+});
+
+test('git hooks and planted programs never run', async (t) => {
+  const s = setup(t, { script: { 'codex-build': [{ files: { 'value.txt': 'good', 'git.exe': 'planted', 'cmd.exe': 'planted' } }], 'claude-review': [{}] } });
+  const hook = join(s.repo, '.git/hooks/pre-commit');
+  mkdirSync(join(s.repo, '.git/hooks'), { recursive: true });
+  writeFileSync(hook, '#!/bin/sh\necho ran > "' + join(s.root, 'ran.txt').replaceAll('\\', '/') + '"\n', { mode: 0o755 });
+  const { code, status } = await s.run();
+  assert.equal(code, 0, status.tasks[0].reason);
+  assert.ok(!existsSync(join(s.root, 'ran.txt')));
+});
+
+test('stops if the queue branch is checked out', async (t) => {
+  const s = setup(t, { script: { 'codex-build': [GOOD], 'claude-review': [{}] } });
+  s.git('checkout', '-q', '-b', 'autopilot/demo');
+  const { code, status } = await s.run();
+  assert.equal(code, 2);
+  assert.match(status.reason, /checked out/);
+  assert.equal(s.calls().length, 0);
+});
+
+test('a process left behind by a test cannot undo or hang a passed task', async (t) => {
+  const s = setup(t, { queue: { tests: ['node check.cjs', 'node leave.cjs'] }, script: { 'codex-build': [GOOD], 'claude-review': [{}] } });
+  writeFileSync(join(s.repo, 'leave.cjs'), `const p = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 20000)'], { detached: true, stdio: 'inherit' }); p.unref(); require('node:fs').appendFileSync(${JSON.stringify(join(s.root, 'pids'))}, p.pid + '\\n')`);
+  s.git('add', '-A');
+  s.git('commit', '-qm', 'leave');
+  const { code, status } = await s.run();
+  for (const pid of readFileSync(join(s.root, 'pids'), 'utf8').trim().split('\n')) try { process.kill(Number(pid)); } catch { /* already gone */ }
+  assert.equal(code, 0, status.reason ?? status.tasks[0].reason);
+  assert.equal(s.show('value.txt'), 'good');
+});
+
+test('recovers from locks left by a killed Git command', async (t) => {
+  const s = setup(t, { script: { 'codex-build': [{ files: { 'value.txt': 'half' }, say: 'BLOCKED: why?' }, GOOD], 'claude-review': [{}] } });
+  await s.run();
+  s.git('worktree', 'lock', '--reason', 'initializing', join(s.repo, '.orchestration/worktrees/demo_one'));
+  writeFileSync(join(s.repo, '.git/worktrees/demo_one/index.lock'), '');
+  const { code, status } = await s.run({ retry: 'one' });
+  assert.equal(code, 0, status.reason ?? status.tasks[0].reason);
+});
+
+test('names cannot collide', async (t) => {
+  const s = setup(t, { tasks: [{ id: 'baseline' }], script: { 'codex-build': [{ files: { 'value.txt': 'half' }, say: 'BLOCKED: why?' }] } });
+  s.git('branch', 'autopilot/demo-baseline');
+  await s.run();
+  await s.run();
+  assert.equal(readFileSync(join(s.repo, '.orchestration/worktrees/demo_baseline/value.txt'), 'utf8'), 'half');
+  assert.ok(s.git('branch', '--list', 'autopilot/demo-baseline'));
+});
+
+test('a run paused before review resumes there without building again', async (t) => {
+  let claude = 90;
+  const s = setup(t, {
+    usage: (h, clock) => [{ name: 'seven_day', used: h === 'claude' ? claude : 10, resetsAt: clock.t + 5 * 86_400_000 }],
+    queue: { reviewers: ['claude'] }, script: { 'codex-build': [GOOD, { files: { 'value.txt': 'better' } }], 'claude-review': [{ blockers: ['F1'] }, {}] },
+  });
+  assert.equal((await s.run()).code, 3);
+  assert.equal((await s.run()).code, 3);
+  assert.equal(s.calls().length, 1);
+  claude = 10;
+  const { code, status } = await s.run();
+  assert.equal(code, 0, status.tasks[0].reason);
+  assert.deepEqual(s.calls().map((c) => c.edit), [true, false, true, false]);
+  assert.equal(s.show('value.txt'), 'better');
+});
+
+test('a crash after the branch moved still counts as passed', async (t) => {
+  const s = setup(t, { script: { 'codex-build': [GOOD], 'claude-review': [{}] } });
+  await s.run();
+  const file = join(s.repo, '.orchestration/autopilot/demo/status.json');
+  const status = JSON.parse(readFileSync(file, 'utf8'));
+  status.tasks[0].status = 'running';
+  writeFileSync(file, JSON.stringify(status));
+  assert.equal((await s.run()).code, 0);
+  assert.equal(s.calls().length, 2);
+});
+
+test('ignored files cannot help the tests pass', async (t) => {
+  const s = setup(t, { queue: { tests: ['node check.cjs', 'node needs.cjs'], maxTestFixes: 0 }, script: { 'codex-build': [{ files: { 'value.txt': 'good', 'secret.log': 'x' } }] } });
+  writeFileSync(join(s.repo, '.gitignore'), '*.log\n');
+  writeFileSync(join(s.repo, 'needs.cjs'), `const fs = require('node:fs'); process.exit(fs.readFileSync('value.txt', 'utf8') === 'good' && !fs.existsSync('secret.log') ? 1 : 0)`);
+  s.git('add', '-A');
+  s.git('commit', '-qm', 'needs');
+  assert.equal((await s.run()).status.tasks[0].kind, 'quality');
+});
+
+test('links out of the worktree never expose or delete outside files', async (t) => {
+  const s = setup(t, { script: {} });
+  const outside = join(s.root, 'outside');
+  mkdirSync(outside);
+  for (const f of ['keep.log', 'private.txt']) writeFileSync(join(outside, f), 'mine');
+  writeFileSync(join(s.repo, '.gitignore'), '*.log\n');
+  s.git('add', '-A');
+  s.git('commit', '-qm', 'ignore');
+  for (const link of ['linkdir', '.autopilot-tmp']) {
+    s.script('codex-build', [{ files: { 'value.txt': 'good' }, links: { [link]: outside } }]);
+    const { status } = await s.run({ retry: 'one' });
+    assert.equal(status.tasks[0].status, 'parked');
+    assert.match(status.tasks[0].reason, /links to places outside/);
+  }
+  s.script('codex-build', [GOOD]);
+  s.script('claude-review', [{}]);
+  assert.equal((await s.run({ retry: 'one' })).code, 0);
+  assert.deepEqual(readdirSync(outside).sort(), ['keep.log', 'private.txt']);
+  for (const b of s.git('branch', '--list', '*_old_*', '--format=%(refname:short)').split('\n')) assert.doesNotMatch(s.git('ls-tree', '-r', '--name-only', b), /private|linkdir/);
+});
+
+test('Git never writes or copies through links made by tests or setup', async (t) => {
+  // While running on the old code, the changed test swaps src for a link to the user's own src.
+  const s = setup(t, { queue: { proof: [{ match: '\\.test\\.cjs$', run: 'node {files}' }] }, script: {} });
+  mkdirSync(join(s.repo, 'src'));
+  writeFileSync(join(s.repo, 'src/a.txt'), 'user');
+  s.git('add', '-A');
+  s.git('commit', '-qm', 'src');
+  const swap = `const fs = require('node:fs'); if (fs.readFileSync('value.txt', 'utf8') !== 'old') process.exit(0);
+fs.rmSync('src', { recursive: true }); fs.symlinkSync(${JSON.stringify(join(s.repo, 'src'))}, 'src', 'junction'); process.exit(1)`;
+  s.script('codex-build', [{ files: { 'value.txt': 'good', 'src/a.txt': 'builder', 'a.test.cjs': swap } }]);
+  s.script('claude-review', [{}]);
+  const { code, status } = await s.run();
+  assert.equal(code, 0, status.reason ?? status.tasks[0].reason);
+  assert.equal(readFileSync(join(s.repo, 'src/a.txt'), 'utf8'), 'user');
+  assert.equal(s.show('src/a.txt'), 'builder');
+
+  for (const [ignore, expected] of [['', 2], ['linkdir\n', 0]]) {
+    const b = setup(t, { queue: { setup: 'node make.cjs' }, script: { 'codex-build': [GOOD], 'claude-review': [{}] } });
+    mkdirSync(join(b.root, 'outside'));
+    writeFileSync(join(b.root, 'outside/private.txt'), 'mine');
+    writeFileSync(join(b.repo, 'make.cjs'), `require('node:fs').symlinkSync(${JSON.stringify(join(b.root, 'outside'))}, 'linkdir', 'junction')`);
+    writeFileSync(join(b.repo, '.gitignore'), ignore);
+    b.git('add', '-A');
+    b.git('commit', '-qm', 'setup');
+    const r = await b.run();
+    assert.equal(r.code, expected, r.status.reason ?? r.status.tasks[0].reason);
+    if (expected) assert.match(r.status.reason, /not ignored by Git: linkdir/);
+    assert.doesNotMatch(b.git('ls-tree', '-r', '--name-only', 'autopilot/demo'), /private/);
+    assert.equal(readFileSync(join(b.root, 'outside/private.txt'), 'utf8'), 'mine');
+  }
+});
+
+test('ignored files added to an existing ignored folder are removed too', async (t) => {
+  const s = setup(t, { queue: { setup: 'node make.cjs', tests: ['node check.cjs', 'node needs.cjs'] }, script: { 'codex-build': [{ files: { 'value.txt': 'good', 'cache/planted.txt': 'x' } }], 'claude-review': [{}] } });
+  writeFileSync(join(s.repo, '.gitignore'), 'cache/\n');
+  writeFileSync(join(s.repo, 'make.cjs'), `const fs = require('node:fs'); fs.mkdirSync('cache'); fs.writeFileSync('cache/a.txt', 'x')`);
+  writeFileSync(join(s.repo, 'needs.cjs'), `const fs = require('node:fs'); process.exit(fs.existsSync('cache/a.txt') && !fs.existsSync('cache/planted.txt') ? 0 : 1)`);
+  s.git('add', '-A');
+  s.git('commit', '-qm', 'cache');
+  const { code, status } = await s.run();
+  assert.equal(code, 0, status.reason ?? status.tasks[0].reason);
+});
+
+test('a review that asks for changes without saying which is not accepted', async (t) => {
+  const s = setup(t, { script: { 'codex-build': [GOOD], 'claude-review': [{ blockers: [] }, { blockers: [] }] } });
+  const { status } = await s.run();
+  assert.equal(status.tasks[0].status, 'parked');
+  assert.match(status.tasks[0].reason, /no readable verdict/);
+});
+
+test('usage readers', () => {
+  assert.deepEqual(codexWindows({ rateLimits: { primary: { usedPercent: 15, windowDurationMins: 300, resetsAt: 2 }, secondary: null } }), [{ name: 'five_hour', used: 15, resetsAt: 2000 }]);
+  assert.equal(codexWindows({ ordinaryUsageAllowed: false, rateLimits: {} })[0].used, 100);
+  assert.equal(codexWindows(undefined), null);
+  const line = JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', unifiedWindows: { five_hour: { utilization: 0.34, resetsAt: 2, status: 'allowed' } } } });
+  assert.deepEqual(claudeWindows(`noise\n${line}\n`), [{ name: 'five_hour', used: 34, resetsAt: 2000 }]);
+  assert.equal(claudeWindows('noise'), null);
+  assert.deepEqual(agyWindows('Gemini Models\tWeekly Limit Remaining\t91%\t2026-12-31T21:26:34Z\n'), [{ name: 'Gemini Models Weekly', used: 9, resetsAt: Date.parse('2026-12-31T21:26:34Z') }]);
+  assert.equal(agyWindows('Please log in'), null);
+});
+});
