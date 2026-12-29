@@ -1,12 +1,16 @@
 # Cletus Orchestration desktop app
 
-A window and tray icon for watching and steering [autopilot](../.agents/skills/autopilot/SKILL.md) runs. It also lists the agents open in Herdr, if Herdr Core is running. The app itself uses no tokens.
+A window and tray icon for watching and steering [autopilot](../.agents/skills/autopilot/SKILL.md) runs. It also shows the agents open in Herdr, if Herdr Core is running, and lets you answer them. The app itself uses no tokens.
 
 - **Runs:** progress, usage limits and stuck tasks. Answer a task, pause, stop, resume or skip.
 - **Tray icon:** a ring when idle, a dot in a ring while working, a solid disc when a task needs you.
-- **Notifications:** a task needs you, or a run finished, paused, stopped or is not responding.
+- **Notifications:** a task or an agent on this computer needs you, or a run finished, paused, stopped or is not responding.
 - **Map:** choose Map to see who is working for whom, what each one is doing and which model it uses.
-- **Herdr agents:** name, folder, status, model, who started it and the titles of its running helpers. Read-only. Agents on other computers stay hidden until you tick the box, and their models are not shown.
+- **Herdr agents:** name, folder, status, model, who started it, the titles of its running helpers, and how long it has been idle. Agents on other computers stay hidden until you tick the box. They are view only, and their models are not shown.
+- **Stuck agents:** they pulse yellow (steady if your system asks for less motion) and join stuck tasks under "Needs you", with their screen. Answer with the key buttons, or choose **Open in Herdr**.
+- **Other agents:** click one on the map to see its screen, send it a message or open it in Herdr.
+
+The app never answers or sends anything by itself. A key is pressed only if the agent is still waiting and its screen still shows what you saw. Messages are refused while a question waits, because the Enter after the text could choose an answer.
 
 Herdr does not report models. The app takes the model from the agent's command line, or else from the newest Claude Code or Codex session file for that folder on this computer. It reads the end of that file, keeps only the model name and sends nothing anywhere. If two agents of the same kind share a folder, it shows "model not reported" instead of guessing.
 

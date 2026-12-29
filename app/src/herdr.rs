@@ -15,9 +15,9 @@ fn find(cache: &Path, program: &str) -> Option<PathBuf> {
     folders.iter().filter(|f| f.is_absolute()).map(|f| f.join(&name)).find(|f| f.is_file())
 }
 
-fn run(program: &Path, args: &[&str], seconds: u64) -> Result<String, String> {
+fn prepare(program: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(program);
-    command.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    command.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     // The app may have been started from an agent's terminal. What you send must not look like it came from that agent.
     for name in ["HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HC_SCOPE"] {
         command.env_remove(name);
@@ -27,6 +27,12 @@ fn run(program: &Path, args: &[&str], seconds: u64) -> Result<String, String> {
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x0800_0000); // no console window
     }
+    command
+}
+
+fn run(program: &Path, args: &[&str], seconds: u64) -> Result<String, String> {
+    let mut command = prepare(program, args);
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
     fn reader(mut from: impl std::io::Read + Send + 'static) -> std::thread::JoinHandle<String> {
         std::thread::spawn(move || {
             let mut bytes = vec![];
@@ -53,7 +59,10 @@ fn run(program: &Path, args: &[&str], seconds: u64) -> Result<String, String> {
     if status.success() {
         return Ok(out);
     }
-    let said = [&out, &err].into_iter().find_map(|t| serde_json::from_str::<Value>(t.trim()).ok()?["error"]["message"].as_str().map(str::to_owned));
+    let said = [&out, &err].into_iter().find_map(|t| {
+        let error = serde_json::from_str::<Value>(t.trim()).ok()?["error"].take();
+        error["message"].as_str().or(error.as_str()).map(str::to_owned)
+    });
     let line = said.or_else(|| err.lines().find(|l| !l.trim().is_empty()).map(|l| l.chars().take(200).collect()));
     Err(format!("Herdr said no: {}", line.unwrap_or_else(|| "no reason given".into())))
 }
@@ -90,8 +99,18 @@ pub fn act(cache: &Path, address: &str, action: &str, value: &str, seen: &str) -
     }
     if action == "open" {
         let app = find(cache, "herdr-app").ok_or("The Herdr desktop app was not found on this computer.")?;
-        run(&app, &["do", "agent.focus", "--terminal", address], 8)?;
-        return Ok(Value::Null);
+        // On its own, this opens Herdr's window or brings it to the front. It may keep running, so it is not waited for.
+        let mut window = prepare(&app, &[]).spawn().map_err(|_| "Herdr could not be opened.")?;
+        std::thread::spawn(move || window.wait());
+        // A window that was closed needs a moment before it can show an agent.
+        let end = Instant::now() + Duration::from_secs(8);
+        loop {
+            match run(&app, &["do", "agent.focus", "--terminal", address], 8) {
+                Ok(_) => return Ok(Value::Null),
+                Err(e) if Instant::now() > end => return Err(e),
+                Err(_) => std::thread::sleep(Duration::from_millis(500)),
+            }
+        }
     }
     let got = ask(&hc, &["get", address, "--json"]).ok_or("That agent is gone.")?;
     let t = if got["terminal"].is_object() { &got["terminal"] } else { &got };
