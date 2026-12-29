@@ -645,10 +645,18 @@ try { fs.writeFileSync(${JSON.stringify(outside)}, 'escaped'); console.log('PROB
     const by = (s) => status.tasks.filter((t) => t.status === s);
     const k = (n) => `${Math.round(n / 1000)}k`;
     const tokens = (t) => Object.entries(t.tokens ?? {}).map(([r, u]) => `${r} ${k(u.input)} in (${k(u.cached)} cached), ${k(u.output)} out`).join('; ');
+    // Whole notes, because minor issues tend to come last. Indented so that they stay inside the list.
+    const notes = (t) => (t.notes ? `\n  - Reviewer notes:\n\n${t.notes.trim().replace(/^(?=.)/gm, '    ')}\n` : '');
+    const all = {};
+    for (const t of status.tasks) for (const [role, u] of Object.entries(t.tokens ?? {})) {
+      const sum = (all[role] ??= { input: 0, cached: 0, output: 0 });
+      for (const key in sum) sum[key] += u[key] ?? 0;
+    }
     const lines = [`# ${q.name}`, '', `${by('passed').length} of ${status.tasks.length} tasks passed. ${status.reason ?? ''}`.trim(), ''];
+    if (Object.keys(all).length) lines.push(`Tokens in total: ${tokens({ tokens: all })}`, '');
     if (by('passed').length) {
       lines.push(`Finished work is on the local branch \`${branch}\`. Nothing was pushed or merged.`, '', '## Passed');
-      for (const t of by('passed')) lines.push(`- **${t.title}** (${t.sha.slice(0, 7)}): ${t.testFixes} test fixes, ${t.reviewFixes} review fixes. ${tokens(t)}${t.notes ? `\n  - Reviewer notes: ${t.notes.replace(/\s+/g, ' ').slice(0, 500)}` : ''}`);
+      for (const t of by('passed')) lines.push(`- **${t.title}** (${t.sha.slice(0, 7)}): ${t.testFixes} test fixes, ${t.reviewFixes} review fixes. ${tokens(t)}${notes(t)}`);
       lines.push('');
     }
     if (by('parked').length) {

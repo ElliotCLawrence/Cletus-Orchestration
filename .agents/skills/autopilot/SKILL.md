@@ -70,7 +70,7 @@ For a parked task, read its reason and `open-problems.txt`, improve the brief or
 
 - Work lands on the local branch `autopilot/<name>`. The user's branch and files are not touched. Ask before merging, pushing, deleting branches or changing anything remote.
 - Never add permissions, turn off the sandbox (`"sandbox": "none"`) or raise `pauseAt` just to get past a stop. Ask.
-- The test sandbox blocks writes outside the worktree. Test commands can still read other files on the computer, and with `network` they can reach the internet. Variables that look like secrets are removed.
+- The test sandbox blocks writes outside the worktree. A tool that writes into the project's shared `node_modules` fails there. For Vite, add `--configLoader native` to the build command in `tests` instead of changing the sandbox. Test commands can still read other files on the computer, and with `network` they can reach the internet. Variables that look like secrets are removed.
 - The project's Git hooks do not run on these commits, because a hook could run builder-written code outside the sandbox. Put any check a hook makes in `tests`.
 - A step already running can pass `pauseAt`, so leave some margin. Unreadable usage counts as unavailable.
 - Gemini (Antigravity, `agy`) only reviews, and only when it is installed and the usual reviewer is near its limit. It never builds or reviews `high` risk tasks: in testing it wrote outside the project even in its own sandbox. For reviews, explicit rules deny every write and command. Like the test commands, it can still read other files on the computer. To leave it out, set `"reviewers": ["claude", "codex"]`.

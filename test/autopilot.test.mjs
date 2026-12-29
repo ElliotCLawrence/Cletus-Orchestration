@@ -24,7 +24,7 @@ fs.appendFileSync(path.join(root, 'calls.jsonl'), JSON.stringify({ host, edit, p
 if (r.fail) { console.error(r.fail); process.exit(1); }
 for (const [l, to] of Object.entries(r.links ?? {})) fs.symlinkSync(to, l, 'junction');
 for (const [f, text] of Object.entries(r.files ?? {})) text === null ? fs.rmSync(f) : fs.writeFileSync(f, text);
-const text = edit ? r.say ?? 'done' : JSON.stringify({ verdict: r.blockers ? 'changes' : 'pass', blockers: r.blockers ?? [], notes: '' });
+const text = edit ? r.say ?? 'done' : JSON.stringify({ verdict: r.blockers ? 'changes' : 'pass', blockers: r.blockers ?? [], notes: r.notes ?? '' });
 if (host === 'agy') console.log(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', structured_output: JSON.parse(text), usage: { input_tokens: 10, cache_read_tokens: 30, output_tokens: 5 } } }));
 else if (host === 'codex') {
   fs.writeFileSync(args[args.indexOf('-o') + 1], text);
@@ -83,6 +83,16 @@ test('a passing task lands on the queue branch and leaves your branch alone', as
   assert.deepEqual(status.tasks[0].tokens.builder, { input: 100, cached: 80, output: 5 });
   assert.match(readFileSync(join(s.repo, '.orchestration/autopilot/demo/summary.md'), 'utf8'), /1 of 1 tasks passed/);
   assert.ok(!existsSync(join(s.repo, '.orchestration/autopilot/lock')));
+});
+
+test('the summary keeps whole review notes and adds up the tokens', async (t) => {
+  const notes = `No blockers.\n\n- ${'x'.repeat(700)}\n- Minor: focus moves back`;
+  const s = setup(t, { tasks: [{ id: 'one' }, { id: 'two' }], script: { 'codex-build': [GOOD, { files: { 'two.txt': '2' } }], 'claude-review': [{ notes }, {}] } });
+  const { status } = await s.run();
+  assert.deepEqual(status.tasks.map((x) => x.status), ['passed', 'passed'], status.tasks[1].reason);
+  const text = readFileSync(join(s.repo, '.orchestration/autopilot/demo/summary.md'), 'utf8');
+  assert.match(text, /^    - Minor: focus moves back$/m);
+  assert.match(text, /^Tokens in total: builder .+; reviewer /m);
 });
 
 const claudeFull = (h, clock) => (h === 'claude' ? [{ name: 'five_hour', used: 90, resetsAt: clock.t + 3_600_000 }] : CALM);
