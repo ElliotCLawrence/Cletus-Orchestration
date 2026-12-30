@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-const READER: &str = include_str!("../../.agents/skills/autopilot/scripts/usage.mjs");
+const READER: &str = include_str!("../../.agents/skills/cletus-orchestration-efficient/scripts/usage.mjs");
 const EVERY: Duration = Duration::from_secs(5 * 60);
 
 /// The platforms of the agents open on this computer and of the runs under way.

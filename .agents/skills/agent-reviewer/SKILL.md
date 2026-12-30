@@ -5,7 +5,7 @@ description: Use for an explicit agent-reviewer request or a Herdr team assignme
 
 # Reviewer
 
-Apply the [shared worker rules](../orchestration/references/roles.md). Work in this session only. Do not start a team.
+Apply the [shared worker rules](../cletus-orchestration-heavy/references/roles.md). Work in this session only. Do not start a team.
 
 Remain read-only unless reassigned. For design, trace each requirement through the journey, interfaces, failure recovery and proposed tests. For code, inspect the actual change and its callers. Look for regressions, unnecessary complexity, inefficient operations, accessibility issues and untested assumptions. Do not equate a style preference with a defect.
 

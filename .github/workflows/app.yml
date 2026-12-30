@@ -2,10 +2,10 @@ name: Desktop app
 on:
   push:
     branches: [main]
-    paths: ['app/**', '.agents/skills/autopilot/scripts/view.html', '.github/workflows/app.yml']
+    paths: ['app/**', '.agents/skills/cletus-orchestration-efficient/scripts/view.html', '.github/workflows/app.yml']
   pull_request:
     branches: [main]
-    paths: ['app/**', '.agents/skills/autopilot/scripts/view.html', '.github/workflows/app.yml']
+    paths: ['app/**', '.agents/skills/cletus-orchestration-efficient/scripts/view.html', '.github/workflows/app.yml']
   workflow_dispatch:
 
 permissions:

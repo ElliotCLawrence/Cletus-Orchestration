@@ -1,4 +1,4 @@
-// A local web page for watching and steering autopilot runs. The page itself uses no tokens.
+// A local web page for watching and steering Efficient runs. The page itself uses no tokens.
 // A run opens it automatically. By hand: node view.mjs [project folder ...] [--port 4717] | node view.mjs --demo
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
@@ -74,7 +74,7 @@ export function demoRuns(now = Date.now()) {
       tasks: [
         { id: 'index', title: 'Index recipes by ingredient', risk: 'normal', status: 'passed', builder: 'codex', reviewer: 'claude', models: { builder: 'gpt-6.3-astra', reviewer: 'claude-opus-5-6' }, testFixes: 0, reviewFixes: 1, blockersFound: 1, proof: 'yes', sha: 'b6ba25f0000', startedAt: ago(38), endedAt: ago(29), tokens: tokens(212_000, 104_000), notes: 'The empty-search problem is resolved.\n\nMinor: the index could share its tokenizer with the import screen.' },
         { id: 'import', title: 'Import recipes from a file', risk: 'high', status: 'parked', kind: 'decision', reason: 'BLOCKED: Should an imported recipe replace one with the same name, or be saved as a copy?', builder: 'codex', testFixes: 0, reviewFixes: 0, startedAt: ago(29), endedAt: ago(27), tokens: { builder: { input: 41_000, cached: 30_000, output: 400 } } },
-        { id: 'search', title: 'Search by ingredient', risk: 'normal', status: 'running', step: 'fixing', doing: 'Editing search.ts', stepSince: ago(2), builder: 'codex', models: { builder: 'gpt-6.3-astra' }, testFixes: 1, reviewFixes: 0, startedAt: ago(9), tokens: { builder: { input: 178_000, cached: 160_000, output: 2400 } } },
+        { id: 'search', title: 'Search by ingredient', risk: 'high', status: 'running', step: 'fixing', doing: 'Editing search.ts', stepSince: ago(2), builder: 'codex', models: { tester: 'claude-opus-5-6', builder: 'gpt-6.3-astra' }, testFixes: 1, reviewFixes: 0, startedAt: ago(9), tokens: { builder: { input: 178_000, cached: 160_000, output: 2400 } } },
         { id: 'empty', title: 'Explain an empty result', risk: 'low', after: ['search'], status: 'pending' },
         { id: 'undo', title: 'Undo an import', risk: 'normal', after: ['import'], status: 'blocked' },
       ],
@@ -88,7 +88,7 @@ export function demoRuns(now = Date.now()) {
 }
 
 // ---- which projects to show ----
-// One page shows every project that has used autopilot, so only one viewer is needed.
+// One page shows every project that has used it, so only one viewer is needed.
 const listFile = () => join(homedir(), '.cache', 'herdr-orchestration', 'autopilot-projects.json');
 export function knownProjects() {
   try { return JSON.parse(readFileSync(listFile(), 'utf8')).filter((p) => typeof p === 'string'); } catch { return []; }
@@ -318,13 +318,13 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     const controls = demo ? { read: () => demoRuns(), act() { throw new Refused('This is only a sample, so its buttons do nothing.'); } } : createControls(knownProjects);
     const server = createView(controls, { app: demo ? 'autopilot-demo' : APP, open: openBrowser });
     server.on('error', async (e) => {
-      if (e.code === 'EADDRINUSE' && !demo && await health(port)) { await askToOpen(port); return console.log(`Autopilot view is already running: ${address(port)}`); }
+      if (e.code === 'EADDRINUSE' && !demo && await health(port)) { await askToOpen(port); return console.log(`The progress page is already running: ${address(port)}`); }
       console.error(e.code === 'EADDRINUSE' ? `Port ${port} is in use. Choose another with --port.` : e.message);
       process.exitCode = 2;
     });
     server.listen(port, '127.0.0.1', () => {
       if (!background) openBrowser(server.link());
-      console.log(`Autopilot view: ${address(server.address().port)}  (Ctrl+C to close; this does not stop a run)`);
+      console.log(`Progress page: ${address(server.address().port)}  (Ctrl+C to close; this does not stop a run)`);
     });
     if (!demo) setInterval(() => controls.followUp(), 3000).unref();
     if (background) {

@@ -3,7 +3,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {spawnSync,execFile}=require('node:child_process');
-const base=path.resolve(__dirname,'../.agents/skills/orchestration');
+const base=path.resolve(__dirname,'../.agents/skills/cletus-orchestration-heavy');
 const script=path.join(base,'scripts/instructions.cjs');
 const names=['AGENTS.md','CLAUDE.md','GEMINI.md'];
 function fixture(t){
@@ -41,4 +41,11 @@ test('competing requests create a single selected file exactly once',async t=>{
     [script,root,'--create','AGENTS.md'],{cwd:root}).then(r=>JSON.parse(r.stdout).results[0].status);
   assert.deepEqual((await Promise.all([create(),create()])).sort(),['created','preserved']);
   assert.deepEqual(fs.readdirSync(root),['AGENTS.md']);
+});
+
+test('skill files never send an agent to a skill under its earlier name',()=>{
+  const root=path.resolve(__dirname,'../.agents/skills');
+  const stale=fs.readdirSync(root,{recursive:true}).filter(f=>f.endsWith('.md')).filter(f=>
+    /`(orchestration|autopilot)`|\b[Uu]se (orchestration|autopilot)\b|(?<![-\w])(orchestration|autopilot) skill\b/.test(fs.readFileSync(path.join(root,f),'utf8')));
+  assert.deepEqual(stale,[]);
 });

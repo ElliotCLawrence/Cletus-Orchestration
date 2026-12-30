@@ -3,7 +3,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const https=require('node:https');
 const {execFileSync}=require('node:child_process');
-const prefs=require('../../orchestration/scripts/preferences.cjs');
+const prefs=require('../../cletus-orchestration-heavy/scripts/preferences.cjs');
 const {detect,lookup}=require('./runtime.cjs');
 const {locate}=require('./probe.cjs');
 

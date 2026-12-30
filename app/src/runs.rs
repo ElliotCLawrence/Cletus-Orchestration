@@ -1,4 +1,4 @@
-//! Reads autopilot runs and passes on what the user asks for.
+//! Reads Efficient runs and passes on what the user asks for.
 //! Uses the same files as the skill's web viewer (view.mjs and requests.mjs); keep the two in step.
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
@@ -177,7 +177,7 @@ impl Runs {
         let (id, folder) = (text(run, "id").to_owned(), text(run, "folder").to_owned());
         let file = self.queue_file(&folder, text(run, "name")).filter(|f| Path::new(f).is_file())
             .ok_or("The queue file for this run could not be found. Start it from your agent instead.")?;
-        let runner = read_json(&self.cache.join("autopilot-runner.json")).ok_or("Start one run from your agent first, so that the app knows how to run autopilot.")?;
+        let runner = read_json(&self.cache.join("autopilot-runner.json")).ok_or("Start one run from your agent first, so that the app knows how to run Efficient.")?;
         let output = Self::dir(run).join("page-start.txt");
         let before = text(&run["status"], "updatedAt").to_owned();
         {
@@ -275,7 +275,7 @@ impl Runs {
 fn start_run(runner: &Value, queue: &str, output: &Path, done: Done) -> Result<(), String> {
     let (node, script) = (text(runner, "node"), text(runner, "script"));
     if !Path::new(node).is_file() || !Path::new(script).is_file() {
-        return Err("Autopilot or Node.js has moved. Start one run from your agent, then try again.".into());
+        return Err("The Efficient skill or Node.js has moved. Start one run from your agent, then try again.".into());
     }
     let out = fs::File::create(output).map_err(|e| e.to_string())?;
     let err = out.try_clone().map_err(|e| e.to_string())?;
@@ -285,7 +285,7 @@ fn start_run(runner: &Value, queue: &str, output: &Path, done: Done) -> Result<(
         command.current_dir(home);
     }
     own_group(&mut command);
-    let mut child = command.spawn().map_err(|e| format!("Autopilot could not be started: {e}"))?;
+    let mut child = command.spawn().map_err(|e| format!("The run could not be started: {e}"))?;
     std::thread::spawn(move || done(child.wait().is_ok_and(|s| s.success())));
     Ok(())
 }

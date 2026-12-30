@@ -1,6 +1,6 @@
 'use strict';
 const readline=require('node:readline');
-const prefs=require('./.agents/skills/orchestration/scripts/preferences.cjs');
+const prefs=require('./.agents/skills/cletus-orchestration-heavy/scripts/preferences.cjs');
 const {inspect}=require('./.agents/skills/agent-readiness/scripts/probe.cjs');
 const fs=require('node:fs');
 async function main(args){

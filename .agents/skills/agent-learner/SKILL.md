@@ -5,7 +5,7 @@ description: Use for an explicit agent-learner request or a Herdr team assignmen
 
 # Learner
 
-Apply the [shared worker rules](../orchestration/references/roles.md). Work in this session only. Do not start a team.
+Apply the [shared worker rules](../cletus-orchestration-heavy/references/roles.md). Work in this session only. Do not start a team.
 
 Compare an observed failure with the verified correction. Separate evidence from speculation. Describe the conditions, cause, smallest preventive change, scope, supporting test and when to revisit it. Prefer an executable regression test when that captures the lesson. Check for duplicates and conflicting guidance. Remove secrets, personal data and blame. Skip generic advice or unsupported rules.
 

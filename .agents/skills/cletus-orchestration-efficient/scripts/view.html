@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Autopilot</title>
+<title>Cletus Orchestration Efficient</title>
 <style>
 :root { color-scheme: light; --page: #f9f9f9; --surface: #fff; --ink: #191919; --ink-2: #666; --line: #e7e7e7; --blue: #257de0; --track: #cce3fd; --good: #0aac23; --warn: #fbb315; --bad: #dc3c3d; --act: #1b64be; --error: #b3261e; --wire: #a8a8a8; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --line: #303030; --blue: #338ced; --track: #0e3d7e; --act: #2370cd; --error: #ff9c96; --wire: #6a6a6a; } }
@@ -229,7 +229,8 @@ const when = (at) => { const d = new Date(at); return (d.toDateString() === new 
 
 const LABEL = { passed: 'Passed', parked: 'Needs you', running: 'Working', pending: 'Not started', blocked: 'Held back by an earlier task', skipped: 'Skipped' };
 const WINDOW = { five_hour: '5-hour limit', seven_day: 'Weekly limit' };
-const STEP = { building: 0, fixing: 0, testing: 1, reviewing: 2 };
+const STEP = { 'writing tests': 0, 'trying the tests': 0, building: 1, fixing: 1, testing: 2, reviewing: 3 };
+const ROLE = { tester: 'Tester tokens', builder: 'Builder tokens', reviewer: 'Reviewer tokens' };
 const isActive = (r) => ['running', 'waiting'].includes(r.status.state) && !r.interrupted;
 const asked = (r, action, task) => r.requests.some((x) => x.action === action && (task === undefined || x.task === task));
 function stateText(run) {
@@ -250,12 +251,13 @@ const total = (tasks) => { const sum = { input: 0, cached: 0, output: 0 }; for (
 function taskRow(run, t) {
   const live = t.status === 'running' && !run.interrupted;
   const facts = [], add = (k, v) => v && facts.push(el('dt', {}, k), el('dd', {}, v));
+  add('Tests by', t.models?.tester && who('Claude', t.models.tester));
   add('Built by', who(HOST[t.builder], t.models?.builder));
   add('Reviewed by', who(HOST[t.reviewer], t.models?.reviewer));
   if (t.testFixes || t.reviewFixes) add('Fixes', [t.testFixes && t.testFixes + ' after tests', t.reviewFixes && t.reviewFixes + ' after review'].filter(Boolean).join(', '));
   if (t.proof) add('Test proof', { yes: 'New tests fail on the old code', no: 'New tests also pass on the old code', none: 'No test changed' }[t.proof]);
   if (t.startedAt && t.endedAt && t.status !== 'running') add('Took', span(new Date(t.endedAt) - new Date(t.startedAt)));
-  for (const [role, u] of Object.entries(t.tokens ?? {})) add(role === 'builder' ? 'Builder tokens' : 'Reviewer tokens', big(u.input) + ' in (' + big(u.cached) + ' cached), ' + big(u.output) + ' out');
+  for (const [role, u] of Object.entries(t.tokens ?? {})) add(ROLE[role] ?? role, big(u.input) + ' in (' + big(u.cached) + ' cached), ' + big(u.output) + ' out');
   add('Commit', t.sha?.slice(0, 7));
   add('Risk', { low: 'Low', normal: 'Normal', high: 'High' }[t.risk]);
   add('Needs first', (t.after ?? []).map((id) => run.status.tasks.find((x) => x.id === id)?.title ?? id).join(', '));
@@ -264,7 +266,7 @@ function taskRow(run, t) {
     el('summary', { 'data-key': key }, icon(t.status),
       el('div', {}, el('h3', {}, t.title),
         live && t.doing && el('p', { class: 'small muted' }, t.doing),
-        live && t.step in STEP && el('ol', { class: 'steps' }, [t.step === 'fixing' ? 'Fix' : 'Build', 'Test', 'Review'].map((x, i) => el('li', { 'aria-current': STEP[t.step] === i && 'step' }, x)))),
+        live && t.step in STEP && el('ol', { class: 'steps' }, [t.models?.tester && 'Write tests', t.step === 'fixing' ? 'Fix' : 'Build', 'Test', 'Review'].map((x, i) => x && el('li', { 'aria-current': STEP[t.step] === i && 'step' }, x)))),
       el('div', { class: 'right small muted' }, el('div', {}, asked(run, 'skip', t.id) ? 'Will be skipped' : asked(run, 'retry', t.id) ? 'Will try again' : t.status === 'running' && !live ? 'Interrupted' : LABEL[t.status] ?? t.status), live && t.stepSince && ticking(t.stepSince, 'this step: '))),
     el('div', { class: 'body small' }, el('dl', {}, facts), t.notes && el('div', { class: 'notes' }, el('h3', {}, 'Reviewer notes'), t.notes.replaceAll('**', '')),
       key && t.status === 'pending' && !asked(run, 'skip', t.id) && el('div', { class: 'actions' }, button('Skip this task', 'skip|' + t.id, () => act(run, 'skip', { task: t.id }))),
@@ -344,15 +346,16 @@ function runTree(run) {
     const at = STEP[t.step] ?? -1, side = (i) => i === at ? 'running' : i < at ? 'passed' : 'pending';
     const says = (i, now, before, after) => i === at ? t.doing ?? now : i < at ? before : after;
     return [
-      node(side(0), 'Builder', who(HOST[t.builder], t.models?.builder), says(0, t.step === 'fixing' ? 'Fixing problems' : 'Working', 'Done for now', 'Not started')),
-      node(side(1), 'Tests', 'No model', says(1, 'Running', 'Passed', 'Waiting for the builder')),
-      node(side(2), 'Reviewer', at === 2 ? who(HOST[t.reviewer], t.models?.reviewer) : 'Chosen when the tests pass', says(2, 'Reading the change', 'Done', 'Waiting for the tests')),
+      ...(t.models?.tester ? [node(side(0), 'Tester', who('Claude', t.models.tester), says(0, 'Writing tests from the brief', 'Tests written and locked', 'Not started'))] : []),
+      node(side(1), 'Builder', at === 0 ? 'Starts when the tests are written' : who(HOST[t.builder], t.models?.builder), says(1, t.step === 'fixing' ? 'Fixing problems' : 'Working', 'Done for now', 'Not started')),
+      node(side(2), 'Tests', 'No model', says(2, 'Running', 'Passed', 'Waiting for the builder')),
+      node(side(3), 'Reviewer', at === 3 ? who(HOST[t.reviewer], t.models?.reviewer) : 'Chosen when the tests pass', says(3, 'Reading the change', 'Done', 'Waiting for the tests')),
     ];
   };
-  return node(on ? 'running' : by('parked').length ? 'parked' : s.state === 'finished' ? 'passed' : 'pending', s.name, 'Autopilot script · no model', stateText(run), [
+  return node(on ? 'running' : by('parked').length ? 'parked' : s.state === 'finished' ? 'passed' : 'pending', s.name, 'Efficient script · no model', stateText(run), [
     ...count(by('passed'), 'passed', 'passed'),
     ...by('parked').map((t) => node('parked', t.title, who(HOST[t.builder], t.models?.builder), asked(run, 'retry', t.id) ? 'Will try again' : 'Needs you: click to answer', [], { id: 'task|' + t.id, go: () => { focusOn('answer|' + t.id) || focusOn('need|' + t.id); } })),
-    ...by('running').map((t) => node(on ? 'running' : 'pending', t.title, '', on ? { building: 'Being built', fixing: 'Being fixed', testing: 'Being tested', reviewing: 'Being reviewed' }[t.step] ?? 'Starting' : 'Interrupted', on ? crew(t) : [])),
+    ...by('running').map((t) => node(on ? 'running' : 'pending', t.title, '', on ? { 'writing tests': 'Tests being written', 'trying the tests': 'Tests being written', building: 'Being built', fixing: 'Being fixed', testing: 'Being tested', reviewing: 'Being reviewed' }[t.step] ?? 'Starting' : 'Interrupted', on ? crew(t) : [])),
     ...count(by('pending'), 'pending', 'not started'),
     ...count(by('blocked', 'skipped'), 'blocked', 'held back or skipped'),
   ]);
@@ -449,10 +452,10 @@ function render() {
   let run = runs.find((r) => r.id === chosen);
   if (!run || (!picked && !isActive(run))) run = runs[0];
   chosen = run?.id ?? '';
-  if (!run) return paint(el('h1', {}, 'No autopilot runs yet'), el('p', { class: 'state muted' }, 'Ask Codex, Claude Code or Gemini (Antigravity) to “use autopilot” in a project, and the run will show up here.'), el('div', { class: 'first' }, attention(), agents && mapView(), usageBox()));
+  if (!run) return paint(el('h1', {}, 'No Efficient runs yet'), el('p', { class: 'state muted' }, 'Ask Codex, Claude Code or Gemini (Antigravity) to “use efficient orchestration” in a project, and the run will show up here.'), el('div', { class: 'first' }, attention(), agents && mapView(), usageBox()));
   const s = run.status, tasks = s.tasks;
   const done = tasks.filter((t) => t.status === 'passed').length, sum = total(tasks);
-  document.title = `${done}/${tasks.length} ${s.name} · Autopilot`;
+  document.title = `${done}/${tasks.length} ${s.name} · Efficient`;
   const text = stateText(run);
   const now = `${s.name}: ${text}. ${done} of ${tasks.length} tasks passed.`;
   if (now !== said) live.textContent = said = now;

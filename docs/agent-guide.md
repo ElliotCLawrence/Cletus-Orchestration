@@ -10,9 +10,10 @@ This checkout distributes reusable skills for Codex, Claude Code and Antigravity
 
 ## Choosing a workflow
 
-- Answer ordinary questions directly. For a single named role use its [worker skill](../.agents/skills/orchestration/references/roles.md) in this session.
-- For coordinated work use [orchestration](../.agents/skills/orchestration/SKILL.md). Follow the user's activation settings. By default ask before recruiting unless already requested. For new projects confirm the location first and offer [project instructions](../.agents/skills/orchestration/references/project-instructions.md).
-- For “Where did we leave off?” stay read-only. Check any local `.orchestration/CURRENT.md`, plan, technical design, decisions and `run.json` against available Git history and working changes. Report progress, blockers, unknowns and the next safe step. Missing project records are normal in a fresh clone. For an actual takeover follow [continuity](../.agents/skills/orchestration/references/continuity.md) and verify ownership before acting.
+- Answer ordinary questions directly. For a single named role use its [worker skill](../.agents/skills/cletus-orchestration-heavy/references/roles.md) in this session.
+- There are two flows. Suggest Efficient, the [cletus-orchestration-efficient](../.agents/skills/cletus-orchestration-efficient/SKILL.md) skill, for clear everyday tasks. Suggest Heavy, the cletus-orchestration-heavy skill, for unknown work that needs deep design, and say that it costs more. The user chooses.
+- For Heavy use [cletus-orchestration-heavy](../.agents/skills/cletus-orchestration-heavy/SKILL.md). Follow the user's activation settings. By default ask before recruiting unless already requested. For new projects confirm the location first and offer [project instructions](../.agents/skills/cletus-orchestration-heavy/references/project-instructions.md).
+- For “Where did we leave off?” stay read-only. Check any local `.orchestration/CURRENT.md`, plan, technical design, decisions and `run.json` against available Git history and working changes. Report progress, blockers, unknowns and the next safe step. Missing project records are normal in a fresh clone. For an actual takeover follow [continuity](../.agents/skills/cletus-orchestration-heavy/references/continuity.md) and verify ownership before acting.
 
 Follow [Git privacy checks](../.agents/skills/agent-release/references/privacy.md) before committing or pushing. Keep publication audits read-only. Ask for explicit confirmation before changing visibility.
 

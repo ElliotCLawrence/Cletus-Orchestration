@@ -136,7 +136,7 @@ function plan(request, p = policy, now = Date.now(), prefs = settings.read()) {
       continue;
     }
     const {key,h,id,live} = best;
-    assignments.push({role,skill:['orchestrator','task-manager'].includes(role)?'orchestration':'agent-'+(panel?'reviewer':role),freshSession:review || panel,
+    assignments.push({role,skill:['orchestrator','task-manager'].includes(role)?'cletus-orchestration-heavy':'agent-'+(panel?'reviewer':role),freshSession:review || panel,
       wave:dispatch.slots ? 1+Math.floor(assignments.length/dispatch.slots) : null,host:h,model:id,effort,quota:live.quota || 'unknown',
       basis:adaptive && key === prefer ? 'verified preference' : 'role order after constraints',
       args:argsFor(h,id,effort)});

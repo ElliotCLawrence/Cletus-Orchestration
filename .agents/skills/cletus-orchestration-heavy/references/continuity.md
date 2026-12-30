@@ -38,7 +38,7 @@ Apply the planner's usage actions using the active profile. At checkpoint or wor
 
 ## Commands and ownership
 
-From the installed orchestration skill directory, substitute absolute paths. Initialize once only for an approved project. For existing v2 workspaces without handoffs, start with a verified owner checkpoint. Never initialize a second ledger for the same project.
+From the installed cletus-orchestration-heavy skill directory, substitute absolute paths. Initialize once only for an approved project. For existing v2 workspaces without handoffs, start with a verified owner checkpoint. Never initialize a second ledger for the same project.
 
 ```sh
 node scripts/workspace.cjs init ROOT
@@ -67,4 +67,4 @@ Fill the template in a private UTF-8 JSON file with a unique filename under the 
 
 ## Resume from another client
 
-> Use orchestration in this project. Read .orchestration/CURRENT.md and check handoff status, the plan of record, technical design, decisions, live agents and Git changes. Summarize the next safe step. Take over only after verifying ownership and authorization. Preserve existing approvals and outstanding reviews.
+> Use heavy orchestration in this project. Read .orchestration/CURRENT.md and check handoff status, the plan of record, technical design, decisions, live agents and Git changes. Summarize the next safe step. Take over only after verifying ownership and authorization. Preserve existing approvals and outstanding reviews.

@@ -6,10 +6,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { listRequests } from '../.agents/skills/autopilot/scripts/requests.mjs';
-import { createControls, createView, demoRuns, readRuns, rememberQueue, showView } from '../.agents/skills/autopilot/scripts/view.mjs';
+import { listRequests } from '../.agents/skills/cletus-orchestration-efficient/scripts/requests.mjs';
+import { createControls, createView, demoRuns, readRuns, rememberQueue, showView } from '../.agents/skills/cletus-orchestration-efficient/scripts/view.mjs';
 
-const script = fileURLToPath(new URL('../.agents/skills/autopilot/scripts/view.mjs', import.meta.url));
+const script = fileURLToPath(new URL('../.agents/skills/cletus-orchestration-efficient/scripts/view.mjs', import.meta.url));
 
 function project(t, { state = 'running', pid = 42 } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'autopilot-view-'));

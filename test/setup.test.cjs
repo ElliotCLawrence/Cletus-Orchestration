@@ -34,7 +34,7 @@ test('preview, fresh install and re-run from a home with spaces',t=>{
     const check=run(path.join(home,folder,'agent-readiness/scripts/client.cjs'),host);
     assert.equal(check.status,0,check.stderr);
     assert.equal(JSON.parse(check.stdout).profile,'SELECTED');
-    for(const name of ['herdr', 'orchestration', 'agent-readiness', 'agent-setup', 'herdr-core', 'herdr-app', 'agent-designer', 'agent-builder', 'agent-reviewer', 'agent-tester', 'agent-learner', 'agent-release', 'autopilot']) {
+    for(const name of ['herdr', 'cletus-orchestration-heavy', 'agent-readiness', 'agent-setup', 'herdr-core', 'herdr-app', 'agent-designer', 'agent-builder', 'agent-reviewer', 'agent-tester', 'agent-learner', 'agent-release', 'cletus-orchestration-efficient']) {
       assert(fs.existsSync(path.join(home,folder,name,'SKILL.md')));
     }
   }
@@ -46,7 +46,7 @@ test('preview, fresh install and re-run from a home with spaces',t=>{
 
 test('setup restricts the diagnostic checklist to selected clients',t=>{
   const {home,run}=envForTest(t);
-  const prefs=require('../.agents/skills/orchestration/scripts/preferences.cjs');
+  const prefs=require('../.agents/skills/cletus-orchestration-heavy/scripts/preferences.cjs');
   prefs.save({...prefs.defaults,platforms:['claude'],codeReview:'independent'},home);
   const preview=run('setup.cjs');
   assert.equal(preview.status,0,preview.stderr);
@@ -75,8 +75,8 @@ test('older two-skill installation upgrades without replacing unrelated data',t=
   fs.cpSync(path.join(__dirname,'../.agents'),path.join(old,'.agents'),{recursive:true});
   const previous=path.join(old,'sync.cjs');
   fs.writeFileSync(previous,fs.readFileSync(previous,'utf8').replace(/^const skills = .*;$/m,
-    "const skills = ['herdr', 'orchestration'];"));
-  fs.appendFileSync(path.join(old,'.agents/skills/orchestration/SKILL.md'),'\nEarlier edition');
+    "const skills = ['herdr', 'cletus-orchestration-heavy'];"));
+  fs.appendFileSync(path.join(old,'.agents/skills/cletus-orchestration-heavy/SKILL.md'),'\nEarlier edition');
   assert.equal(run(previous).status,0);
   fs.writeFileSync(path.join(home,'.claude/skills/unrelated.txt'),'preserve');
   const preview=run('sync.cjs','--check');
