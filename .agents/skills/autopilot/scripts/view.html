@@ -452,7 +452,7 @@ function render() {
   let run = runs.find((r) => r.id === chosen);
   if (!run || (!picked && !isActive(run))) run = runs[0];
   chosen = run?.id ?? '';
-  if (!run) return paint(el('h1', {}, 'No autopilot runs yet'), el('p', { class: 'state muted' }, 'Ask Codex, Claude Code or Gemini (Antigravity) to “use autopilot” in a project, and the run will show up here.'), el('div', { class: 'first' }, attention(), agents && mapView(), usageBox()));
+  if (!run) return paint(el('h1', {}, 'No Efficient runs yet'), el('p', { class: 'state muted' }, 'Ask Codex, Claude Code or Gemini (Antigravity) to “use autopilot” in a project, and the run will show up here.'), el('div', { class: 'first' }, attention(), agents && mapView(), usageBox()));
   const s = run.status, tasks = s.tasks;
   const done = tasks.filter((t) => t.status === 'passed').length, sum = total(tasks);
   document.title = `${done}/${tasks.length} ${s.name} · Autopilot`;

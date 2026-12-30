@@ -2,14 +2,17 @@
 
 [![CI](https://github.com/ElliotCLawrence/Cletus-Orchestration-Suite/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ElliotCLawrence/Cletus-Orchestration-Suite/actions/workflows/ci.yml)
 
-Skills and a desktop app that let **Codex, Claude Code and Google Antigravity (Gemini)** work on one software project together. One AI builds, a different one reviews, and you make the decisions.
+A desktop app and a set of skills that let **Codex, Claude Code and Google Antigravity (Gemini)** work on one software project together. One AI builds, a different one reviews, and you make the decisions.
+
+- **The companion app** shows what every agent is doing and lets you answer the ones that need you.
+- **Efficient** and **Heavy** are two ways to run the work. Efficient suits everyday tasks. Heavy suits work that still needs figuring out.
 
 > [!WARNING]
 > **This is a work in progress.** It is a personal project that changes often, and commands and settings may change without notice. See [what works and what doesn't yet](#project-status) before you rely on it.
 
-<img src="docs/app-map.png" width="760" alt="The app's map with sample data. An autopilot run branches into five tasks, and the task in progress branches into its builder, tests and reviewer. Below it are three Herdr agents. A task and an agent that need an answer are yellow, and an idle agent has a dashed outline.">
+<img src="docs/app-map.png" width="760" alt="The app's map with sample data. An Efficient run branches into five tasks, and the task in progress branches into its tester, builder, tests and reviewer. Below it are three Herdr agents. A task and an agent that need an answer are yellow, and an idle agent has a dashed outline.">
 
-*The app's map view, with sample data. Yellow means something is waiting for you.*
+*The companion app's map, with sample data. Yellow means something is waiting for you.*
 
 ## What it's for
 
@@ -22,32 +25,50 @@ Use it when you already have subscriptions to two or more of these AI coding too
 
 It isn't meant for quick edits, where one agent is faster and cheaper. It also doesn't replace your own review or your repository's protections.
 
-## How it fits together
+## Two flows, one app
+
+| | Efficient | Heavy |
+| --- | --- | --- |
+| **Best for** | Everyday, repeatable work: bug fixes, small features, tests, cleanup | Unknown or changing work: new projects, big features, anything that needs a deep design first |
+| **Who coordinates** | A script, which uses no tokens | A lead agent, which uses tokens the whole time |
+| **Your part** | Approve one plan, then answer only what gets stuck | Discuss the design and steer as it goes |
+| **Cost** | Lower | Can get expensive, especially on long projects |
+| **What you say** | "Use autopilot to fix these four bugs." | "Use orchestration to start a recipe app." |
+| **Skill** | [`autopilot`](.agents/skills/autopilot/SKILL.md) | [`orchestration`](.agents/skills/orchestration/SKILL.md) |
+
+**Not sure? Start with Efficient** if you can write down what "done" looks like for each task. If you can't yet, use Heavy to work that out. Once the work is a list of clear tasks, ask to continue with Efficient.
 
 ```mermaid
 flowchart TD
-    You([You]) -->|"Use autopilot to..."| Auto["Autopilot<br/>a script runs a queue of tasks"]
-    You -->|"Use orchestration to..."| Team["Team<br/>a lead agent runs workers in Herdr"]
-    Auto --> Work["One AI builds, tests run,<br/>a different AI reviews"]
-    Team --> Work
+    You([You]) -->|"clear, everyday tasks"| Eff["Efficient<br/>a script runs a queue of tasks"]
+    You -->|"unknowns, deep design"| Heavy["Heavy<br/>a lead agent runs a team in Herdr"]
+    Eff --> Work["One AI builds, tests run,<br/>a different AI reviews"]
+    Heavy --> Work
     Work --> Local["Finished work stays on your computer<br/>until you approve merging or pushing"]
-    App["Desktop app"] -.->|"shows progress, sends your answers"| Auto
-    App -.->|"shows agents, sends your answers"| Team
+    App["Companion app"] -.->|"shows runs, sends your answers"| Eff
+    App -.->|"shows agents, sends your answers"| Heavy
 ```
 
-There are three ways to use it:
+For a single job, you can also call one role directly, such as "Use agent-reviewer to check the current diff."
 
-| | Good for | What you say |
-| --- | --- | --- |
-| **Autopilot** | A list of clear tasks that can run while you're away. A script coordinates, so no tokens are spent on waiting. | "Use autopilot to fix these four bugs." |
-| **Team** | New projects and big features that need design discussion. A lead agent coordinates, which uses more tokens. | "Use orchestration to start a recipe app." |
-| **One role** | A single job, such as an independent review. | "Use agent-reviewer to check the current diff." |
+## The companion app
 
-The desktop app is optional. It brings autopilot runs and the agents you have open in [Herdr](https://herdr.dev/) into one window.
+The [Cletus Orchestration app](app/README.md) is a window and tray icon that shows what is going on in both flows. It uses no tokens itself.
+
+- **See the work.** The map draws each run, its tasks and the agents on them, with the model each one is using.
+- **See your agents.** Agents open in [Herdr](https://herdr.dev/), which the Heavy flow uses, show as working, idle or stuck.
+- **Answer from one place.** You get a notification when something needs you. Reply there, or jump to the agent's terminal.
+- **Watch your limits.** It shows how much of each subscription you have used.
+
+<img src="docs/app-answer.png" width="620" alt="The app with sample data. Under Needs you, a Codex agent asks to run a command, with buttons for the keys that answer it, and an Efficient task asks a question with a box for the answer. Below them, an idle agent has a message box.">
+
+*Answering a stuck agent and a stuck task, and messaging an idle agent, with sample data.*
+
+The app is optional. Without it, Efficient runs open the same page in your browser. The Heavy flow's plan and tickets are not in the app yet. For those, ask the lead or use the [team dashboard](#team-dashboard).
 
 ## Get started
 
-You need Git, [Node.js 24](https://nodejs.org/) and at least one of the three AI tools, signed in. Autopilot needs both Codex and Claude Code. Team mode needs Herdr.
+You need Git, [Node.js 24](https://nodejs.org/) and at least one of the three AI tools, signed in. Efficient needs both Codex and Claude Code. Heavy needs Herdr.
 
 ```sh
 git clone https://github.com/ElliotCLawrence/Cletus-Orchestration-Suite.git
@@ -62,11 +83,11 @@ Open a new chat in your AI tool, inside a project, and try one of the prompts ab
 node .agents/skills/autopilot/scripts/view.mjs --demo
 ```
 
-[More on setup](#set-up-a-new-computer) · [Building the desktop app](app/README.md#build)
+[More on setup](#set-up-a-new-computer) · [Building the companion app](app/README.md#build)
 
-## Autopilot
+## Efficient
 
-Ask "Use autopilot to ..." and approve one plan. For each task, a script then:
+This is the `autopilot` skill. Ask "Use autopilot to ..." and approve one plan. For each task, a script then:
 
 1. Has one AI build it in a separate copy of the project.
 2. Runs your tests in a sandbox and saves a local commit.
@@ -89,30 +110,25 @@ node .agents/skills/autopilot/scripts/view.mjs "/path/to/project"
 
 See [the autopilot skill](.agents/skills/autopilot/SKILL.md) for its settings and limits.
 
-## Desktop app
+## Heavy
 
-The [desktop app](app/README.md) shows the same page and adds a tray icon, notifications, your Herdr agents and how much of each subscription you have used. When an agent is stuck or has finished, you can reply here or jump to its terminal.
-
-<img src="docs/app-answer.png" width="620" alt="The app with sample data. Under Needs you, a Codex agent asks to run a command, with buttons for the keys that answer it, and an autopilot task asks a question with a box for the answer. Below them, an idle agent has a message box.">
-
-*Answering a stuck agent and a stuck task, and messaging an idle agent, with sample data.*
-
-## Team mode
-
-A lead agent runs a team in Herdr. By default, the team reviews one technical design from three perspectives, has each patch reviewed by a different platform and brings release decisions back to you.
+This is the `orchestration` skill. A lead agent runs a team in Herdr, which suits work where the plan will change as you learn more. By default, the team reviews one technical design from three perspectives, has each patch reviewed by a different platform and brings release decisions back to you.
 
 <img src="docs/how-my-ai-team-works.png" width="460" alt="A person asks for a recipe app. One AI coordinates design, building and testing. A shared notebook lets another AI pick up the work when the first reaches its usage limit.">
 
 The shared notebook in the comic is a set of local project files. When checkpoints are enabled, the team records the plan, completed work and next steps. If the lead reaches its usage limit, you can approve a new lead to pick up where it left off.
+
+The lead keeps reading and coordinating for as long as the project runs, so this flow can get expensive. To keep that down, use it for the design and the unclear parts, then hand clear tasks to Efficient. Making this flow cheaper is a next step.
 
 ## Project status
 
 | Part | Status |
 | --- | --- |
 | Skills and setup | In use on Windows. Automated tests also run on macOS and Linux. |
-| Autopilot | Tried on small tasks, including four in a row on a real project. Long runs on large projects have not been proven yet. |
-| Gemini in autopilot | Can start a run and review. It never builds, and never reviews high-risk tasks. |
-| Desktop app | Tried by hand on Windows only. It builds on macOS and Linux. There are no downloads yet, so you build it yourself, and the installers are not signed. |
+| Efficient (`autopilot`) | Used on a real project, up to six tasks in a row over about an hour. Not yet proven on large codebases. The separate tester is new and has only been tried on a tiny project. |
+| Heavy (`orchestration`) | Used on a real project. Its cost depends a lot on the length of the project and has not been measured. |
+| Gemini in Efficient | Can start a run and review. It never builds, and never reviews high-risk tasks. |
+| Companion app | Tried by hand on Windows only. It builds on macOS and Linux. There are no downloads yet, so you build it yourself, and the installers are not signed. |
 | Answering agents from the app | New. Tried with a stand-in agent, not yet with a real Codex or Claude question. Agents on other computers are view only. |
 
 Found a problem? [Open an issue](https://github.com/ElliotCLawrence/Cletus-Orchestration-Suite/issues).
@@ -128,8 +144,8 @@ This repository contains 13 portable Agent Skills. The six workers at the end ca
 | [herdr-core](.agents/skills/herdr-core/SKILL.md) | Desktop and standalone Core workers through hc. |
 | [herdr-app](.agents/skills/herdr-app/SKILL.md) | Visible spaces, tabs, panes and focus when requested. |
 | [herdr](.agents/skills/herdr/SKILL.md) | Herdr's official instructions for working with panes, agents, prompts, and agent state. |
-| [autopilot](.agents/skills/autopilot/SKILL.md) | Runs a queue of tasks unattended, with a script instead of a lead agent. |
-| [orchestration](.agents/skills/orchestration/SKILL.md) | The team's roles, approval rules, handoffs, and verification process. |
+| [autopilot](.agents/skills/autopilot/SKILL.md) | The **Efficient** flow. A script runs a queue of tasks unattended. |
+| [orchestration](.agents/skills/orchestration/SKILL.md) | The **Heavy** flow. A lead agent runs a team, with roles, approval rules, handoffs and checks. |
 | [agent-readiness](.agents/skills/agent-readiness/SKILL.md) | Checks skills, local Git, permissions and team readiness without launching workers. |
 | [agent-setup](.agents/skills/agent-setup/SKILL.md) | Guides a fresh install or repair and verifies the result. |
 | [agent-designer](.agents/skills/agent-designer/SKILL.md) | Write a technical design and testing plan. |

@@ -1,6 +1,6 @@
 # Cletus Orchestration desktop app
 
-A window and tray icon for watching and steering [autopilot](../.agents/skills/autopilot/SKILL.md) runs. It also shows the agents open in Herdr, if Herdr Core is running, and lets you answer them. The app itself uses no tokens.
+The companion app for both flows in this suite: a window and tray icon for watching and steering [Efficient runs](../.agents/skills/autopilot/SKILL.md) (autopilot). It also shows the agents open in Herdr, which the [Heavy flow](../.agents/skills/orchestration/SKILL.md) uses, if Herdr Core is running, and lets you answer them. The app itself uses no tokens.
 
 - **Usage:** how much of your Claude, Codex or Antigravity limits is used, for each platform with an agent open on this computer or a run under way. Checked every five minutes while the window is open. This uses no tokens.
 - **Runs:** progress, usage limits and stuck tasks. Answer a task, pause, stop, resume or skip.

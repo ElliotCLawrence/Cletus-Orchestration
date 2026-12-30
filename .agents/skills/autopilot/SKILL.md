@@ -1,19 +1,20 @@
 ---
 name: autopilot
-description: Plans a goal as a queue of small tasks, then runs the queue unattended with a script that builds, tests, commits locally and gets an independent review for each task. Use when the user asks for autopilot, an unattended or overnight run, a task queue, or to resume, check or retry one. Not for a single quick edit or for Herdr team orchestration.
+description: The Efficient orchestration flow, for clear everyday tasks. Plans a goal as a queue of small tasks, then runs the queue unattended with a script that builds, tests, commits locally and gets an independent review for each task. Use when the user asks for autopilot, Efficient or efficient orchestration, an unattended or overnight run, a task queue, or to resume, check or retry one. Not for a single quick edit, or for the Heavy flow with a Herdr team (orchestration).
 ---
 
-# Autopilot
+# Autopilot (the Efficient flow)
 
 You plan and write briefs. [run.mjs](scripts/run.mjs) does the coordinating without a model: Codex builds, Claude reviews (or the reverse when one is near its usage limit, with Gemini as a backup reviewer), and problems are parked for the user. Do not start other agents, relay messages between them or poll the run.
 
 ## 1. Plan
 
-1. Read the code each task touches. Check that old findings and notes are still true, and look for local `autopilot/*` branches that already hold some of the work.
-2. Settle product questions with the user now, in one batch. The builder cannot ask later.
-3. For a new system or a choice that is costly to undo, write a one or two page design and run `--design` on it once. Fix the blockers. For a new system or a new screen, follow the agent-designer skill yourself for that design and show it to the user. Skip all this for ordinary changes.
-4. Split the work into tasks that each make sense alone, usually under about 300 changed lines. Order them so that each builds on the last.
-5. Show the user the task list, the risks and anything in the queue that loosens a limit. Get one approval for the whole queue, from the user directly. If another agent passes one on, ask the user to confirm it here.
+1. Check that this is the right flow. If the user cannot yet say what done looks like, or the work needs a deep design with a lot of discussion, suggest the Heavy flow (the orchestration skill) for that part and say that it costs more. Let the user choose.
+2. Read the code each task touches. Check that old findings and notes are still true, and look for local `autopilot/*` branches that already hold some of the work.
+3. Settle product questions with the user now, in one batch. The builder cannot ask later.
+4. For a new system or a choice that is costly to undo, write a one or two page design and run `--design` on it once. Fix the blockers. For a new system or a new screen, follow the agent-designer skill yourself for that design and show it to the user. Skip all this for ordinary changes.
+5. Split the work into tasks that each make sense alone, usually under about 300 changed lines. Order them so that each builds on the last.
+6. Show the user the task list, the risks and anything in the queue that loosens a limit. Get one approval for the whole queue, from the user directly. If another agent passes one on, ask the user to confirm it here.
 
 A brief states the problem, the required behaviour, what must stay the same, what is out of scope and which test should fail today. Name the relevant files. The brief is the reviewer's checklist too.
 

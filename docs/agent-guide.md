@@ -11,7 +11,8 @@ This checkout distributes reusable skills for Codex, Claude Code and Antigravity
 ## Choosing a workflow
 
 - Answer ordinary questions directly. For a single named role use its [worker skill](../.agents/skills/orchestration/references/roles.md) in this session.
-- For coordinated work use [orchestration](../.agents/skills/orchestration/SKILL.md). Follow the user's activation settings. By default ask before recruiting unless already requested. For new projects confirm the location first and offer [project instructions](../.agents/skills/orchestration/references/project-instructions.md).
+- There are two flows. Suggest Efficient, the [autopilot](../.agents/skills/autopilot/SKILL.md) skill, for clear everyday tasks. Suggest Heavy, the orchestration skill, for unknown work that needs deep design, and say that it costs more. The user chooses.
+- For the Heavy flow use [orchestration](../.agents/skills/orchestration/SKILL.md). Follow the user's activation settings. By default ask before recruiting unless already requested. For new projects confirm the location first and offer [project instructions](../.agents/skills/orchestration/references/project-instructions.md).
 - For “Where did we leave off?” stay read-only. Check any local `.orchestration/CURRENT.md`, plan, technical design, decisions and `run.json` against available Git history and working changes. Report progress, blockers, unknowns and the next safe step. Missing project records are normal in a fresh clone. For an actual takeover follow [continuity](../.agents/skills/orchestration/references/continuity.md) and verify ownership before acting.
 
 Follow [Git privacy checks](../.agents/skills/agent-release/references/privacy.md) before committing or pushing. Keep publication audits read-only. Ask for explicit confirmation before changing visibility.

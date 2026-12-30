@@ -1,9 +1,9 @@
 ---
 name: orchestration
-description: Coordinates software projects across Codex, Claude Code and Google Antigravity, routes direct assignments to individual role skills. Use for explicit team orchestration, project recovery or orchestrator transfer, Herdr project delegation or a role assignment under this workflow. Ordinary coding, design or review requests alone do not trigger it.
+description: The Heavy orchestration flow, for unknown work that needs deep design. Coordinates software projects across Codex, Claude Code and Google Antigravity, routes direct assignments to individual role skills. Use for explicit team, Heavy or heavy orchestration, project recovery or orchestrator transfer, Herdr project delegation or a role assignment under this workflow. Ordinary coding, design or review requests alone do not trigger it. For Efficient or efficient orchestration use autopilot.
 ---
 
-# Orchestration
+# Orchestration (the Heavy flow)
 
 First determine the assignment. A named worker performs only its assigned role and returns to the lead. A request to plan, critique or simulate a team stays in that mode. For a team task, the receiving session leads unless the user designated another lead. Keep one project-level head orchestrator (head manager) per run; never start a second project orchestrator or duplicate project ownership.
 
@@ -25,7 +25,7 @@ Once the new root is ready, [offer portable project instructions](references/pro
 
 For a Herdr team run, follow [readiness before dispatch](references/herdr.md#readiness-before-dispatch) in the lead's own shell once the project root is confirmed. Run the installed `agent-readiness/scripts/client.cjs` with the current host name (`codex`, `claude` or `agy`) from that root. Read the report before launching workers. Repeat after an environment change. Skip the write probe for read-only requests.
 
-Read the [personal profile and run rules](references/profile.md) before recruitment. Direct role requests load just the [assigned skill](references/roles.md) and shared worker rules. Ordinary questions and solo tasks need no workers. For an eligible task, default to asking once before delegation. Explain the scope, expected workers and review rounds, usage uncertainty and cheaper option. Respect explicit requests and narrower budgets. If the work is already a list of clear, separately testable tasks, suggest the autopilot skill as the cheaper option: a script runs the queue, so no lead spends tokens. Use it only if the user chooses it, and never give a team and an autopilot queue the same work. No slots means no launches. Do not silently increase scope, worker limits or effort. Solo cannot claim independent verification.
+Read the [personal profile and run rules](references/profile.md) before recruitment. Direct role requests load just the [assigned skill](references/roles.md) and shared worker rules. Ordinary questions and solo tasks need no workers. For an eligible task, default to asking once before delegation. Explain the scope, expected workers and review rounds, usage uncertainty and cheaper option. Respect explicit requests and narrower budgets. If the work is already a list of clear, separately testable tasks, suggest the Efficient flow (the autopilot skill) as the cheaper option: a script runs the queue, so no lead spends tokens. Use it only if the user chooses it, and never give a team and an autopilot queue the same work. No slots means no launches. Do not silently increase scope, worker limits or effort. Solo cannot claim independent verification.
 
 ## Project dashboard
 
