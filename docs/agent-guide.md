@@ -4,9 +4,9 @@ This checkout distributes reusable skills for Codex, Claude Code and Antigravity
 
 ## First use
 
-1. For setup, follow [agent-setup](../.agents/skills/agent-setup/SKILL.md). If a client cannot discover a skill yet, read the linked file directly. Use Node.js 18 or later. Run `node configure.cjs --show` and `node setup.cjs` for a read-only preview.
+1. For setup, follow [agent-setup](../.agents/skills/agent-setup/SKILL.md). If a client cannot discover a skill yet, read the linked file directly. Use Node.js 24 or later for Efficient, or 18 for everything else. Run `node configure.cjs --show` and `node setup.cjs` for a read-only preview.
 2. For setup use `node setup.cjs --install`. Confirm the first-run wizard choices including Git privacy. Keep existing preferences unless asked to reconfigure. This installs missing skills. Keep existing edits.
-3. Verify with `node sync.cjs --check`. Start fresh client sessions and use [agent-readiness](../.agents/skills/agent-readiness/SKILL.md) for discovery and access checks. Report untested capabilities separately. Never start live workers as a side effect of setup.
+3. Verify with `node sync.cjs --check`. Start fresh client sessions and use the [readiness check](../.agents/skills/agent-setup/references/check.md) for discovery and access checks. Report untested capabilities separately. Never start live workers as a side effect of setup.
 
 ## Choosing a workflow
 

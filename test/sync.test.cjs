@@ -19,7 +19,7 @@ function fixture(t) {
 
 test('preview is read-only, fresh install is repeatable, and unrelated skills survive', t=>{
   const {home,run,targets} = fixture(t);
-  assert.equal(run({check:true}),39);
+  assert.equal(run({check:true}),36);
   assert(!fs.existsSync(home));
   run();
   fs.writeFileSync(path.join(targets[1],'unrelated'),'preserve');
@@ -67,7 +67,7 @@ test('install-only preserves older versions and sync refuses untracked differenc
   const {source,run,state} = fixture(t);
   run({installOnly:true});
   fs.appendFileSync(path.join(source,'cletus-orchestration-heavy/SKILL.md'),'revision');
-  assert.throws(()=>run({installOnly:true}),/No skills changed/);
+  assert.throws(()=>run({installOnly:true}),/An earlier version is installed/);
   fs.unlinkSync(path.join(state,'installed.json'));
   assert.throws(()=>run(),/No skills changed/);
   assert.equal(run({check:true}),3);
@@ -100,7 +100,7 @@ test('a failed move rolls all clients back to their previous versions', t=>{
     before.set(name,fs.readFileSync(file));
     fs.appendFileSync(file,'changed');
   }
-  assert.equal(run({check:true}),39);
+  assert.equal(run({check:true}),36);
   const rename = fs.renameSync;
   let fail = true;
   fs.renameSync = (a,b)=>{

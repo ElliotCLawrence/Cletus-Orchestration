@@ -4,7 +4,7 @@ Details behind the [README](../README.md). Most of this page is about the Heavy 
 
 ## The skills
 
-This repository contains 13 portable Agent Skills. The six workers at the end can be used directly without starting a team.
+This repository contains 12 portable Agent Skills. The six workers at the end can be used directly without starting a team.
 
 | Skill | Purpose |
 | --- | --- |
@@ -13,8 +13,7 @@ This repository contains 13 portable Agent Skills. The six workers at the end ca
 | [herdr](../.agents/skills/herdr/SKILL.md) | Herdr's official instructions for working with panes, agents, prompts, and agent state. |
 | [cletus-orchestration-efficient](../.agents/skills/cletus-orchestration-efficient/SKILL.md) | The **Efficient** flow. A script runs a queue of tasks unattended. |
 | [cletus-orchestration-heavy](../.agents/skills/cletus-orchestration-heavy/SKILL.md) | The **Heavy** flow. A lead agent runs a team, with roles, approval rules, handoffs and checks. |
-| [agent-readiness](../.agents/skills/agent-readiness/SKILL.md) | Checks skills, local Git, permissions and team readiness without launching workers. |
-| [agent-setup](../.agents/skills/agent-setup/SKILL.md) | Guides a fresh install or repair and verifies the result. |
+| [agent-setup](../.agents/skills/agent-setup/SKILL.md) | Checks a computer without changing it, or guides a fresh install or repair. |
 | [agent-designer](../.agents/skills/agent-designer/SKILL.md) | Write a technical design and testing plan. |
 | [agent-builder](../.agents/skills/agent-builder/SKILL.md) | Implement a ticket. |
 | [agent-reviewer](../.agents/skills/agent-reviewer/SKILL.md) | Review design or code independently. |
@@ -103,13 +102,13 @@ Append `--network` to request an HTTPS HEAD from github.com without Git credenti
 
 Install [Herdr desktop](https://herdr.dev/) with [Core](https://herdr.dev/core/) or the [older TUI](https://herdr.dev/tui/docs/install/) and the agent clients you plan to use. Sign in to each client separately. The installers below copy the skill folders, including a local Node.js diagnostic helper. They require Node.js 18 or later (Efficient needs 24) and have no package dependencies.
 
-From the repository root, install all 13 skills for the selected clients.
+From the repository root, install all 12 skills for the selected clients.
 
 ```sh
 node install-all.cjs
 ```
 
-For Codex alone, run `node install-codex.cjs`. Alternatively, copy all 13 complete folders under `.agents/skills/` into the relevant directories below. The tilde represents your home folder.
+For Codex alone, run `node install-codex.cjs`. Alternatively, copy all 12 complete folders under `.agents/skills/` into the relevant directories below. The tilde represents your home folder.
 
 | Client | Personal skills directory | Documentation |
 | --- | --- | --- |
@@ -119,7 +118,7 @@ For Codex alone, run `node install-codex.cjs`. Alternatively, copy all 13 comple
 
 Start a fresh conversation in a managed terminal. In Core use `codex --no-daemon` so commands run with the current terminal identity. For an older conversation use the session picker after confirming the environment. Use this read-only check in each client.
 
-> Use agent-readiness and cletus-orchestration-heavy. Check Herdr Core and TUI markers, then verify the selected runtime and report any stale caller. List the seven roles and explain which actions need my approval. Do not start agents or edit files.
+> Use agent-setup and cletus-orchestration-heavy for a readiness check. Check Herdr Core and TUI markers, then verify the selected runtime and report any stale caller. List the seven roles and explain which actions need my approval. Do not start agents or edit files.
 
 For a new project, try this prompt.
 
@@ -177,11 +176,11 @@ Edit the skill folders in this checkout. From the repository root, run:
 node sync.cjs
 ```
 
-This one-way sync uses the current working tree, including uncommitted files. It installs missing skills and replaces unchanged older copies with the repository versions, including new or removed reference files. It leaves other skills alone. The two flows used to be called `autopilot` and `orchestration`. Sync moves those copies to the backups, unless you edited them or it did not install them. Open a fresh session in each client after updating.
+This one-way sync uses the current working tree, including uncommitted files. It installs missing skills and replaces unchanged older copies with the repository versions, including new or removed reference files. It leaves other skills alone. The two flows used to be called `autopilot` and `orchestration`, and `agent-readiness` is now part of `agent-setup`. Sync moves those copies to the backups, unless you edited them or it did not install them. Open a fresh session in each client after updating.
 
 | Command | Behavior |
 | --- | --- |
-| `node sync.cjs --check` | Preview selected destinations (39 with all three clients) without writing. Exit 0 means current, 1 means differences, and 2 means an error. |
+| `node sync.cjs --check` | Preview selected destinations (36 with all three clients) without writing. Exit 0 means current, 1 means differences, and 2 means an error. |
 | `node sync.cjs` | Check for local edits, stage changes, back up previous folders, install and verify. |
 | `node sync.cjs --replace-local` | After reviewing differences, explicitly back up and replace even locally edited copies. |
 | `node --test` | Test setup, diagnostics and sync in temporary directories. |

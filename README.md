@@ -153,7 +153,7 @@ Found a problem? [Open an issue](https://github.com/ElliotCLawrence/Cletus-Orche
 - [Reference](docs/reference.md): every skill and role, settings, Git email privacy, moving work between tools, updates and troubleshooting.
 - [Companion app](app/README.md): building it, what it can do and its limits.
 
-To uninstall, delete this project's 13 skill folders from `~/.agents/skills`, `~/.claude/skills` and `~/.gemini/config/skills`. Their names are in the [reference](docs/reference.md#the-skills). Settings and backups are in `~/.config/herdr-orchestration` and `~/.cache/herdr-orchestration`.
+To uninstall, delete this project's 12 skill folders from `~/.agents/skills`, `~/.claude/skills` and `~/.gemini/config/skills`. Their names are in the [reference](docs/reference.md#the-skills). Settings and backups are in `~/.config/herdr-orchestration` and `~/.cache/herdr-orchestration`.
 
 ## License and attribution
 

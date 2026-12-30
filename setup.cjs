@@ -1,10 +1,10 @@
 'use strict';
-const {inspect} = require('./.agents/skills/agent-readiness/scripts/probe.cjs');
+const {inspect} = require('./.agents/skills/agent-setup/scripts/probe.cjs');
 const sync = require('./sync.cjs');
 const prefs=require('./.agents/skills/cletus-orchestration-heavy/scripts/preferences.cjs');
 const fs=require('node:fs');
 const args = process.argv.slice(2);
-const client=require('./.agents/skills/agent-readiness/scripts/client.cjs');
+const client=require('./.agents/skills/agent-setup/scripts/client.cjs');
 const usage = 'Usage: node setup.cjs [--install | --check-client codex|claude|agy [--network] | --help]';
 if(args[0]==='--check-client'){
   client.main(args.slice(1));
@@ -43,9 +43,9 @@ if(args[0]==='--check-client'){
     if(args[0] === '--install') {
       sync({installOnly:true});
       if(sync({check:true,log:()=>{}})) throw Error('Skill verification failed.');
-      const result=require('./.agents/skills/agent-readiness/scripts/probe.cjs').probe();
+      const result=require('./.agents/skills/agent-setup/scripts/probe.cjs').probe();
       console.log('Readiness (temporary environment): file execution',result.fileExecution,'local Git',result.localGit);
-      console.log('Skill files verified. Open fresh sessions and run agent-readiness.');
+      console.log('Skill files verified. Open fresh sessions and ask agent-setup for a readiness check.');
     } else {
       console.log(changes,'differing or absent skill folders. No changes made.');
       console.log('Run node setup.cjs --install for a fresh install, or node sync.cjs --check before updating.');

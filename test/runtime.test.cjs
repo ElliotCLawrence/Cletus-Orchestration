@@ -1,7 +1,7 @@
 'use strict';
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {detect} = require('../.agents/skills/agent-readiness/scripts/runtime.cjs');
+const {detect} = require('../.agents/skills/agent-setup/scripts/runtime.cjs');
 const env = {HC_TERMINAL_ID:'t7'};
 
 test('neither, TUI, dual and malformed markers never call Core',()=>{

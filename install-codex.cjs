@@ -4,7 +4,7 @@ const path = require('node:path');
 const os = require('node:os');
 const source = path.join(__dirname, '.agents', 'skills');
 const target = path.join(os.homedir(), '.agents', 'skills');
-const names = ['herdr', 'cletus-orchestration-heavy', 'agent-readiness', 'agent-setup', 'herdr-core', 'herdr-app', 'agent-designer', 'agent-builder', 'agent-reviewer', 'agent-tester', 'agent-learner', 'agent-release', 'cletus-orchestration-efficient'];
+const names = ['herdr', 'cletus-orchestration-heavy', 'agent-setup', 'herdr-core', 'herdr-app', 'agent-designer', 'agent-builder', 'agent-reviewer', 'agent-tester', 'agent-learner', 'agent-release', 'cletus-orchestration-efficient'];
 
 function files(dir, relative = '') {
   return fs.readdirSync(path.join(dir, relative), {withFileTypes: true}).flatMap(entry => {
