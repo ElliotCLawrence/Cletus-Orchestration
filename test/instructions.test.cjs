@@ -42,3 +42,10 @@ test('competing requests create a single selected file exactly once',async t=>{
   assert.deepEqual((await Promise.all([create(),create()])).sort(),['created','preserved']);
   assert.deepEqual(fs.readdirSync(root),['AGENTS.md']);
 });
+
+test('skill files never send an agent to a skill under its earlier name',()=>{
+  const root=path.resolve(__dirname,'../.agents/skills');
+  const stale=fs.readdirSync(root,{recursive:true}).filter(f=>f.endsWith('.md')).filter(f=>
+    /`(orchestration|autopilot)`|\b[Uu]se (orchestration|autopilot)\b|(?<![-\w])(orchestration|autopilot) skill\b/.test(fs.readFileSync(path.join(root,f),'utf8')));
+  assert.deepEqual(stale,[]);
+});

@@ -1,6 +1,6 @@
 # Project dashboard
 
-Run in a terminal or a Herdr tab using the installed orchestration skill's scripts/dashboard.cjs. For a checkout, start from the repository root.
+Run in a terminal or a Herdr tab using the installed cletus-orchestration-heavy skill's scripts/dashboard.cjs. For a checkout, start from the repository root.
 
 ```sh
 node .agents/skills/cletus-orchestration-heavy/scripts/dashboard.cjs --demo

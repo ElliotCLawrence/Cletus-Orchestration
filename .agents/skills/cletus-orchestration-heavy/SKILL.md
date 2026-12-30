@@ -49,7 +49,7 @@ For coordinated projects include [milestone checkpoints and subscription handoff
 | Learner | Analysis of mistakes and successful corrections | A proposed, evidence-backed lesson or a finding that none is warranted |
 | Release Engineer (CI/CD) | Git integration, pipelines, release execution and recovery | Revision, checks, authorization, outcome and rollback plan |
 
-Use the [role index](references/roles.md). Send the specific worker skill name, assignment and shared constraints. If unavailable, provide the relevant instructions inline. An optional bounded `task-manager` assignment runs under `orchestration` for a single workstream slice and preserves all seven canonical roles and independence rules.
+Use the [role index](references/roles.md). Send the specific worker skill name, assignment and shared constraints. If unavailable, provide the relevant instructions inline. An optional bounded `task-manager` assignment runs under `cletus-orchestration-heavy` for a single workstream slice and preserves all seven canonical roles and independence rules.
 
 ## Model and visibility defaults
 

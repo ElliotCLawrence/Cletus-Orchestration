@@ -1,6 +1,6 @@
 # Optional project instructions
 
-After confirming a new project's location, wait until its root exists and any authorized clone or scaffolding is complete. Inspect existing project guidance. Run the preview from that root using the absolute path to the **installed orchestration skill's** script. Replace the paths below. Use the physical directory with exact casing.
+After confirming a new project's location, wait until its root exists and any authorized clone or scaffolding is complete. Inspect existing project guidance. Run the preview from that root using the absolute path to the **installed cletus-orchestration-heavy skill's** script. Replace the paths below. Use the physical directory with exact casing.
 
 ```sh
 node "/path/to/cletus-orchestration-heavy/scripts/instructions.cjs" "/absolute/project/root"

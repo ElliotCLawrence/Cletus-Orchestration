@@ -12,7 +12,7 @@ Use the [versioned preferences](../config/models.json) bundled with this skill. 
 
 ## Offline planning
 
-Run these from the orchestration skill folder. If Node is unavailable, read the JSON and apply the same rules manually.
+Run these from the cletus-orchestration-heavy skill folder. If Node is unavailable, read the JSON and apply the same rules manually.
 
 ```sh
 node scripts/plan.cjs orchestrator
@@ -24,7 +24,7 @@ node scripts/plan.cjs tester --host agy
 node scripts/plan.cjs release --signals observations.json
 ```
 
-Role names are orchestrator, task-manager, designer, builder, reviewer, tester, learner, release and design-review. `task-manager` is an optional bounded slice manager under `orchestration` (requires `Team` or `Full` mode and a worker cap >= 4, excluding the head manager) that reuses the `orchestrator` model order and Low default (optional Low aliases `astra62`, `sol62`, `terra61` remain `orchestrator`-only). Use --host only for a required platform, --authors for every contributor to a code patch, --level for a justified override, --max-workers for a narrower run budget or user-authorized run cap, and --cap-approved separately when raising above the profile cap (team approval alone never authorizes a cap raise). --prefer takes one configured alias for a verified lesson, never a provider constraint. If exact model selection is required, verify the result or stop. Exit 0 means candidates, 1 means blocked slots (complete the available independent design reviews), 2 means invalid input. No output proves readiness or approval.
+Role names are orchestrator, task-manager, designer, builder, reviewer, tester, learner, release and design-review. `task-manager` is an optional bounded slice manager under `cletus-orchestration-heavy` (requires `Team` or `Full` mode and a worker cap >= 4, excluding the head manager) that reuses the `orchestrator` model order and Low default (optional Low aliases `astra62`, `sol62`, `terra61` remain `orchestrator`-only). Use --host only for a required platform, --authors for every contributor to a code patch, --level for a justified override, --max-workers for a narrower run budget or user-authorized run cap, and --cap-approved separately when raising above the profile cap (team approval alone never authorizes a cap raise). --prefer takes one configured alias for a verified lesson, never a provider constraint. If exact model selection is required, verify the result or stop. Exit 0 means candidates, 1 means blocked slots (complete the available independent design reviews), 2 means invalid input. No output proves readiness or approval.
 
 ## Preflight before launching
 

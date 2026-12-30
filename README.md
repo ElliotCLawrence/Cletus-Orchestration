@@ -7,7 +7,7 @@ An orchestration layer for AI coding agents that is easy to set up, with a compa
 Depending on the work, either **a script** or **an agent** runs the show:
 
 - **Cletus Orchestration Efficient** uses a script. It keeps to the basics: a builder, tests and a reviewer. Best for everyday tasks you can describe clearly.
-- **Cletus Orchestration Heavy** uses a lead agent, with more roles and explicit checkpoints. Best for work that still needs figuring out.
+- **Cletus Orchestration Heavy** uses a lead agent, with more roles and explicit checkpoints. Best for work that still needs figuring out. It uses a lot more tokens, so save it for that.
 - **The companion app** works with both. It shows what the agents are doing and lets you answer the ones that need you.
 
 > [!WARNING]
@@ -36,9 +36,11 @@ It isn't meant for quick edits, where one agent is faster and cheaper. It also d
 | **Who coordinates** | A script. Only the builders, testers and reviewers use tokens | A lead agent, which uses tokens the whole time, on top of its team |
 | **Roles** | Builder and reviewer, plus a separate tester for risky tasks | Designer, builder, reviewer, tester, release engineer and learner |
 | **Your part** | Approve one plan, then answer only what gets stuck | Discuss the design and steer as it goes |
-| **Cost** | Lower | Can get expensive, especially on long projects |
+| **Cost** | Lower | A lot more tokens, especially on long projects |
 | **What you say** | "Use efficient orchestration to fix these four bugs." | "Use heavy orchestration to start a recipe app." |
 | **Skill** | [`cletus-orchestration-efficient`](.agents/skills/cletus-orchestration-efficient/SKILL.md) | [`cletus-orchestration-heavy`](.agents/skills/cletus-orchestration-heavy/SKILL.md) |
+
+**Heavy is not the better version of Efficient.** Both have a different AI review the work. Heavy adds design and coordination, and uses a lot more tokens to do it. On clear tasks, that is mostly wasted.
 
 **Not sure? Start with Efficient** if you can write down what "done" looks like for each task. If you can't yet, use Heavy to work that out. Once the work is a list of clear tasks, ask to continue with Efficient.
 
