@@ -2,7 +2,7 @@
 
 ## Before any agent is installed
 
-Use a supported [Node.js LTS](https://nodejs.org/en/download) (minimum 18 for these scripts). For an offline skills install, extract the entire bundle including .agents and run the setup commands from the extracted folder. No GitHub sign-in is needed for that path.
+Use a supported [Node.js LTS](https://nodejs.org/en/download) (24 or later for Efficient, 18 for everything else). For an offline skills install, extract the entire bundle including .agents and run the setup commands from the extracted folder. No GitHub sign-in is needed for that path.
 
 For a connected checkout, install [Git](https://git-scm.com/downloads) and [GitHub CLI](https://cli.github.com/). From your chosen parent directory, if the destination does not exist, run:
 
@@ -14,7 +14,7 @@ gh repo clone ElliotCLawrence/Cletus-Orchestration-Suite
 cd Cletus-Orchestration-Suite
 ```
 
-The first `node setup.cjs --install` walks through platform, review, handoff and Git privacy preferences. For unattended runs, first save a confirmed profile interactively. Check that the checkout contains setup.cjs and configure.cjs. Older revisions may only contain the original two skills. Never paste access tokens into chat.
+The first `node setup.cjs --install` walks through platform, review, handoff and Git privacy preferences. For unattended runs, first save a confirmed profile interactively. Check that the checkout contains setup.cjs and configure.cjs. Never paste access tokens into chat.
 
 ## Agent software
 
@@ -43,6 +43,6 @@ node sync.cjs --check
 
 Open fresh conversations. In each client ask:
 
-> Use agent-readiness to assess this host for Herdr and orchestration. Report what you verified and any gaps. Do not start workers, push, install anything or change settings.
+> Use agent-setup to check this host for Herdr and orchestration, without changing anything. Report what you verified and any gaps. Do not start workers, push, install anything or change settings.
 
 A machine with no provider installed can still stage the skill files. Report this as files installed with client verification pending.

@@ -47,23 +47,11 @@ node scripts/handoff.cjs apply ROOT INPUT.json
 node scripts/handoff.cjs status ROOT
 ```
 
-Fill the template in a private UTF-8 JSON file with a unique filename under the ignored folder. Use one key **orchestrator** for the single head manager (writes `CURRENT.md` and owns project-wide leadership—never create duplicate project ownership) or a stable lowercase role-ticket such as **builder-b1** or **task-manager-s1** (for a bounded task manager slice under `handoffs/`, never `CURRENT.md` or `run.json`). Use a unique session ID per launch, distinct from reusable tab names. First generation is 0. Every successful action increments it. Read status before each action. Supply the current generation and the acting session. Example after a lead checkpoint at generation 1, once the named transfer is approved and writes stopped.
+Fill the template in a private UTF-8 JSON file with a unique filename under the ignored folder. Use the key **orchestrator** for the lead, which writes `CURRENT.md`, or a stable lowercase role-ticket such as **builder-b1** for a worker. Use a unique session ID per launch, distinct from reusable tab names. First generation is 0. Every successful action increments it. Read status before each action. Supply the current generation and the acting session.
 
-```json
-{
-  "action":"offer", "key":"orchestrator", "generation":1,
-  "actor":{"host":"codex","session":"run7-lead1"},
-  "target":{"host":"claude","session":"run7-lead2"},
-  "userApproval":"User approved lead2 for run7 in decision D4",
-  "quiescence":"Dispatch paused, shared edits saved, no pending lead commands"
-}
-```
+Use action checkpoint with all summary fields. Verify owner and generation before every dispatch, edit or external action. A frozen or superseded owner must stop. The helper coordinates cooperating agents. It cannot verify identities, stop processes or grant permission.
 
-1. **Checkpoint.** Use action checkpoint with all summary fields. Verify owner and generation before every dispatch, edit or external action. A frozen or superseded owner must stop. The helper coordinates cooperating agents. It cannot verify identities, stop processes or grant permission.
-2. **Offer.** Pick a permitted replacement with confirmed capacity. Use the planner, existing worker cap and [tab rules](worker-tabs.md). A receiving session starts as a read-only observer. Stop outgoing writes, flush state, reconcile queued commands and drain affected jobs. Record evidence in quiescence. After offer, neither session may direct the role. An outgoing owner may cancel with action cancel and current generation if acceptance has not committed. No time-based takeover.
-3. **Accept.** The named target sends action accept with its own actor, key, current generation, quiescence and verified evidence. Compare the actual Git diff, untracked work, project files, agent identities, jobs, ledger and approvals. Resolve conflicts before acting. Verify review independence and required seats. Keep all previous authors and add each new contributor before accepting their work. Never substitute a different platform for a named review seat. Recheck status after acceptance, notify workers of the new lead and generation, update run.json and checkpoint promptly. Retire only the outgoing owned session after acknowledgment.
-4. **Recover.** If the owner cannot respond, stop dependent work. Require explicit userApproval for the replacement, verified evidence and quiescence confirming the old terminal, processes and outstanding writes have stopped. If replacing an already nominated target also supply targetStopped evidence. Use action recover with current generation. Silence, idle state or a usage warning alone proves nothing. If safety is unclear, remain read-only.
-5. **Reconcile.** The per-key JSON in handoffs is authoritative for ownership. Markdown is a generated view. Compare its generation with status. Preserve run.json for authors, reviews, active workers and approvals. Resolve mismatches against live evidence and user intent before resuming. A failed write may have committed JSON. Read status before retrying. If .ownership-lock remains, never break it based on age. Confirm no writer is active, inspect records and obtain authorization before clearing an abandoned lock. Regenerate stale Markdown with a fresh owner checkpoint after reconciliation.
+To change owners, replace an owner that cannot respond, or repair mismatched records, follow [transfers](transfer.md).
 
 ## Resume from another client
 

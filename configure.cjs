@@ -1,7 +1,7 @@
 'use strict';
 const readline=require('node:readline');
 const prefs=require('./.agents/skills/cletus-orchestration-heavy/scripts/preferences.cjs');
-const {inspect}=require('./.agents/skills/agent-readiness/scripts/probe.cjs');
+const {inspect}=require('./.agents/skills/agent-setup/scripts/probe.cjs');
 const fs=require('node:fs');
 async function main(args){
   if(args.length>1 || (args.length && !['--show','--privacy','--handoffs','--help'].includes(args[0]))) throw Error('Use node configure.cjs [--show | --privacy | --handoffs | --help]');

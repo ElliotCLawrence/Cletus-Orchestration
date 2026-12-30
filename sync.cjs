@@ -9,9 +9,9 @@ const allClients = [
   ['Claude Code', '.claude/skills'],
   ['Antigravity', '.gemini/config/skills']
 ];
-const skills = ['herdr', 'cletus-orchestration-heavy', 'agent-readiness', 'agent-setup', 'herdr-core', 'herdr-app', 'agent-designer', 'agent-builder', 'agent-reviewer', 'agent-tester', 'agent-learner', 'agent-release', 'cletus-orchestration-efficient'];
+const skills = ['herdr', 'cletus-orchestration-heavy', 'agent-setup', 'herdr-core', 'herdr-app', 'agent-designer', 'agent-builder', 'agent-reviewer', 'agent-tester', 'agent-learner', 'agent-release', 'cletus-orchestration-efficient'];
 // Earlier names. Only copies that this installer made are moved to the backups.
-const retired = { autopilot: 'cletus-orchestration-efficient', orchestration: 'cletus-orchestration-heavy' };
+const retired = { autopilot: 'cletus-orchestration-efficient', orchestration: 'cletus-orchestration-heavy', 'agent-readiness': 'agent-setup' };
 const stat = file => fs.lstatSync(file, { throwIfNoEntry: false });
 
 function checkPath(dir) {
@@ -113,6 +113,9 @@ function sync({home = os.homedir(), repo = __dirname, check = false,
     }
     if (check) return changes.length;
     if (changes.some(c => c.current && (installOnly || (!replace && c.status === 'local differences')))) {
+      if (!changes.some(c => c.status === 'local differences')) {
+        throw Error('No skills changed. An earlier version is installed. Update it with node sync.cjs, which keeps backups.');
+      }
       throw Error('No skills changed. Compare existing copies first. Use node sync.cjs --replace-local to back up and replace local differences.');
     }
     const data = JSON.stringify(next, null, 2) + '\n';

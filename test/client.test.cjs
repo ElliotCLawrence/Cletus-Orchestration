@@ -5,8 +5,8 @@ const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
 const {spawnSync}=require('node:child_process');
-const {report}=require('../.agents/skills/agent-readiness/scripts/client.cjs');
-const {locate}=require('../.agents/skills/agent-readiness/scripts/probe.cjs');
+const {report}=require('../.agents/skills/agent-setup/scripts/client.cjs');
+const {locate}=require('../.agents/skills/agent-setup/scripts/probe.cjs');
 
 function fixture(t){
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'client check '));
