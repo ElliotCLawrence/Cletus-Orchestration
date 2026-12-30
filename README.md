@@ -73,6 +73,8 @@ Ask "Use autopilot to ..." and approve one plan. For each task, a script then:
 3. Runs the new tests on the old code, where at least one should fail.
 4. Has a different AI review it, and sends any problems back to be fixed.
 
+The risk you agree for a task changes its route. For high-risk work, such as sign-in, privacy or data, a separate session first writes the tests from the requirements alone, and the builder cannot change them. Easier work starts on a cheaper model and moves to a stronger one if the review finds problems.
+
 Usually Codex builds and Claude reviews. They swap when one is near its limit, except on high-risk tasks. If Antigravity is installed, Gemini is a backup reviewer. A task that needs a decision is set aside for you while the others carry on, unless they depend on it. By default a platform gets no new work once it reaches 80% of a usage limit. Finished work waits on a local branch.
 
 <img src="docs/app-tasks.png" width="760" alt="The task list with sample data. One task has passed, one needs you, one is being fixed, one has not started and one is held back. Beside it are the Codex and Claude usage limits, with the point where each one pauses.">

@@ -11,11 +11,13 @@ You plan and write briefs. [run.mjs](scripts/run.mjs) does the coordinating with
 
 1. Read the code each task touches. Check that old findings and notes are still true, and look for local `autopilot/*` branches that already hold some of the work.
 2. Settle product questions with the user now, in one batch. The builder cannot ask later.
-3. For a new system or a choice that is costly to undo, write a one or two page design and run `--design` on it once. Fix the blockers. Skip this for ordinary changes.
+3. For a new system or a choice that is costly to undo, write a one or two page design and run `--design` on it once. Fix the blockers. For a new system or a new screen, follow the agent-designer skill yourself for that design and show it to the user. Skip all this for ordinary changes.
 4. Split the work into tasks that each make sense alone, usually under about 300 changed lines. Order them so that each builds on the last.
 5. Show the user the task list, the risks and anything in the queue that loosens a limit. Get one approval for the whole queue, from the user directly. If another agent passes one on, ask the user to confirm it here.
 
 A brief states the problem, the required behaviour, what must stay the same, what is out of scope and which test should fail today. Name the relevant files. The brief is the reviewer's checklist too.
+
+For a `high` risk task the brief is also all that the tester gets. State what can be seen from outside: the command, request or page, its result, and any name or wording that must be exact.
 
 ## 2. Write the queue
 
@@ -38,7 +40,8 @@ Keep it in `<project>/.orchestration/queues/<name>/`, with one Markdown brief pe
 
 | Setting | Meaning |
 | --- | --- |
-| `risk` | `high` (sign-in, privacy, money, data changes): always built by Codex and reviewed by Claude Opus, waiting if needed. `normal`: Opus. `low` (styles, tests, docs): Sonnet. |
+| `risk` | `high` (sign-in, privacy, money, data changes): tests written first by a separate Claude session, always built by Codex and reviewed by Claude Opus, waiting if needed. `normal`: starts on a mid-range builder (GPT-6.2 Sol) and moves to your usual Codex model after a review finding or a second test failure. Reviewed by Opus. `low` (styles, tests, docs): the same, reviewed by Sonnet. |
+| `testsFirst` | Per task: `true` or `false` overrides whether a separate session writes the tests. It needs `proof` and a Codex builder. The builder cannot change those tests. If it disputes one, the tester looks once more, and a second dispute goes to the user. |
 | `after` | Tasks this one needs. If one is parked, this one is not started. |
 | `pauseAt` | Percent used, in any of a platform's windows, at which it gets no new work. |
 | `maxWaitHours` | Longest wait for a reset, 6 by default. Beyond it the run pauses and can be resumed. |
@@ -47,7 +50,8 @@ Keep it in `<project>/.orchestration/queues/<name>/`, with one Markdown brief pe
 | `allowDelete`, `allowPackages` | Per task: permit deleted or renamed files, or changed packages, lockfiles and scripts. Tell the user. |
 | `setup` | Trusted command run in each new worktree, such as `npm ci`. Usually unneeded for Node: worktrees sit inside the project and find its `node_modules`. |
 | `view` | `false` stops the progress page from opening. |
-| `env`, `models`, `builders`, `reviewers`, `maxTestFixes`, `maxReviewFixes` | Optional overrides. |
+| `models` | Optional names per role: `codex` and `claude` build, `easyCodex` and `easyClaude` start the easier tasks, `testClaude` writes tests, `reviewClaude`, `reviewCodex` and `reviewGemini` review. Setting `codex` or `claude` also turns off the cheaper start for that platform, unless its `easy` name is set. |
+| `env`, `builders`, `reviewers`, `maxTestFixes`, `maxReviewFixes` | Optional overrides. |
 
 ## 3. Run
 

@@ -20,7 +20,7 @@ const file = path.join(root, host + (edit ? '-build' : '-review') + '.json');
 const queue = JSON.parse(fs.readFileSync(file, 'utf8'));
 const r = queue.shift() ?? { fail: 'no scripted reply left' };
 fs.writeFileSync(file, JSON.stringify(queue));
-fs.appendFileSync(path.join(root, 'calls.jsonl'), JSON.stringify({ host, edit, prompt, args, cwd: process.cwd() }) + '\\n');
+fs.appendFileSync(path.join(root, 'calls.jsonl'), JSON.stringify({ host, edit, prompt, args, cwd: process.cwd(), value: fs.existsSync('value.txt') ? fs.readFileSync('value.txt', 'utf8') : null }) + '\\n');
 if (r.fail) { console.error(r.fail); process.exit(1); }
 for (const [l, to] of Object.entries(r.links ?? {})) fs.symlinkSync(to, l, 'junction');
 for (const [f, text] of Object.entries(r.files ?? {})) text === null ? fs.rmSync(f) : fs.writeFileSync(f, text);
@@ -102,7 +102,7 @@ test('the status names each model and what it is doing, without commands or text
   assert.equal(activity({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: { file_path: '/shop/a.ts' } }] } }), 'Reading a.ts');
   assert.equal(activity({ event: 'step_update', step_update: { state: 'ACTIVE', tool_name: 'read_file', tool_info: { parameters: { Path: 'C:\\\\shop\\\\a.ts' } } } }), 'Reading a.ts');
   assert.equal(activity({ type: 'assistant', message: { content: [{ type: 'text', text: 'secret' }] } }), undefined);
-  const s = setup(t, { model: (h) => h + '-default', script: { 'codex-build': [GOOD], 'claude-review': [{ model: 'claude-opus-9-1' }] } });
+  const s = setup(t, { tasks: [{ id: 'one', risk: 'high' }], model: (h) => h + '-default', script: { 'codex-build': [GOOD], 'claude-review': [{ model: 'claude-opus-9-1' }] } });
   const { status } = await s.run();
   assert.deepEqual(status.tasks[0].models, { builder: 'codex-default', reviewer: 'claude-opus-9-1' });
   assert.equal(status.tasks[0].doing, undefined);
@@ -290,6 +290,133 @@ test('tests that also pass on the old code are sent back', async (t) => {
   assert.equal(s.show('value.txt'), 'good');
 });
 
+// Fails on the old value, and on any value the requirements do not allow.
+const wants = (value) => `process.exit(require('node:fs').readFileSync('value.txt', 'utf8') === '${value}' ? 0 : 1)`;
+const LOCKED = { tasks: [{ id: 'one', risk: 'high' }], queue: { tests: ['node check.cjs', 'node a.test.cjs'], proof: [{ match: '\\.test\\.cjs$', run: 'node {files}' }] } };
+// The starting point needs a passing test file for the queue's own test command.
+function locked(t, script, extra = {}) {
+  const s = setup(t, { ...LOCKED, ...extra, queue: { ...LOCKED.queue, ...extra.queue }, script });
+  writeFileSync(join(s.repo, 'a.test.cjs'), wants('old'));
+  s.git('add', '-A');
+  s.git('commit', '-qm', 'first test');
+  return s;
+}
+const writes = (value) => ({ files: { 'a.test.cjs': wants(value) } });
+const model = (c) => c.args[c.args.indexOf(c.host === 'codex' ? '-m' : '--model') + 1];
+const modelOf = (c) => (c.args.includes('-m') || c.args.includes('--model') ? model(c) : undefined);
+
+test('high-risk tests are written first by a separate session, and the builder cannot change them', async (t) => {
+  const s = locked(t, {
+    'claude-build': [writes('good'), {}],
+    'codex-build': [{ files: { 'value.txt': 'bad', 'a.test.cjs': 'process.exit(0)' } }, { files: { 'value.txt': 'good', 'b.test.cjs': wants('good') } }],
+    'claude-review': [{}],
+  });
+  const { code, status } = await s.run();
+  assert.equal(code, 0, status.tasks[0].reason);
+  assert.deepEqual(s.calls().map((c) => c.host + (c.edit ? '' : ' review')), ['claude', 'claude', 'codex', 'codex', 'claude review']);
+  assert.equal(s.show('a.test.cjs'), wants('good'));
+  assert.equal(s.show('b.test.cjs'), wants('good'));
+  const [write, look, build, fix, review] = s.calls().map((c) => c.prompt);
+  assert.match(write, /Make the value good/);
+  assert.match(look, /On the old code they gave the output below[\s\S]*exit 1/);
+  assert.match(build, /locked[\s\S]*TEST WRONG/);
+  assert.match(fix, /locked tests were undone: a\.test\.cjs/);
+  assert.match(review, /from the requirements alone: a\.test\.cjs/);
+  assert.equal(status.tasks[0].proof, 'yes');
+  assert.equal(status.tasks[0].tokens.tester.output, 10);
+  assert.equal(status.tasks[0].models.tester, 'opus');
+});
+
+test('only high-risk tasks with a proof command get a tester, unless the queue says otherwise', async (t) => {
+  for (const [task, expected] of [[{ risk: 'normal' }, false], [{ risk: 'high', testsFirst: false }, false], [{ risk: 'high', proof: false }, false], [{ risk: 'normal', testsFirst: true }, true]]) {
+    const s = locked(t, { 'claude-build': [writes('good'), {}], 'codex-build': [{ files: { 'value.txt': 'good', 'a.test.cjs': wants('good') } }], 'claude-review': [{}] }, { tasks: [{ id: 'one', ...task }] });
+    const { code, status } = await s.run();
+    assert.equal(code, 0, status.tasks[0].reason);
+    assert.equal(s.calls()[0].host === 'claude', expected, JSON.stringify(task));
+  }
+});
+
+test('a tester that writes weak tests or touches the project is sent back, and parks if it never works', async (t) => {
+  const s = locked(t, {
+    'claude-build': [{}, { files: { 'a.test.cjs': 'process.exit(0)' } }, { files: { 'a.test.cjs': wants('good'), 'value.txt': 'good' } }, { files: { 'value.txt': 'old' } }],
+  });
+  const { status } = await s.run();
+  assert.equal(status.tasks[0].status, 'parked');
+  assert.equal(status.tasks[0].kind, 'quality');
+  assert.match(status.tasks[0].reason, /could not write tests/);
+  const prompts = s.calls().map((c) => c.prompt);
+  assert.match(prompts[1], /no tests yet/);
+  assert.match(prompts[2], /all of them pass on the old code/);
+  assert.match(prompts[3], /Undo your changes to these files.*value\.txt/);
+  assert.equal(s.calls().filter((c) => c.host === 'codex').length, 0);
+  assert.equal(s.show('value.txt'), 'old');
+});
+
+test('a tester with an open question parks the task before anything is built', async (t) => {
+  const s = locked(t, { 'claude-build': [{ say: 'BLOCKED: good or great?' }] });
+  const { status } = await s.run();
+  assert.match(status.tasks[0].reason, /good or great/);
+  assert.equal(s.calls().length, 1);
+});
+
+test('the tester corrects a disputed test without seeing the work of the builder', async (t) => {
+  const s = locked(t, {
+    'claude-build': [writes('goood'), {}, writes('good'), {}],
+    'codex-build': [{ files: { 'value.txt': 'good', 'c.txt': 'kept' }, say: 'TEST WRONG: a.test.cjs wants goood' }, { files: { 'd.txt': 'more' } }],
+    'claude-review': [{}],
+  });
+  const { code, status } = await s.run();
+  assert.equal(code, 0, status.tasks[0].reason);
+  const again = s.calls()[3];
+  assert.match(again.prompt, /wants goood/);
+  assert.equal(again.value, 'old');
+  assert.equal(s.calls()[5].value, 'good', 'the builder gets its work back');
+  assert.equal(s.show('a.test.cjs'), wants('good'));
+  assert.equal(s.show('c.txt'), 'kept');
+  assert.doesNotMatch(s.git('log', '--format=%s', 'autopilot/demo'), /Unfinished/);
+});
+
+test('a second dispute goes to the user with both sides', async (t) => {
+  const s = locked(t, {
+    'claude-build': [writes('good'), {}, { say: 'The brief says good.' }],
+    'codex-build': [{ files: { 'value.txt': 'great' }, say: 'TEST WRONG: it wants good' }, { say: 'TEST WRONG: still' }],
+  });
+  const { status } = await s.run();
+  assert.equal(status.tasks[0].status, 'parked');
+  assert.match(status.tasks[0].reason, /still[\s\S]*The brief says good/);
+  assert.match(s.calls()[4].prompt, /kept the tests: The brief says good/);
+});
+
+test('a run paused after the tests are written does not write them again', async (t) => {
+  const s = locked(t, { 'claude-build': [writes('good'), { files: press({ action: 'pause' }) }], 'codex-build': [{ files: { 'value.txt': 'good' } }], 'claude-review': [{}] });
+  assert.equal((await s.run()).code, 3);
+  assert.equal(s.calls().length, 2);
+  const { code, status } = await s.run();
+  assert.equal(code, 0, status.tasks[0].reason ?? status.reason);
+  assert.deepEqual(s.calls().slice(2).map((c) => c.host), ['codex', 'claude']);
+  assert.match(s.calls()[2].prompt, /locked/);
+});
+
+test('easier work starts on a cheaper builder and moves up when the review finds problems', async (t) => {
+  const s = setup(t, { script: { 'codex-build': [GOOD, { files: { 'value.txt': 'better' } }], 'claude-review': [{ blockers: ['F1'] }, {}] } });
+  const { code, status } = await s.run();
+  assert.equal(code, 0, status.tasks[0].reason);
+  assert.deepEqual(s.calls().filter((c) => c.edit).map(modelOf), ['gpt-6.2-sol', undefined]);
+  const high = setup(t, { tasks: [{ id: 'one', risk: 'high' }], script: { 'codex-build': [GOOD], 'claude-review': [{}] } });
+  await high.run();
+  assert.equal(modelOf(high.calls()[0]), undefined);
+});
+
+test('the model you choose wins, and a missing cheaper model falls back to the usual one', async (t) => {
+  const one = setup(t, { queue: { models: { codex: 'mine' } }, script: { 'codex-build': [GOOD], 'claude-review': [{}] } });
+  await one.run();
+  assert.equal(modelOf(one.calls()[0]), 'mine');
+  const s = setup(t, { tasks: [{ id: 'one' }, { id: 'two' }], queue: { models: { codex: 'mine', easyCodex: 'small' } }, script: { 'codex-build': [{ fail: "The 'small' model is not supported on this account" }, GOOD, { files: { 'value.txt': 'b' } }], 'claude-review': [{}, {}] } });
+  const { code, status } = await s.run();
+  assert.equal(code, 0, status.reason);
+  assert.deepEqual(s.calls().filter((c) => c.edit).map(modelOf), ['small', 'mine', 'mine']);
+});
+
 test('a platform near its limit hands work to the other one', async (t) => {
   const s = setup(t, {
     usage: (h, clock) => [{ name: 'five_hour', used: h === 'codex' && clock.t < 1_800_000_500_000 ? 85 : 10, resetsAt: 1_800_000_500_000 }],
@@ -369,6 +496,7 @@ test('bad queues are refused', (t) => {
   refuse({ tasks: [{ id: '../x' }] }, /lowercase/);
   refuse({ queue: { pauseAt: { codex: 0 } } }, /pauseAt/);
   refuse({ tasks: [{ id: 'one', risk: 'high' }], queue: { builders: ['claude'] } }, /high risk/);
+  refuse({ tasks: [{ id: 'one', testsFirst: true }] }, /needs "proof"/);
 });
 
 test('git hooks and planted programs never run', async (t) => {
