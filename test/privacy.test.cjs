@@ -3,8 +3,8 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {spawnSync}=require('node:child_process');
-const prefs=require('../.agents/skills/orchestration/scripts/preferences.cjs');
-const workspace=require('../.agents/skills/orchestration/scripts/workspace.cjs');
+const prefs=require('../.agents/skills/cletus-orchestration-heavy/scripts/preferences.cjs');
+const workspace=require('../.agents/skills/cletus-orchestration-heavy/scripts/workspace.cjs');
 const script=path.resolve(__dirname,'../.agents/skills/agent-release/scripts/privacy.cjs');
 const masked='123+test@users.noreply.github.com',personal='someone@private.test';
 function fixture(t){

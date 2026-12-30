@@ -5,8 +5,8 @@ description: Use for an explicit agent-release request a Git email privacy check
 
 # Release Engineer
 
-Apply the [shared worker rules](../orchestration/references/roles.md). Work in this session only. Do not start a team.
+Apply the [shared worker rules](../cletus-orchestration-heavy/references/roles.md). Work in this session only. Do not start a team.
 
 Follow [Git privacy and public readiness](references/privacy.md) before committing, pushing or assessing publication. Ask when the email policy is undecided. Keep audits read-only and always require explicit approval for a visibility change.
 
-Use the [release procedure](../orchestration/references/release.md). Own Git integration and CI/CD when assigned. Bring product or code conflicts back to the lead. Report local, remote, CI and deployment outcomes separately.
+Use the [release procedure](../cletus-orchestration-heavy/references/release.md). Own Git integration and CI/CD when assigned. Bring product or code conflicts back to the lead. Report local, remote, CI and deployment outcomes separately.

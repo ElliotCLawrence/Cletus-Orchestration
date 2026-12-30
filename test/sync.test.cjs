@@ -31,7 +31,7 @@ test('preview is read-only, fresh install is repeatable, and unrelated skills su
 test('repository additions, edits and removals propagate, with backups', t=>{
   const {source,run,targets,state,home} = fixture(t);
   run();
-  const folder = 'orchestration/references';
+  const folder = 'cletus-orchestration-heavy/references';
   fs.writeFileSync(path.join(source,folder,'new.md'),'new');
   fs.appendFileSync(path.join(source,folder,'roles.md'),'updated');
   fs.unlinkSync(path.join(source,folder,'design.md'));
@@ -66,7 +66,7 @@ test('one local edit blocks every update until explicitly backed up and replaced
 test('install-only preserves older versions and sync refuses untracked differences', t=>{
   const {source,run,state} = fixture(t);
   run({installOnly:true});
-  fs.appendFileSync(path.join(source,'orchestration/SKILL.md'),'revision');
+  fs.appendFileSync(path.join(source,'cletus-orchestration-heavy/SKILL.md'),'revision');
   assert.throws(()=>run({installOnly:true}),/No skills changed/);
   fs.unlinkSync(path.join(state,'installed.json'));
   assert.throws(()=>run(),/No skills changed/);
@@ -76,7 +76,7 @@ test('install-only preserves older versions and sync refuses untracked differenc
 test('a denied inbound move stops before any original is moved', t=>{
   const {run,source,targets} = fixture(t);
   run();
-  fs.appendFileSync(path.join(source,'orchestration/SKILL.md'),'updated');
+  fs.appendFileSync(path.join(source,'cletus-orchestration-heavy/SKILL.md'),'updated');
   const rename = fs.renameSync;
   let originalsMoved = 0;
   fs.renameSync = (a,b)=>{
@@ -119,6 +119,37 @@ test('a failed move rolls all clients back to their previous versions', t=>{
   assert.equal(run({check:true}),0);
 });
 
+test('skills under their earlier names are retired with a backup, unless edited or not ours', t=>{
+  const {home,run,targets,state,source} = fixture(t);
+  run();
+  const manifest = path.join(state,'installed.json');
+  const old = path.join(targets[1],'autopilot'), theirs = path.join(targets[0],'orchestration');
+  const now = path.join(targets[1],'cletus-orchestration-efficient');
+  // As an earlier version left it: the old name, installed and recorded.
+  fs.renameSync(now,old);
+  const data = JSON.parse(fs.readFileSync(manifest));
+  data.clients['.claude/skills'].autopilot = data.clients['.claude/skills']['cletus-orchestration-efficient'];
+  delete data.clients['.claude/skills']['cletus-orchestration-efficient'];
+  fs.writeFileSync(manifest,JSON.stringify(data));
+  fs.mkdirSync(theirs);
+  fs.writeFileSync(path.join(theirs,'SKILL.md'),'someone else made this');
+  const runner = path.join(state,'autopilot-runner.json');
+  fs.writeFileSync(runner,JSON.stringify({node:'node',script:path.join(old,'scripts','run.mjs')}));
+  fs.writeFileSync(path.join(old,'mine.md'),'private edit');
+  assert.throws(()=>run(),/No skills changed/);
+  assert(fs.existsSync(path.join(old,'mine.md')) && !fs.existsSync(now));
+  fs.unlinkSync(path.join(old,'mine.md'));
+  assert.equal(run({check:true}),2);
+  assert(fs.existsSync(old));
+  run();
+  assert.equal(run({check:true}),0);
+  assert(!fs.existsSync(old) && fs.existsSync(path.join(now,'SKILL.md')));
+  const backups = path.join(state,'backups');
+  assert(fs.readdirSync(backups).some(d=>fs.existsSync(path.join(backups,d,'.claude/skills/autopilot/SKILL.md'))));
+  assert.equal(JSON.parse(fs.readFileSync(runner)).script,path.join(now,'scripts','run.mjs'));
+  assert.equal(fs.readFileSync(path.join(theirs,'SKILL.md'),'utf8'),'someone else made this');
+});
+
 test('missing source, links and concurrent runs fail safely', t=>{
   const {run,source,state,targets} = fixture(t);
   run();
@@ -133,7 +164,7 @@ test('missing source, links and concurrent runs fail safely', t=>{
 
 test('legacy baselines survive partial updates and protect edits on reactivation',t=>{
   const {home,source,targets,state,run}=fixture(t);
-  const p=require('../.agents/skills/orchestration/scripts/preferences.cjs');
+  const p=require('../.agents/skills/cletus-orchestration-heavy/scripts/preferences.cjs');
   run();
   const f=path.join(state,'installed.json');
   fs.writeFileSync(f,JSON.stringify(JSON.parse(fs.readFileSync(f)).clients['.agents/skills']));

@@ -3,9 +3,9 @@
 Run in a terminal or a Herdr tab using the installed orchestration skill's scripts/dashboard.cjs. For a checkout, start from the repository root.
 
 ```sh
-node .agents/skills/orchestration/scripts/dashboard.cjs --demo
-node .agents/skills/orchestration/scripts/dashboard.cjs "/path/to/project"
-node .agents/skills/orchestration/scripts/dashboard.cjs "/path/to/project" --watch
+node .agents/skills/cletus-orchestration-heavy/scripts/dashboard.cjs --demo
+node .agents/skills/cletus-orchestration-heavy/scripts/dashboard.cjs "/path/to/project"
+node .agents/skills/cletus-orchestration-heavy/scripts/dashboard.cjs "/path/to/project" --watch
 ```
 
 Without a path the current directory is the project. Watch refreshes every three seconds in an interactive terminal. Press Ctrl+C to stop. An interrupted update, ownership lock or invalid file produces a warning and the last readable snapshot if available. A one-shot read error exits 2.

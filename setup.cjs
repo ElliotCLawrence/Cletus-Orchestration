@@ -1,7 +1,7 @@
 'use strict';
 const {inspect} = require('./.agents/skills/agent-readiness/scripts/probe.cjs');
 const sync = require('./sync.cjs');
-const prefs=require('./.agents/skills/orchestration/scripts/preferences.cjs');
+const prefs=require('./.agents/skills/cletus-orchestration-heavy/scripts/preferences.cjs');
 const fs=require('node:fs');
 const args = process.argv.slice(2);
 const client=require('./.agents/skills/agent-readiness/scripts/client.cjs');

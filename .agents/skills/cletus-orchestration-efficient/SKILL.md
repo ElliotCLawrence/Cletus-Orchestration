@@ -1,15 +1,15 @@
 ---
-name: autopilot
-description: The Efficient orchestration flow, for clear everyday tasks. Plans a goal as a queue of small tasks, then runs the queue unattended with a script that builds, tests, commits locally and gets an independent review for each task. Use when the user asks for autopilot, Efficient or efficient orchestration, an unattended or overnight run, a task queue, or to resume, check or retry one. Not for a single quick edit, or for the Heavy flow with a Herdr team (orchestration).
+name: cletus-orchestration-efficient
+description: Cletus Orchestration Efficient (formerly autopilot), the flow for clear everyday tasks. Plans a goal as a queue of small tasks, then runs the queue unattended with a script that builds, tests, commits locally and gets an independent review for each task. Use when the user asks for efficient orchestration, Cletus Efficient, autopilot, an unattended or overnight run, a task queue, or to resume, check or retry one. Not for a single quick edit, or for a Herdr team (cletus-orchestration-heavy).
 ---
 
-# Autopilot (the Efficient flow)
+# Cletus Orchestration Efficient
 
 You plan and write briefs. [run.mjs](scripts/run.mjs) does the coordinating without a model: Codex builds, Claude reviews (or the reverse when one is near its usage limit, with Gemini as a backup reviewer), and problems are parked for the user. Do not start other agents, relay messages between them or poll the run.
 
 ## 1. Plan
 
-1. Check that this is the right flow. If the user cannot yet say what done looks like, or the work needs a deep design with a lot of discussion, suggest the Heavy flow (the orchestration skill) for that part and say that it costs more. Let the user choose.
+1. Check that this is the right flow. If the user cannot yet say what done looks like, or the work needs a deep design with a lot of discussion, suggest Heavy (the cletus-orchestration-heavy skill) for that part and say that it costs more. Let the user choose.
 2. Read the code each task touches. Check that old findings and notes are still true, and look for local `autopilot/*` branches that already hold some of the work.
 3. Settle product questions with the user now, in one batch. The builder cannot ask later.
 4. For a new system or a choice that is costly to undo, write a one or two page design and run `--design` on it once. Fix the blockers. For a new system or a new screen, follow the agent-designer skill yourself for that design and show it to the user. Skip all this for ordinary changes.
@@ -65,7 +65,7 @@ node scripts/run.mjs <queue.json> --retry <task id>
 
 It needs `git`, `codex` and `claude` on PATH. On Windows each must be an `.exe`, not an npm `.cmd` wrapper. If your own command tool is sandboxed, as in Codex and Antigravity, ask the user to approve running this one command outside that sandbox (`BypassSandbox` in Antigravity). It creates Git worktrees and starts other signed-in tools, and still runs builders and tests in their own sandbox. Start the run in the background and end your turn. Tell the user to keep the computer awake. When it exits, read only `.orchestration/autopilot/<name>/summary.md`. Exit code 0 means everything passed, 2 means something needs the user, 3 means paused for usage.
 
-A run opens a local progress page in the browser and prints its address (normally `http://127.0.0.1:4717`). Give the user that address, unless the desktop app opened instead (see below). The page uses no tokens and shows every project that has used autopilot. Its Map view draws the run, its tasks, and each builder and reviewer with its model and current activity. There the user can answer a parked task and try it again, pause, stop, resume, or skip a task. Only the tab that opens by itself has these buttons. An address typed by hand gives a view-only tab with a button that opens one with controls. It stays up after the run and closes itself after 12 hours with no open tab and no active run. To reopen it, run `node scripts/view.mjs`. If the Cletus Orchestration desktop app has been opened on this computer, the run opens that instead of a browser tab. Set `"view": false` in the queue if the user does not want it.
+A run opens a local progress page in the browser and prints its address (normally `http://127.0.0.1:4717`). Give the user that address, unless the desktop app opened instead (see below). The page uses no tokens and shows every project that has used Efficient. Its Map view draws the run, its tasks, and each builder and reviewer with its model and current activity. There the user can answer a parked task and try it again, pause, stop, resume, or skip a task. Only the tab that opens by itself has these buttons. An address typed by hand gives a view-only tab with a button that opens one with controls. It stays up after the run and closes itself after 12 hours with no open tab and no active run. To reopen it, run `node scripts/view.mjs`. If the Cletus Orchestration desktop app has been opened on this computer, the run opens that instead of a browser tab. Set `"view": false` in the queue if the user does not want it.
 
 The user may answer and resume on the page without telling you, so read `status.json` again before you retry or report. Their answers are in `answers.json` beside it. Never press the buttons, write to `requests/` or edit `answers.json` for the user.
 

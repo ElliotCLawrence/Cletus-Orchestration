@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {spawnSync} = require('node:child_process');
-const statusPath = require.resolve('../.agents/skills/orchestration/scripts/status.cjs');
+const statusPath = require.resolve('../.agents/skills/cletus-orchestration-heavy/scripts/status.cjs');
 const {summarize, parseReceipts, parseTargets} = require(statusPath);
 
 const now = new Date('2026-12-27T05:00:00Z');

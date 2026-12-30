@@ -29,4 +29,4 @@ jobs:
       - name: Run isolated tests
         run: node --test
       - name: Check dashboard demo
-        run: node .agents/skills/orchestration/scripts/dashboard.cjs --demo
+        run: node .agents/skills/cletus-orchestration-heavy/scripts/dashboard.cjs --demo

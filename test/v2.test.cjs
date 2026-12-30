@@ -3,9 +3,9 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {spawnSync}=require('node:child_process');
-const p=require('../.agents/skills/orchestration/scripts/preferences.cjs');
-const plan=require('../.agents/skills/orchestration/scripts/plan.cjs');
-const workspace=require('../.agents/skills/orchestration/scripts/workspace.cjs');
+const p=require('../.agents/skills/cletus-orchestration-heavy/scripts/preferences.cjs');
+const plan=require('../.agents/skills/cletus-orchestration-heavy/scripts/plan.cjs');
+const workspace=require('../.agents/skills/cletus-orchestration-heavy/scripts/workspace.cjs');
 const profile=changes=>({...structuredClone(p.defaults),...changes});
 function temp(t){
   const home=fs.mkdtempSync(path.join(os.tmpdir(),'v2-'));

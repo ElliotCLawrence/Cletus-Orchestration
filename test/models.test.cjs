@@ -2,12 +2,12 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {spawnSync} = require('node:child_process');
-const settings = require('../.agents/skills/orchestration/scripts/preferences.cjs');
+const settings = require('../.agents/skills/cletus-orchestration-heavy/scripts/preferences.cjs');
 // Prevent personal preferences from affecting this isolated test process.
 settings.read = () => structuredClone(settings.defaults);
-const plan = require('../.agents/skills/orchestration/scripts/plan.cjs');
-const policy = require('../.agents/skills/orchestration/config/models.json');
-const tab = require('../.agents/skills/orchestration/scripts/tab.cjs');
+const plan = require('../.agents/skills/cletus-orchestration-heavy/scripts/plan.cjs');
+const policy = require('../.agents/skills/cletus-orchestration-heavy/config/models.json');
+const tab = require('../.agents/skills/cletus-orchestration-heavy/scripts/tab.cjs');
 const now = Date.parse('2026-12-27T02:00:00Z');
 const signals = (hosts,minutes=0)=>({hosts,observedAt:new Date(now-minutes*60000).toISOString()});
 const pick = request=>plan(request,policy,now).assignments[0];
@@ -196,7 +196,7 @@ test('CLI distinguishes blocked and invalid requests',t=>{
   const fs=require('node:fs');
   const home=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'plan-'));
   t.after(()=>fs.rmSync(home,{recursive:true,force:true}));
-  const run=(...args)=>spawnSync(process.execPath,[require.resolve('../.agents/skills/orchestration/scripts/plan.cjs'),...args],{encoding:'utf8',env:{...process.env,HOME:home,USERPROFILE:home}});
+  const run=(...args)=>spawnSync(process.execPath,[require.resolve('../.agents/skills/cletus-orchestration-heavy/scripts/plan.cjs'),...args],{encoding:'utf8',env:{...process.env,HOME:home,USERPROFILE:home}});
   assert.equal(run('builder').status,0);
   assert.equal(run('reviewer','--authors','codex,agy,claude').status,1);
   assert.equal(run('reviewer','--authors','codex','--authors','agy').status,2);
@@ -215,7 +215,7 @@ test('tab creation requires activation and an explicit available slot',()=>{
 
 test('task-manager enforces min cap, single manager per slice, separate cap approval, and blocks second orchestrator',t=>{
   const tm=pick({role:'task-manager'});
-  assert.deepEqual([tm.role,tm.skill,tm.host,tm.model,tm.effort],['task-manager','orchestration','codex','gpt-6.3-astra','low']);
+  assert.deepEqual([tm.role,tm.skill,tm.host,tm.model,tm.effort],['task-manager','cletus-orchestration-heavy','codex','gpt-6.3-astra','low']);
   const economy=plan({role:'task-manager'},policy,now,{...settings.defaults,strategy:'economy'}).assignments[0];
   assert.deepEqual([economy.host,economy.model,economy.effort],['agy','gemini-helium','low']);
   const quality=plan({role:'task-manager'},policy,now,{...settings.defaults,strategy:'quality'}).assignments[0];
@@ -240,7 +240,7 @@ test('task-manager enforces min cap, single manager per slice, separate cap appr
   const fs=require('node:fs');
   const home=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'plan7-'));
   t.after(()=>fs.rmSync(home,{recursive:true,force:true}));
-  const run=(...args)=>spawnSync(process.execPath,[require.resolve('../.agents/skills/orchestration/scripts/plan.cjs'),...args],
+  const run=(...args)=>spawnSync(process.execPath,[require.resolve('../.agents/skills/cletus-orchestration-heavy/scripts/plan.cjs'),...args],
     {encoding:'utf8',env:{...process.env,HOME:home,USERPROFILE:home}});
   assert.equal(run('builder','--mode','team','--max-workers','7').status,2);
   assert.equal(run('builder','--mode','team','--max-workers','7','--explicit').status,2);
@@ -249,7 +249,7 @@ test('task-manager enforces min cap, single manager per slice, separate cap appr
   const parsed=JSON.parse(ok.stdout);
   assert.equal(parsed.dispatch.limit,7);
   assert.equal(parsed.dispatch.slots,2);
-  assert.equal(parsed.assignments[0].skill,'orchestration');
+  assert.equal(parsed.assignments[0].skill,'cletus-orchestration-heavy');
   assert.ok(parsed.notes.some(n=>n.includes('cap 7') && n.includes('profile cap 4')));
 });
 

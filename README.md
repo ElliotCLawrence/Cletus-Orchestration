@@ -5,7 +5,7 @@
 A desktop app and a set of skills that let **Codex, Claude Code and Google Antigravity (Gemini)** work on one software project together. One AI builds, a different one reviews, and you make the decisions.
 
 - **The companion app** shows what every agent is doing and lets you answer the ones that need you.
-- **Efficient** and **Heavy** are two ways to run the work. Efficient suits everyday tasks. Heavy suits work that still needs figuring out.
+- **Cletus Orchestration Efficient** and **Cletus Orchestration Heavy** are two ways to run the work. Efficient suits everyday tasks. Heavy suits work that still needs figuring out.
 
 > [!WARNING]
 > **This is a work in progress.** It is a personal project that changes often, and commands and settings may change without notice. See [what works and what doesn't yet](#project-status) before you rely on it.
@@ -33,10 +33,12 @@ It isn't meant for quick edits, where one agent is faster and cheaper. It also d
 | **Who coordinates** | A script, which uses no tokens | A lead agent, which uses tokens the whole time |
 | **Your part** | Approve one plan, then answer only what gets stuck | Discuss the design and steer as it goes |
 | **Cost** | Lower | Can get expensive, especially on long projects |
-| **What you say** | "Use autopilot to fix these four bugs." | "Use orchestration to start a recipe app." |
-| **Skill** | [`autopilot`](.agents/skills/autopilot/SKILL.md) | [`orchestration`](.agents/skills/orchestration/SKILL.md) |
+| **What you say** | "Use efficient orchestration to fix these four bugs." | "Use heavy orchestration to start a recipe app." |
+| **Skill** | [`cletus-orchestration-efficient`](.agents/skills/cletus-orchestration-efficient/SKILL.md) | [`cletus-orchestration-heavy`](.agents/skills/cletus-orchestration-heavy/SKILL.md) |
 
 **Not sure? Start with Efficient** if you can write down what "done" looks like for each task. If you can't yet, use Heavy to work that out. Once the work is a list of clear tasks, ask to continue with Efficient.
+
+*These skills used to be called `autopilot` and `orchestration`. Updating moves the old copies to a backup folder.*
 
 ```mermaid
 flowchart TD
@@ -80,14 +82,14 @@ node setup.cjs --install # Asks a few questions, then installs the skills.
 Open a new chat in your AI tool, inside a project, and try one of the prompts above. To see the progress page with sample data first:
 
 ```sh
-node .agents/skills/autopilot/scripts/view.mjs --demo
+node .agents/skills/cletus-orchestration-efficient/scripts/view.mjs --demo
 ```
 
 [More on setup](#set-up-a-new-computer) · [Building the companion app](app/README.md#build)
 
-## Efficient
+## Cletus Orchestration Efficient
 
-This is the `autopilot` skill. Ask "Use autopilot to ..." and approve one plan. For each task, a script then:
+Ask "Use efficient orchestration to ..." and approve one plan. For each task, a script then:
 
 1. Has one AI build it in a separate copy of the project.
 2. Runs your tests in a sandbox and saves a local commit.
@@ -105,14 +107,14 @@ Usually Codex builds and Claude reviews. They swap when one is near its limit, e
 Each run opens a local page with this view. There you can answer a stuck task, pause, stop, resume or skip a task. To open it yourself:
 
 ```sh
-node .agents/skills/autopilot/scripts/view.mjs "/path/to/project"
+node .agents/skills/cletus-orchestration-efficient/scripts/view.mjs "/path/to/project"
 ```
 
-See [the autopilot skill](.agents/skills/autopilot/SKILL.md) for its settings and limits.
+See [the skill](.agents/skills/cletus-orchestration-efficient/SKILL.md) for its settings and limits.
 
-## Heavy
+## Cletus Orchestration Heavy
 
-This is the `orchestration` skill. A lead agent runs a team in Herdr, which suits work where the plan will change as you learn more. By default, the team reviews one technical design from three perspectives, has each patch reviewed by a different platform and brings release decisions back to you.
+A lead agent runs a team in Herdr, which suits work where the plan will change as you learn more. By default, the team reviews one technical design from three perspectives, has each patch reviewed by a different platform and brings release decisions back to you.
 
 <img src="docs/how-my-ai-team-works.png" width="460" alt="A person asks for a recipe app. One AI coordinates design, building and testing. A shared notebook lets another AI pick up the work when the first reaches its usage limit.">
 
@@ -125,8 +127,8 @@ The lead keeps reading and coordinating for as long as the project runs, so this
 | Part | Status |
 | --- | --- |
 | Skills and setup | In use on Windows. Automated tests also run on macOS and Linux. |
-| Efficient (`autopilot`) | Used on a real project, up to six tasks in a row over about an hour. Not yet proven on large codebases. The separate tester is new and has only been tried on a tiny project. |
-| Heavy (`orchestration`) | Used on a real project. Its cost depends a lot on the length of the project and has not been measured. |
+| Efficient | Used on a real project, up to six tasks in a row over about an hour. Not yet proven on large codebases. The separate tester is new and has only been tried on a tiny project. |
+| Heavy | Used on a real project. Its cost depends a lot on the length of the project and has not been measured. |
 | Gemini in Efficient | Can start a run and review. It never builds, and never reviews high-risk tasks. |
 | Companion app | Tried by hand on Windows only. It builds on macOS and Linux. There are no downloads yet, so you build it yourself, and the installers are not signed. |
 | Answering agents from the app | New. Tried with a stand-in agent, not yet with a real Codex or Claude question. Agents on other computers are view only. |
@@ -144,8 +146,8 @@ This repository contains 13 portable Agent Skills. The six workers at the end ca
 | [herdr-core](.agents/skills/herdr-core/SKILL.md) | Desktop and standalone Core workers through hc. |
 | [herdr-app](.agents/skills/herdr-app/SKILL.md) | Visible spaces, tabs, panes and focus when requested. |
 | [herdr](.agents/skills/herdr/SKILL.md) | Herdr's official instructions for working with panes, agents, prompts, and agent state. |
-| [autopilot](.agents/skills/autopilot/SKILL.md) | The **Efficient** flow. A script runs a queue of tasks unattended. |
-| [orchestration](.agents/skills/orchestration/SKILL.md) | The **Heavy** flow. A lead agent runs a team, with roles, approval rules, handoffs and checks. |
+| [cletus-orchestration-efficient](.agents/skills/cletus-orchestration-efficient/SKILL.md) | The **Efficient** flow. A script runs a queue of tasks unattended. |
+| [cletus-orchestration-heavy](.agents/skills/cletus-orchestration-heavy/SKILL.md) | The **Heavy** flow. A lead agent runs a team, with roles, approval rules, handoffs and checks. |
 | [agent-readiness](.agents/skills/agent-readiness/SKILL.md) | Checks skills, local Git, permissions and team readiness without launching workers. |
 | [agent-setup](.agents/skills/agent-setup/SKILL.md) | Guides a fresh install or repair and verifies the result. |
 | [agent-designer](.agents/skills/agent-designer/SKILL.md) | Write a technical design and testing plan. |
@@ -159,26 +161,26 @@ This repository contains 13 portable Agent Skills. The six workers at the end ca
 
 [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) and [GEMINI.md](GEMINI.md) point to the [shared guide](docs/agent-guide.md). Each reusable skill has its own SKILL.md. A fresh client can read the guide directly before setup.
 
-The orchestrator offers [portable instructions](.agents/skills/orchestration/references/project-instructions.md) when starting a new project. Choose all, some or none. The helper preserves existing files. Ask "Where did we leave off?" for a read-only summary using available checkpoints and Git history. Local handoffs require separate setup.
+The orchestrator offers [portable instructions](.agents/skills/cletus-orchestration-heavy/references/project-instructions.md) when starting a new project. Choose all, some or none. The helper preserves existing files. Ask "Where did we leave off?" for a read-only summary using available checkpoints and Git history. Local handoffs require separate setup.
 
 ## Team dashboard
 
 Try a sample team in any terminal. For a project with local checkpoints, open a Herdr tab and run the second command with its path.
 
 ```sh
-node .agents/skills/orchestration/scripts/dashboard.cjs --demo
-node .agents/skills/orchestration/scripts/dashboard.cjs "/path/to/project" --watch
+node .agents/skills/cletus-orchestration-heavy/scripts/dashboard.cjs --demo
+node .agents/skills/cletus-orchestration-heavy/scripts/dashboard.cjs "/path/to/project" --watch
 ```
 
-The [dashboard](.agents/skills/orchestration/references/dashboard.md) shows recorded tasks, agents, blockers, reviews, handoffs and remaining subscription usage when known. Watch refreshes the local view every three seconds. It uses no model calls. Press Ctrl+C to exit.
+The [dashboard](.agents/skills/cletus-orchestration-heavy/references/dashboard.md) shows recorded tasks, agents, blockers, reviews, handoffs and remaining subscription usage when known. Watch refreshes the local view every three seconds. It uses no model calls. Press Ctrl+C to exit.
 
 ## Choose how much help to use
 
 > Use agent-reviewer to check the current diff for duplicate saves. Return findings only.
 
-> Use orchestration in Pair mode. Keep one worker active at a time and use fresh reviewers in sequence.
+> Use heavy orchestration in Pair mode. Keep one worker active at a time and use fresh reviewers in sequence.
 
-The first install walks you through configuration. Rerun **node configure.cjs** whenever your tools change. Choose one, two or three clients. The default asks before recruiting workers. Adaptive mode picks Solo for quick questions, Pair for small changes, Team for features and Full for projects. See [settings, review options, usage and project resume](.agents/skills/orchestration/references/profile.md). Use **node configure.cjs --show** to inspect effective settings.
+The first install walks you through configuration. Rerun **node configure.cjs** whenever your tools change. Choose one, two or three clients. The default asks before recruiting workers. Adaptive mode picks Solo for quick questions, Pair for small changes, Team for features and Full for projects. See [settings, review options, usage and project resume](.agents/skills/cletus-orchestration-heavy/references/profile.md). Use **node configure.cjs --show** to inspect effective settings.
 
 ## Keep your Git email private
 
@@ -198,11 +200,11 @@ Replace BASE and TIP with the actual remote and outgoing object IDs. Use new for
 
 ## Resume a project from another client
 
-> Use orchestration to resume this project. Read .orchestration/CURRENT.md, check handoff status, reconcile the plan, design, open reviews and live agents, then tell me the next safe step.
+> Use heavy orchestration to resume this project. Read .orchestration/CURRENT.md, check handoff status, reconcile the plan, design, open reviews and live agents, then tell me the next safe step.
 
 For coordinated projects with local records enabled, the lead keeps a short brief at meaningful milestones. Workers can checkpoint their own tickets. Use **node configure.cjs --handoffs** to change the subscription thresholds. Defaults favor another platform at 30% remaining, prepare a handoff at 20%, transfer below 10% and recover at exhaustion. The lead asks before transferring leadership. Workers can switch within approved scope.
 
-Agents use fresh reported subscription data when available. There is no background polling or context-window trigger. The local [handoff guide](.agents/skills/orchestration/references/continuity.md) covers manual transfers, recovery, ownership checks and limits. The project folder stays on this machine unless you separately transfer it.
+Agents use fresh reported subscription data when available. There is no background polling or context-window trigger. The local [handoff guide](.agents/skills/cletus-orchestration-heavy/references/continuity.md) covers manual transfers, recovery, ownership checks and limits. The project folder stays on this machine unless you separately transfer it.
 
 ## Set up a new computer
 
@@ -230,11 +232,11 @@ node setup.cjs --check-client agy
 
 The report checks the saved profile, command lookup, Git execution and a temporary read/write round trip in the current directory. With only the Core marker present it also queries the inherited terminal using `hc get`. The report leaves actual worker launches untested. Verify caller identity and client sign-in separately. Exit zero means the report ran. Inspect its blockers and individual results.
 
-Append `--network` to request an HTTPS HEAD from github.com without Git credentials. An HTTP response alone cannot establish repository access. A PATH search that encounters a denied folder can report `EPERM` or `EACCES` even if a terminal lookup returns `ENOENT`. Check the expected installation path and follow the [Herdr readiness steps](.agents/skills/orchestration/references/herdr.md#readiness-before-dispatch).
+Append `--network` to request an HTTPS HEAD from github.com without Git credentials. An HTTP response alone cannot establish repository access. A PATH search that encounters a denied folder can report `EPERM` or `EACCES` even if a terminal lookup returns `ENOENT`. Check the expected installation path and follow the [Herdr readiness steps](.agents/skills/cletus-orchestration-heavy/references/herdr.md#readiness-before-dispatch).
 
 ## Install by hand and first prompts
 
-Install [Herdr desktop](https://herdr.dev/) with [Core](https://herdr.dev/core/) or the [older TUI](https://herdr.dev/tui/docs/install/) and the agent clients you plan to use. Sign in to each client separately. The installers below copy the skill folders, including a local Node.js diagnostic helper. They require Node.js 18 or later (autopilot needs 24) and have no package dependencies.
+Install [Herdr desktop](https://herdr.dev/) with [Core](https://herdr.dev/core/) or the [older TUI](https://herdr.dev/tui/docs/install/) and the agent clients you plan to use. Sign in to each client separately. The installers below copy the skill folders, including a local Node.js diagnostic helper. They require Node.js 18 or later (Efficient needs 24) and have no package dependencies.
 
 From the repository root, install all 13 skills for the selected clients.
 
@@ -252,47 +254,47 @@ For Codex alone, run `node install-codex.cjs`. Alternatively, copy all 13 comple
 
 Start a fresh conversation in a managed terminal. In Core use `codex --no-daemon` so commands run with the current terminal identity. For an older conversation use the session picker after confirming the environment. Use this read-only check in each client.
 
-> Use agent-readiness and orchestration. Check Herdr Core and TUI markers, then verify the selected runtime and report any stale caller. List the seven roles and explain which actions need my approval. Do not start agents or edit files.
+> Use agent-readiness and cletus-orchestration-heavy. Check Herdr Core and TUI markers, then verify the selected runtime and report any stale caller. List the seven roles and explain which actions need my approval. Do not start agents or edit files.
 
 For a new project, try this prompt.
 
-> Use Herdr and orchestration to start Field Notes, a desktop journal. Ask where to put the code, draft the technical design, and collect reviews from all three platforms. Bring the reviewed design back to me before coding.
+> Use heavy orchestration with Herdr to start Field Notes, a desktop journal. Ask where to put the code, draft the technical design, and collect reviews from all three platforms. Bring the reviewed design back to me before coding.
 
 For an existing repository, try this one.
 
-> Use Herdr and orchestration in this repository to fix duplicate saves. Assign the builder and reviewer to different platforms. Test rapid clicks and retry after failure. Prepare a release handoff and leave the changes local.
+> Use heavy orchestration with Herdr in this repository to fix duplicate saves. Assign the builder and reviewer to different platforms. Test rapid clicks and retry after failure. Prepare a release handoff and leave the changes local.
 
 ## Model selection and visible workers
 
-The [role preferences](.agents/skills/orchestration/config/models.json) travel with the orchestration skill. Adaptive starts from Balanced, uses only [fresh usage signals](.agents/skills/orchestration/references/usage-management.md) and preserves independent reviews. It never automatically selects Persistent or changes saved client settings. The [offline planner](.agents/skills/orchestration/references/model-selection.md) recommends candidates without launching workers or querying accounts. From the repository root:
+The [role preferences](.agents/skills/cletus-orchestration-heavy/config/models.json) travel with the orchestration skill. Adaptive starts from Balanced, uses only [fresh usage signals](.agents/skills/cletus-orchestration-heavy/references/usage-management.md) and preserves independent reviews. It never automatically selects Persistent or changes saved client settings. The [offline planner](.agents/skills/cletus-orchestration-heavy/references/model-selection.md) recommends candidates without launching workers or querying accounts. From the repository root:
 
 ```sh
-node .agents/skills/orchestration/scripts/plan.cjs builder
-node .agents/skills/orchestration/scripts/plan.cjs reviewer --authors codex,claude
-node .agents/skills/orchestration/scripts/plan.cjs design-review
+node .agents/skills/cletus-orchestration-heavy/scripts/plan.cjs builder
+node .agents/skills/cletus-orchestration-heavy/scripts/plan.cjs reviewer --authors codex,claude
+node .agents/skills/cletus-orchestration-heavy/scripts/plan.cjs design-review
 ```
 
-By default on Herdr desktop, the lead opens [a named tab for each new worker](.agents/skills/orchestration/references/worker-tabs.md) in its verified space, preserving focus. Use the wizard to select split panes or background workers. This controls launches through the skill. It does not change the app globally or move existing sessions.
+By default on Herdr desktop, the lead opens [a named tab for each new worker](.agents/skills/cletus-orchestration-heavy/references/worker-tabs.md) in its verified space, preserving focus. Use the wizard to select split panes or background workers. This controls launches through the skill. It does not change the app globally or move existing sessions.
 
 ## Who does what
 
 | Role | Responsibility | Handoff |
 | --- | --- | --- |
 | Orchestrator | Asks where new code belongs, assigns tickets, routes questions, and retires workers | Acceptance decisions, evidence, and open risks |
-| Designer | Defines requirements, UX, architecture, interfaces, and test strategy | [Technical design](.agents/skills/orchestration/references/design.md) |
+| Designer | Defines requirements, UX, architecture, interfaces, and test strategy | [Technical design](.agents/skills/cletus-orchestration-heavy/references/design.md) |
 | Builder | Implements a bounded ticket and focused regression tests | Changed files, checks, and limitations |
 | Reviewer | Examines the design or another platform's patch | Prioritized findings and rechecks |
 | Tester | Exercises the integrated result against acceptance criteria | Reproduction steps, observed results, and gaps |
-| Release Engineer | Handles Git integration, CI/CD, release preparation, and recovery planning | [Release procedure](.agents/skills/orchestration/references/release.md) |
+| Release Engineer | Handles Git integration, CI/CD, release preparation, and recovery planning | [Release procedure](.agents/skills/cletus-orchestration-heavy/references/release.md) |
 | Learner | Examines verified mistakes and corrections | Proposed lesson and destination for approval |
 
-The lead can assign multiple roles to one host where independence permits. Each worker receives the project root, ticket, role, allowed edits, and required evidence. See the [worker instructions](.agents/skills/orchestration/references/roles.md) and [handoff examples](.agents/skills/orchestration/references/handoffs.md).
+The lead can assign multiple roles to one host where independence permits. Each worker receives the project root, ticket, role, allowed edits, and required evidence. See the [worker instructions](.agents/skills/cletus-orchestration-heavy/references/roles.md) and [handoff examples](.agents/skills/cletus-orchestration-heavy/references/handoffs.md).
 
 ## Decisions and approvals
 
 1. **Project location.** The lead suggests `~/git/<project-name>` and waits for your choice before creating files or starting workers. Existing projects stay in place.
 2. **Design.** With the default profile, Codex checks implementation and tests, Claude Code examines architecture and requirements, and Antigravity traces user journeys and end-to-end behavior. Each independently reviews the same design version. If a platform is unavailable, the lead completes available reviews and asks whether to wait or waive that review for this version.
-3. **Implementation.** New systems and major architecture or UX changes require your approval before coding. Every patch, including fixes and automated tests, by default needs review by a platform that did not write it. See the [review protocol](.agents/skills/orchestration/references/review.md).
+3. **Implementation.** New systems and major architecture or UX changes require your approval before coding. Every patch, including fixes and automated tests, by default needs review by a platform that did not write it. See the [review protocol](.agents/skills/cletus-orchestration-heavy/references/review.md).
 4. **Verification.** The tester checks the integrated revision. A worker appearing idle does not prove its tests finished. The lead records missing coverage.
 5. **Release and learning.** The team prepares a release and asks before merging, pushing, opening a PR, tagging, publishing, or deploying. The Learner asks before writing persistent memory.
 
@@ -327,11 +329,11 @@ Sync never pulls, commits, pushes, or starts a background process. To receive up
 
 ## Troubleshooting
 
-- **Core and desktop** — HC_TERMINAL_ID identifies a candidate. Confirm a matching live address and independent caller identity before launching. If both markers exist, explicitly select a runtime. Use [Core coordination](.agents/skills/orchestration/references/core.md) for workers and herdr-app for visible layout. Never guess from focus.
-- **Outside Herdr TUI** — Start the lead client inside a Herdr pane. Never set `HERDR_ENV` manually. See [Herdr coordination](.agents/skills/orchestration/references/herdr.md).
+- **Core and desktop** — HC_TERMINAL_ID identifies a candidate. Confirm a matching live address and independent caller identity before launching. If both markers exist, explicitly select a runtime. Use [Core coordination](.agents/skills/cletus-orchestration-heavy/references/core.md) for workers and herdr-app for visible layout. Never guess from focus.
+- **Outside Herdr TUI** — Start the lead client inside a Herdr pane. Never set `HERDR_ENV` manually. See [Herdr coordination](.agents/skills/cletus-orchestration-heavy/references/herdr.md).
 - **Missing client** — Confirm that the client is installed, signed in, and available to the shell in the pane. Installing a skill alone cannot start a client.
 - **Existing skill differs** — Use `node sync.cjs --check` to identify the affected client and skill. Install-only commands never replace differing copies.
-- **Version mismatch** — The bundled official skill came from `herdr --skill` in Herdr 0.9.5 for Windows. Compare it with the output of your installed version before updating. Keep workflow customizations in the orchestration folder.
+- **Version mismatch** — The bundled official skill came from `herdr --skill` in Herdr 0.9.5 for Windows. Compare it with the output of your installed version before updating. Keep workflow customizations in the cletus-orchestration-heavy folder.
 
 These skills guide agent behavior. Enforce required reviews and deployment restrictions through your repository and CI settings when you need independent enforcement.
 

@@ -3,7 +3,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {spawnSync}=require('node:child_process');
-const dir='../.agents/skills/orchestration/scripts/';
+const dir='../.agents/skills/cletus-orchestration-heavy/scripts/';
 const dashboard=require(dir+'dashboard.cjs');
 const {init}=require(dir+'workspace.cjs');
 const prefs=require(dir+'preferences.cjs');

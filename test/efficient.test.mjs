@@ -4,9 +4,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
-import { addRequest } from '../.agents/skills/autopilot/scripts/requests.mjs';
-import { loadQueue, runQueue } from '../.agents/skills/autopilot/scripts/run.mjs';
-import { activity, agyWindows, claudeText, claudeWindows, codexWindows } from '../.agents/skills/autopilot/scripts/usage.mjs';
+import { addRequest } from '../.agents/skills/cletus-orchestration-efficient/scripts/requests.mjs';
+import { loadQueue, runQueue } from '../.agents/skills/cletus-orchestration-efficient/scripts/run.mjs';
+import { activity, agyWindows, claudeText, claudeWindows, codexWindows } from '../.agents/skills/cletus-orchestration-efficient/scripts/usage.mjs';
 
 // Stand-in CLI: takes the next scripted reply for its platform and role.
 const FAKE = `

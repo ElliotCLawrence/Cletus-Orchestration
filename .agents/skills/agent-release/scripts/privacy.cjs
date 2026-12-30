@@ -1,7 +1,7 @@
 'use strict';
 // Read-only, offline checks. Never print Git output, matched strings or paths.
 const {spawnSync}=require('node:child_process');
-const prefs=require('../../orchestration/scripts/preferences.cjs');
+const prefs=require('../../cletus-orchestration-heavy/scripts/preferences.cjs');
 const [mode,...args]=process.argv.slice(2);
 const result={mode:'unknown',issues:[],incomplete:[],counts:{commits:0,tags:0,blobs:0,trees:0}};
 const env={...process.env,GIT_NO_REPLACE_OBJECTS:'1',GIT_NO_LAZY_FETCH:'1',GIT_OPTIONAL_LOCKS:'0',GIT_TERMINAL_PROMPT:'0'};
