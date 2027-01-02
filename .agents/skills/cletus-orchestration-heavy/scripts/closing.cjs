@@ -44,7 +44,7 @@ function check(run,{root,lead,terminals,lookup}){
       if((elsewhere||remote)&&text(w.keepOpen)&&!closed) kept.push({...label,reason:w.keepOpen});
       else if(elsewhere&&!closed) add('ran outside Core, so it cannot be looked up','Confirm by hand that it ended, then mark it closed.');
       else if(elsewhere) continue;
-      else if(closed&&listed) add('recorded as closed, but its address is still live on the other computer','Check there whether it is this worker. If it is, close it or ask the user. If not, leave that terminal alone and remove the address from the record.');
+      else if(closed&&listed) add('recorded as closed, but its address is still live on the other computer','Check there whether it is this worker. If it is, close it or ask the user. If not, leave that terminal alone, move the old address into closedEvidence and say how you checked.');
       else if(closed&&text(w.closedEvidence)) byHand.push({...label,evidence:w.closedEvidence});
       else if(w.status==='pending') add('reserved, with no launch recorded','Look for its name or tab in hc ls --all and herdr-app ls. It may have started just before a crash. Release the reservation only if it is in neither.');
       else add('has no usable Core address','Look for it by name in hc ls --all and herdr-app ls, then complete the record. If it never ran in Core, record transport as native or tui. If it ran on another computer, or its address is lost, check by hand that it is gone, then mark it closed and record how you checked as closedEvidence.');
