@@ -20,6 +20,7 @@ struct Shared {
     runs: runs::Runs,
     agents: Mutex<Value>,
     usage: Mutex<Value>,
+    refresh: Mutex<Vec<&'static str>>, // platforms you asked to check now, until they have been
     others: AtomicBool,
     shown: AtomicBool,
     cache: PathBuf,
@@ -44,8 +45,21 @@ fn theme(window: tauri::WebviewWindow, value: &str) {
 fn data(shared: State<'_, Shared>, others: bool) -> Value {
     shared.others.store(others, Ordering::Relaxed);
     let agents = shared.agents.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    // Read first: a platform leaves this list only after its new numbers are in place.
+    let checking = shared.refresh.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let usage = shared.usage.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    json!({ "runs": shared.runs.read(), "agents": agents, "usage": usage })
+    let projects = runs::read_json(&shared.cache.join("cletus-projects.json")).filter(Value::is_array).unwrap_or(json!([]));
+    json!({ "runs": shared.runs.read(), "projects": projects, "agents": agents, "usage": usage, "checking": checking })
+}
+/// The usage thread does the work, so that two looks never run at once.
+#[tauri::command]
+fn refresh_usage(shared: State<'_, Shared>, hosts: Vec<String>) {
+    let mut queue = shared.refresh.lock().unwrap_or_else(|e| e.into_inner());
+    for host in usage::known_hosts(&hosts) {
+        if !queue.contains(&host) {
+            queue.push(host);
+        }
+    }
 }
 #[tauri::command(async)]
 fn act(shared: State<'_, Shared>, request: Value) -> Result<(), String> {
@@ -114,12 +128,12 @@ fn register(cache: &std::path::Path) {
 
 fn main() {
     let cache = std::env::home_dir().expect("a home folder").join(".cache").join("herdr-orchestration");
-    let shared = Shared { runs: runs::Runs::new(cache.clone()), agents: Mutex::new(json!({ "state": "loading" })), usage: Mutex::new(json!({})), others: AtomicBool::new(false), shown: AtomicBool::new(false), cache: cache.clone() };
+    let shared = Shared { runs: runs::Runs::new(cache.clone()), agents: Mutex::new(json!({ "state": "loading" })), usage: Mutex::new(json!({})), refresh: Mutex::default(), others: AtomicBool::new(false), shown: AtomicBool::new(false), cache: cache.clone() };
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_notification::init())
         .manage(shared)
-        .invoke_handler(tauri::generate_handler![ready, theme, data, act, herdr_act])
+        .invoke_handler(tauri::generate_handler![ready, theme, data, act, herdr_act, refresh_usage])
         .setup(move |app| {
             let status = MenuItem::with_id(app, "status", "Nothing running", false, None::<&str>)?;
             let open = MenuItem::with_id(app, "open", "Open Cletus Orchestration", true, None::<&str>)?;
@@ -186,8 +200,14 @@ fn main() {
                     if seen(&handle) {
                         let shared = handle.state::<Shared>();
                         let agents = shared.agents.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                        let found = usage.look(&usage::in_use(&shared.runs.read(), &agents), clock(), &read);
+                        let asked = shared.refresh.lock().unwrap_or_else(|e| e.into_inner()).first().copied();
+                        let found = usage.look(&usage::in_use(&shared.runs.read(), &agents), asked, clock(), &read);
                         *shared.usage.lock().unwrap_or_else(|e| e.into_inner()) = found;
+                        let mut queue = shared.refresh.lock().unwrap_or_else(|e| e.into_inner());
+                        queue.retain(|h| Some(*h) != asked);
+                        if !queue.is_empty() {
+                            continue;
+                        }
                     }
                     std::thread::sleep(Duration::from_secs(2));
                 }

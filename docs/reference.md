@@ -4,7 +4,15 @@ Details behind the [README](../README.md). Most of this page is about the Heavy 
 
 ## The skills
 
-This repository contains 12 portable Agent Skills. The six workers at the end can be used directly without starting a team.
+This repository contains 12 portable Agent Skills. You usually need only the first two rows of this map, because the flows use the others for you.
+
+```mermaid
+flowchart TD
+    Setup["<b>Set up</b><br/>agent-setup"] --> Eff["<b>Efficient</b>, for clear tasks<br/>cletus-orchestration-efficient"]
+    Setup --> Heavy["<b>Heavy</b>, for work that needs a design<br/>cletus-orchestration-heavy"]
+    Heavy -->|"gives out work"| Team["<b>The team</b>, which you can also call one at a time<br/>agent-designer<br/>agent-builder<br/>agent-reviewer<br/>agent-tester<br/>agent-release<br/>agent-learner"]
+    Heavy -->|"runs agents through"| Herdr["<b>Herdr</b><br/>herdr-core<br/>herdr-app<br/>herdr"]
+```
 
 | Skill | Purpose |
 | --- | --- |
@@ -44,11 +52,11 @@ The [dashboard](../.agents/skills/cletus-orchestration-heavy/references/dashboar
 
 > Use heavy orchestration in Pair mode. Keep one worker active at a time and use fresh reviewers in sequence.
 
-The first install walks you through configuration. Rerun **node configure.cjs** whenever your tools change. Choose one, two or three clients. The default asks before recruiting workers. These team sizes apply to Heavy. Adaptive mode picks Solo for quick questions, Pair for small changes, Team for features and Full for projects. See [settings, review options, usage and project resume](../.agents/skills/cletus-orchestration-heavy/references/profile.md). Use **node configure.cjs --show** to inspect effective settings.
+The first install asks which AI tools to use, how to treat your email, and whether to use the recommended settings for the rest. Rerun **node configure.cjs** whenever your tools change. Choose one, two or three clients. The default asks before recruiting workers. These team sizes apply to Heavy. Adaptive mode picks Solo for quick questions, Pair for small changes, Team for features and Full for projects. See [settings, review options, usage and project resume](../.agents/skills/cletus-orchestration-heavy/references/profile.md). Use **node configure.cjs --show** to inspect effective settings.
 
 ## Keep your Git email private
 
-The first install asks whether to use GitHub noreply (recommended), retain the existing email or ask for each repository. Run **node configure.cjs --privacy** to revisit that decision. Existing installations without a choice ask per repository. Setup leaves Git settings and history untouched.
+The first install asks whether to use GitHub noreply (recommended), retain the existing email or ask for each repository. Run **node configure.cjs --privacy** to revisit that decision. Existing installations without a choice ask per repository. Setup leaves Git settings and history untouched. With noreply, Efficient stops before it commits if Git would use another address.
 
 > Use agent-release to check whether this repository is ready to make public. Report findings without changing anything.
 
@@ -74,12 +82,13 @@ Agents use fresh reported subscription data when available. There is no backgrou
 
 The same Node commands run in PowerShell, Bash and Zsh. CI runs the test suite and dashboard demo on Windows, macOS and Ubuntu using Node 24. On macOS and Linux, extract the archive under your own home directory, preserving the hidden .agents folder. Use a normal user account, with the skill directories and ~/.cache on the same filesystem. The installer rejects symbolic links in managed directory paths and uses same-filesystem moves for rollback.
 
-See [the bootstrap checklist](../.agents/skills/agent-setup/references/bootstrap.md) for the archive and GitHub paths. Run these commands from the extracted package or checkout with Node installed.
+See [the bootstrap checklist](../.agents/skills/agent-setup/references/bootstrap.md) for the archive and GitHub paths. The setup commands are in the [README](../README.md#get-started). Afterwards, `node sync.cjs --check` confirms that the installed copies match.
+
+The first install asks questions, so run it in your own terminal. To skip them, give the two answers that are yours to make, then install. For example:
 
 ```sh
-node setup.cjs           # Preview software and skill folders
-node setup.cjs --install # Configure once, install missing skills and verify
-node sync.cjs --check    # Confirm selected copies match
+node configure.cjs --recommended codex,claude noreply
+node setup.cjs --install
 ```
 
 The setup script does not install applications or sign in. For guided installation, ask a client to read .agents/skills/agent-setup/SKILL.md from the package. To update an earlier installation, use node sync.cjs.
@@ -100,15 +109,15 @@ Append `--network` to request an HTTPS HEAD from github.com without Git credenti
 
 ## Install by hand and first prompts
 
-Install [Herdr desktop](https://herdr.dev/) with [Core](https://herdr.dev/core/) or the [older TUI](https://herdr.dev/tui/docs/install/) and the agent clients you plan to use. Sign in to each client separately. The installers below copy the skill folders, including a local Node.js diagnostic helper. They require Node.js 18 or later (Efficient needs 24) and have no package dependencies.
+For Heavy, install the [Herdr desktop app](https://herdr.dev/), which also installs [Core](https://herdr.dev/core/). The [older TUI](https://herdr.dev/tui/docs/install/) is an alternative. Install the agent clients you plan to use. Sign in to each client separately. The installers below copy the skill folders, including a local Node.js diagnostic helper. They require Node.js 18 or later (Efficient needs 24) and have no package dependencies.
 
-From the repository root, install all 12 skills for the selected clients.
+From the repository root, install all 12 skills for the clients in your saved settings, or for all three if you have none.
 
 ```sh
 node install-all.cjs
 ```
 
-For Codex alone, run `node install-codex.cjs`. Alternatively, copy all 12 complete folders under `.agents/skills/` into the relevant directories below. The tilde represents your home folder.
+For Codex alone, prefer `node configure.cjs --recommended codex noreply` and then `node setup.cjs --install`, which later updates recognize. `node install-codex.cjs` only copies the files. Alternatively, copy all 12 complete folders under `.agents/skills/` into the relevant directories below. The tilde represents your home folder.
 
 | Client | Personal skills directory | Documentation |
 | --- | --- | --- |

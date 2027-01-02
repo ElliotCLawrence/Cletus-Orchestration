@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 888 374" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" text-anchor="middle">
+<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#59636e"/></marker></defs>
+<rect x="1" y="1" width="886" height="146" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+<text x="26" y="38" font-size="19" font-weight="700" text-anchor="start" fill="#1f2328">One chat</text>
+<rect x="26" y="62" width="140" height="66" rx="10" fill="#ffffff" stroke="#d1d9e0" stroke-width="2"/><text x="96" y="91" font-size="17" font-weight="600" fill="#1f2328">You</text><text x="96" y="112" font-size="14" fill="#59636e">ask for a change</text><path d="M166 95H196" stroke="#59636e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="200" y="62" width="140" height="66" rx="10" fill="#ddf4ff" stroke="#0969da" stroke-width="2"/><text x="270" y="91" font-size="17" font-weight="600" fill="#1f2328">One AI</text><text x="270" y="112" font-size="14" fill="#59636e">writes the code</text><path d="M340 95H370" stroke="#59636e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="374" y="62" width="140" height="66" rx="10" fill="#ddf4ff" stroke="#0969da" stroke-width="2"/><text x="444" y="91" font-size="17" font-weight="600" fill="#1f2328">The same AI</text><text x="444" y="112" font-size="14" fill="#59636e">says it looks good</text><path d="M514 95H544" stroke="#59636e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="548" y="62" width="140" height="66" rx="10" fill="#ffffff" stroke="#d1d9e0" stroke-width="2"/><text x="618" y="91" font-size="17" font-weight="600" fill="#1f2328">You</text><text x="618" y="112" font-size="14" fill="#59636e">check all of it</text>
+<rect x="1" y="163" width="886" height="210" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+<svg x="26" y="177" width="44" height="44" viewBox="0 0 1024 1024"><rect width="1024" height="1024" rx="220" fill="#1b64be"/>
+<path d="M803 268A380 380 0 1 0 803 756" fill="none" stroke="#fff" stroke-width="84" stroke-linecap="round"/>
+<ellipse cx="520" cy="522" rx="238" ry="222" fill="#ecc893"/>
+<path d="M418 322C350 290 272 312 262 380C256 440 268 500 300 520C330 500 360 420 418 322Z" fill="#2b2220"/>
+<path d="M622 322C690 290 768 312 778 380C784 440 772 500 740 520C710 500 680 420 622 322Z" fill="#2b2220"/>
+<path d="M452 388Q520 352 588 388M468 428Q520 400 572 428" fill="none" stroke="#a97d4c" stroke-width="18" stroke-linecap="round"/>
+<path d="M520 470C560 470 590 520 640 560C690 620 640 716 520 716C400 716 350 620 400 560C450 520 480 470 520 470Z" fill="#3a2d2a"/>
+<circle cx="412" cy="500" r="66" fill="#3a2d2a"/><circle cx="628" cy="500" r="66" fill="#3a2d2a"/>
+<circle cx="412" cy="500" r="50" fill="#fff"/><circle cx="628" cy="500" r="50" fill="#fff"/>
+<circle cx="418" cy="504" r="40" fill="#150f0e"/><circle cx="622" cy="504" r="40" fill="#150f0e"/>
+<circle cx="432" cy="488" r="14" fill="#fff"/><circle cx="636" cy="488" r="14" fill="#fff"/>
+<path d="M484 656H556V700A36 36 0 0 1 484 700Z" fill="#f08a97"/>
+<path d="M520 590V628M430 636Q478 680 520 628Q562 680 610 636" fill="none" stroke="#c9a98f" stroke-width="14" stroke-linecap="round"/>
+<path d="M474 560Q520 536 566 560Q560 606 520 606Q480 606 474 560Z" fill="#0e0a0a"/></svg>
+<text x="82" y="206" font-size="19" font-weight="700" text-anchor="start" fill="#1f2328">With Cletus</text>
+<rect x="26" y="236" width="140" height="66" rx="10" fill="#ffffff" stroke="#d1d9e0" stroke-width="2"/><text x="96" y="265" font-size="17" font-weight="600" fill="#1f2328">You</text><text x="96" y="286" font-size="14" fill="#59636e">approve a plan</text><path d="M166 269H196" stroke="#59636e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="200" y="236" width="140" height="66" rx="10" fill="#ddf4ff" stroke="#0969da" stroke-width="2"/><text x="270" y="265" font-size="17" font-weight="600" fill="#1f2328">One AI</text><text x="270" y="286" font-size="14" fill="#59636e">builds it</text><path d="M340 269H370" stroke="#59636e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="374" y="236" width="140" height="66" rx="10" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/><text x="444" y="265" font-size="17" font-weight="600" fill="#1f2328">Your tests</text><text x="444" y="286" font-size="14" fill="#59636e">run</text><path d="M514 269H544" stroke="#59636e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="548" y="236" width="140" height="66" rx="10" fill="#fbefff" stroke="#8250df" stroke-width="2"/><text x="618" y="265" font-size="17" font-weight="600" fill="#1f2328">A different AI</text><text x="618" y="286" font-size="14" fill="#59636e">reviews it</text><path d="M688 269H718" stroke="#59636e" stroke-width="2" marker-end="url(#a)"/>
+<rect x="722" y="236" width="140" height="66" rx="10" fill="#ffffff" stroke="#d1d9e0" stroke-width="2"/><text x="792" y="265" font-size="17" font-weight="600" fill="#1f2328">You</text><text x="792" y="286" font-size="14" fill="#59636e">look it over</text>
+<path d="M444 302V332M618 302V332H270V306" fill="none" stroke="#59636e" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#a)"/>
+<text x="444" y="356" font-size="14" fill="#59636e">problems go back to be fixed</text>
+</svg>

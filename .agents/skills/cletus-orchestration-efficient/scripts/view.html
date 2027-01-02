@@ -94,6 +94,10 @@ button.node:hover { background: var(--page); }
 .node.reply .muted { color: inherit; }
 .box.reply { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; margin-bottom: 10px; border: 2px solid var(--blue); background: color-mix(in srgb, var(--blue) 14%, var(--surface)); }
 .box.reply .muted { color: inherit; }
+h2.later { margin-top: 24px; }
+.heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
+.heading h2 { margin: 0; }
+.box.reply .actions { margin-top: 0; justify-content: flex-end; }
 .node.idle { border-style: dashed; border-color: var(--ink-2); }
 /* Stuck: a slow pulse, or a steady yellow for people who ask for less motion. */
 .node.parked, .node.parked:hover { background: color-mix(in srgb, var(--warn) 16%, var(--surface)); border-width: 2px; padding: 9px 11px; animation: stuck 1.6s ease-in-out infinite; }
@@ -122,6 +126,18 @@ ul.agents button { align-self: start; }
 .first { margin-top: 28px; }
 ol.log { list-style: none; margin: 0; padding: 0; }
 ol.log li { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; padding: 3px 0; overflow-wrap: anywhere; }
+ol.log li.day { display: block; margin-top: 8px; font-weight: 600; }
+ol.log li.day:first-child { margin-top: 0; }
+#pick { display: flex; flex-wrap: wrap; gap: 8px 20px; max-width: 1080px; margin: 0 auto; padding: 28px 20px 0; }
+#pick[hidden], #pick [hidden] { display: none; }
+#pick label { max-width: 100%; }
+#pick:not([hidden]) + main { padding-top: 20px; }
+.past { list-style: none; margin: 0; padding: 0; }
+.past li + li { border-top: 1px solid var(--line); }
+.past button { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; width: 100%; padding: 12px 16px; text-align: left; font-weight: 400; border: 0; border-radius: 10px; overflow-wrap: anywhere; }
+.elsewhere { list-style: none; margin: 0 0 20px; padding: 4px 16px; }
+.elsewhere.waits { border-color: var(--warn); }
+.elsewhere li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; padding: 6px 0; overflow-wrap: anywhere; }
 footer { max-width: 1080px; margin: 0 auto; padding: 0 20px 28px; }
 #offline { background: var(--warn); color: #0b0b0b; padding: 8px 20px; text-align: center; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -131,6 +147,7 @@ footer { max-width: 1080px; margin: 0 auto; padding: 0 20px 28px; }
 <body>
 <p id="offline" role="alert" hidden></p>
 <p id="live" class="sr" role="status"></p>
+<div id="pick" class="small" hidden><label><span class="muted">Project </span><select id="project"></select></label><label><span class="muted">Run </span><select id="run"></select></label></div>
 <main id="app"><p class="muted">Loading…</p></main>
 <footer class="small"><label>Appearance <select id="theme"><option value="system">Same as my computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label></footer>
 <script>
@@ -148,7 +165,10 @@ function useTheme(value) {
 useTheme(localStorage.getItem('theme'));
 theme.addEventListener('change', () => { localStorage.setItem('theme', theme.value); useTheme(theme.value); });
 let agents, others = localStorage.getItem('others') === 'yes', confirming = false, view = localStorage.getItem('view') === 'map' ? 'map' : 'tasks';
-let usage = {}, runs = [], chosen = '', picked = false, last = 0, busy = false, problem = '', shown = '', said = '';
+let usage = {}, checking = [], usageProblem = '', runs = [], chosen = '', picked = false, last = 0, busy = false, problem = '', shown = '', said = '';
+let project = localStorage.getItem('projectFolder') ?? '', projectWas = localStorage.getItem('projectName') ?? ''; // the project you picked, or empty for all of them
+let spaceWas = ''; // the id of its space, kept while that space is not listed, such as before the agents have loaded
+let begun = []; // projects started with either flow, and the Herdr space each was started from
 let stuckSaid = '', screens = {}, agentChosen = '', agentSaid = {}; // the last seen screens of stuck and chosen agents, and what came of your last click
 
 // The viewer opens this tab with a one-time code, which is swapped for a key kept only by this tab.
@@ -189,8 +209,79 @@ async function agentAct(a, action, value = '') {
 }
 const canUse = (a) => desktop && !a.computer;
 // Herdr cannot tell a question in a finished turn from a finished job. A helper reports to the agent that started it, not to you.
-const mayWait = (a) => a.status === 'done' && !agents.list.some((b) => b.address === a.parent);
+// What you marked as read, by when that turn ended, so the next one shows up again. Kept on this computer.
+let read = {};
+try { read = JSON.parse(localStorage.getItem('read')) ?? {}; } catch { /* start again */ }
+function markRead(list) {
+  const open = new Set(agents.list.map((a) => a.address));
+  read = Object.fromEntries([...Object.entries(read).filter(([address]) => open.has(address)), ...list.map((a) => [a.address, a.since])]);
+  localStorage.setItem('read', JSON.stringify(read));
+  if (list.some((a) => a.address === agentChosen)) agentChosen = '';
+  render();
+  const next = document.querySelector('[data-key^="read|"]');
+  if (next) next.focus(); else focusOn('node|' + list[0].address);
+  live.textContent = 'Marked as read';
+}
+const readButton = (a) => a.since > 0 && mayWait(a) && button('Mark as read', 'read|' + a.address, () => markRead([a]));
+const mayWait = (a) => a.status === 'done' && !(a.since > 0 && read[a.address] === a.since) && !agents.list.some((b) => b.address === a.parent);
 const agentIcon = (a) => mayWait(a) ? 'reply' : { blocked: 'parked', working: 'running', done: 'passed', idle: 'idle' }[a.status] ?? 'pending';
+// A project is a Herdr space, because you name those yourself. Without one it is a folder. Each has a key:
+// "space:" and the space's id, or the whole folder, because two can have the same name.
+const same = (folder) => { const f = folder.replaceAll('\\', '/').replace(/\/+$/, ''); return /^[a-z]:/i.test(f) ? f.toLowerCase() : f; };
+const folderOf = (r) => r.id.includes('|') ? r.id.slice(0, r.id.lastIndexOf('|')) : r.project;
+const baseName = (folder) => folder.split(/[\\/]/).filter(Boolean).at(-1) ?? folder;
+// Also the ones with no agent in them, so that a project keeps its space when its last agent quits.
+const openSpaces = () => new Map([...(agents?.spaces ?? []).map((s) => [s.id, s.name]), ...(agents?.list ?? []).filter((a) => a.spaceId && !a.computer).map((a) => [a.spaceId, a.space || 'Space'])]);
+// A space that was closed is matched to an open one with its name. Otherwise it keeps its name.
+function spaceKey(id, name) {
+  const open = openSpaces();
+  if (open.has(id)) return 'space:' + id;
+  const again = [...open].find(([, n]) => n.toLowerCase() === name.toLowerCase());
+  return 'space:' + (again ? again[0] : '~' + name);
+}
+function folderKey(folder) {
+  const own = begun.find((p) => same(p.folder) === same(folder))?.space;
+  if (own?.id && own.name) return spaceKey(own.id, own.name);
+  const named = [...openSpaces()].find(([, n]) => n.toLowerCase() === baseName(folder).toLowerCase());
+  return named ? 'space:' + named[0] : folder;
+}
+const keyOf = (r) => folderKey(folderOf(r));
+// An agent belongs to the space it is in. One without a tab belongs with the agent that started it, or else to its folder.
+function projectOf(a, depth = 0) {
+  const path = a.path || a.folder || '';
+  if (a.computer) return a.space ? `space:${a.computer}/${a.space}` : a.computer + ':' + path;
+  if (a.spaceId) return 'space:' + a.spaceId;
+  const parent = depth < 9 && agents.list.find((b) => b.address === a.parent);
+  if (parent) return projectOf(parent, depth + 1);
+  const inside = [...runs.map(folderOf), ...begun.map((p) => p.folder)].filter((f) => (same(path) + '/').startsWith(same(f) + '/'));
+  return folderKey(inside.sort((x, y) => y.length - x.length)[0] ?? path);
+}
+const isProject = (folder) => same(folder) === same(project);
+function projects() {
+  const all = new Map();
+  for (const f of [...runs.map(keyOf), ...begun.map((p) => folderKey(p.folder)), ...(agents?.list ?? []).map((a) => projectOf(a)), project]) if (f && !all.has(same(f))) all.set(same(f), f);
+  return [...all.values()];
+}
+const plainName = (f) => !f.startsWith('space:') ? baseName(f) : openSpaces().get(f.slice(6)) ?? (f[6] === '~' ? f.slice(7) : f.slice(f.indexOf('/') + 1));
+// The space's or folder's name, with something more only when two projects share that name.
+function projectName(folder) {
+  const parts = (f) => f.split(/[\\/]/).filter(Boolean);
+  const name = plainName;
+  const twins = projects().filter((f) => name(f).toLowerCase() === name(folder).toLowerCase() && same(f) !== same(folder));
+  if (!twins.length) return name(folder);
+  if (folder.startsWith('space:')) return `${name(folder)} (${folder.includes('/') ? 'on ' + folder.slice(6, folder.indexOf('/')) : 'space ' + ([folder, ...twins].sort().indexOf(folder) + 1)})`;
+  const parent = parts(folder).at(-2);
+  return `${name(folder)} (${parent && !twins.some((f) => parts(f).at(-2) === parent) ? parent : folder})`;
+}
+// Open means a space that is open in Herdr, an agent or a run under way. Without Herdr's list nobody can tell, so nothing is called closed.
+function isOpen() {
+  if (agents?.state !== 'ready') return () => true;
+  const keys = new Set([...[...openSpaces().keys()].map((id) => 'space:' + id), ...agents.list.map((a) => projectOf(a)), ...runs.filter((r) => isActive(r) || r.starting).map(keyOf)].map(same));
+  const elsewhere = (f) => f.startsWith('space:') ? f[6] !== '~' && f.includes('/') : /^[^/\\:]{2,}:/.test(f);
+  return (f) => keys.has(same(f)) || (agents.others > 0 && !agents.showingOthers && elsewhere(f)); // an agent there may just be hidden
+}
+const here = (a) => !project || isProject(projectOf(a));
+const agentsHere = () => (agents?.list ?? []).filter(here);
 const stuckAgents = () => (agents?.list ?? []).filter((a) => a.status === 'blocked' && canUse(a));
 async function readScreens() {
   const wanted = new Set([...stuckAgents().slice(0, 8).map((a) => a.address), ...(agents?.list ?? []).filter((a) => a.address === agentChosen && canUse(a)).map((a) => a.address)]);
@@ -251,7 +342,7 @@ const total = (tasks) => { const sum = { input: 0, cached: 0, output: 0 }; for (
 function taskRow(run, t) {
   const live = t.status === 'running' && !run.interrupted;
   const facts = [], add = (k, v) => v && facts.push(el('dt', {}, k), el('dd', {}, v));
-  add('Tests by', t.models?.tester && who('Claude', t.models.tester));
+  add('Tests by', t.models?.tester && who(HOST[t.tester] ?? 'Claude', t.models.tester));
   add('Built by', who(HOST[t.builder], t.models?.builder));
   add('Reviewed by', who(HOST[t.reviewer], t.models?.reviewer));
   if (t.testFixes || t.reviewFixes) add('Fixes', [t.testFixes && t.testFixes + ' after tests', t.reviewFixes && t.reviewFixes + ' after review'].filter(Boolean).join(', '));
@@ -300,7 +391,7 @@ function runButtons(run) {
 }
 function platform(id, p) {
   const box = el('div', {}, el('h3', {}, HOST[id] ?? id));
-  if (!p.windows?.length) return box.append(el('p', { class: 'small' }, p.pauseAt ? 'Usage could not be read, so it gets no new work.' : 'Usage could not be read. Trying again in a few minutes.')), box;
+  if (!p.windows?.length) return box.append(el('p', { class: 'small' }, p.pauseAt ? 'Usage could not be read, so it gets no new work.' : 'Usage could not be read.')), box;
   for (const w of p.windows) {
     const past = w.resetsAt && w.resetsAt <= Date.now(), used = Math.round(w.used), over = !past && w.used >= (p.pauseAt ?? 100), name = WINDOW[w.name] ?? w.name.replaceAll('_', ' ');
     const fill = el('i'), mark = el('b');
@@ -312,13 +403,25 @@ function platform(id, p) {
       el('p', { class: 'muted' }, el('span', {}, over ? el('strong', {}, p.pauseAt ? '⚠ No new work until it resets' : '⚠ Limit reached') : p.pauseAt ? `Pauses at ${p.pauseAt}%` : ''), !past && w.resetsAt && el('span', {}, 'Resets ' + when(w.resetsAt)))));
   }
   box.append(el('p', { class: 'small muted' }, ticking(p.checkedAt, 'Checked ', ' ago')));
+  if (usage[id]?.missed > new Date(p.checkedAt).getTime()) box.append(el('p', { class: 'small' }, 'The last check did not work, so these are older numbers.'));
   return box;
+}
+// Only the desktop app can look by itself. In the browser, the numbers come from the run.
+async function refreshUsage(hosts) {
+  usageProblem = '';
+  try { await desktop.invoke('refresh_usage', { hosts }); await refresh(); } catch { usageProblem = 'Usage could not be refreshed.'; }
+  render();
+}
+function refreshButton(hosts) {
+  const now = checking.length > 0, b = button(now ? 'Checking…' : 'Refresh', 'refresh-usage', () => now || refreshUsage(hosts));
+  if (now) b.setAttribute('aria-disabled', 'true');
+  return el('div', { class: 'actions' }, b, usageProblem && el('span', { class: 'small', role: 'alert' }, usageProblem));
 }
 // The run's own numbers, and in the desktop app newer ones for every platform in use.
 function usageBox(run) {
-  const all = Object.fromEntries(Object.entries(run?.status.platforms ?? {}).filter(([id]) => !desktop || isActive(run) || !usage[id]));
+  const all = Object.fromEntries(Object.entries(run?.status.platforms ?? {}).filter(([id]) => !desktop || isActive(run) || !usage[id]?.windows));
   for (const [id, u] of Object.entries(usage)) if (!all[id] || (u.windows && u.checkedAt > new Date(all[id].checkedAt).getTime())) all[id] = { ...u, pauseAt: all[id]?.pauseAt };
-  return Object.keys(all).length > 0 && el('section', {}, el('h2', {}, 'Usage'), el('div', { class: 'box side' }, Object.entries(all).map(([id, p]) => platform(id, p))));
+  return Object.keys(all).length > 0 && el('section', {}, el('h2', {}, 'Usage'), el('div', { class: 'box side' }, Object.entries(all).map(([id, p]) => platform(id, p))), desktop && refreshButton(Object.keys(all)));
 }
 const focusOn = (id) => { const n = app.querySelector(`[data-key="${id}"]`); n?.focus(); return !!n; };
 // "claude-sonnet-5-6" becomes "Sonnet 5.6". Anything unfamiliar is shown as it is.
@@ -346,7 +449,7 @@ function runTree(run) {
     const at = STEP[t.step] ?? -1, side = (i) => i === at ? 'running' : i < at ? 'passed' : 'pending';
     const says = (i, now, before, after) => i === at ? t.doing ?? now : i < at ? before : after;
     return [
-      ...(t.models?.tester ? [node(side(0), 'Tester', who('Claude', t.models.tester), says(0, 'Writing tests from the brief', 'Tests written and locked', 'Not started'))] : []),
+      ...(t.models?.tester ? [node(side(0), 'Tester', who(HOST[t.tester] ?? 'Claude', t.models.tester), says(0, 'Writing tests from the brief', 'Tests written and locked', 'Not started'))] : []),
       node(side(1), 'Builder', at === 0 ? 'Starts when the tests are written' : who(HOST[t.builder], t.models?.builder), says(1, t.step === 'fixing' ? 'Fixing problems' : 'Working', 'Done for now', 'Not started')),
       node(side(2), 'Tests', 'No model', says(2, 'Running', 'Passed', 'Waiting for the builder')),
       node(side(3), 'Reviewer', at === 3 ? who(HOST[t.reviewer], t.models?.reviewer) : 'Chosen when the tests pass', says(3, 'Reading the change', 'Done', 'Waiting for the tests')),
@@ -361,7 +464,7 @@ function runTree(run) {
   ]);
 }
 function agentTrees() {
-  const list = agents?.list ?? [], ids = new Set(list.map((a) => a.address)), placed = new Set();
+  const list = agentsHere(), ids = new Set(list.map((a) => a.address)), placed = new Set();
   const kind = (s) => ({ blocked: 'parked', working: 'running' }[s] ?? 'pending');
   const draw = (a) => {
     placed.add(a.address);
@@ -383,7 +486,7 @@ function agentCard(a) {
   const stuck = a.status === 'blocked', seen = screens[a.address], id = 'agent|' + a.address;
   const box = el('div', { class: 'box agent' + (stuck ? ' need' : '') },
     el('div', { class: 'top' }, el('div', {}, el('h3', {}, a.name || a.where || a.folder || a.address), el('div', { class: 'small muted' }, who(AGENT[a.agent] ?? a.agent, a.model), ' · ', stuck && a.since ? ticking(a.since, 'Waiting for ') : statusOf(a))),
-      !stuck && button('Close', 'close|' + a.address, () => { agentChosen = ''; render(); focusOn('node|' + a.address); })),
+      !stuck && button('Hide', 'close|' + a.address, () => { agentChosen = ''; render(); focusOn('node|' + a.address); })),
     el('pre', { class: 'screen', tabindex: 0, role: 'group', 'aria-label': 'Its screen', 'data-key': 'screen|' + a.address }, seen?.error ?? (seen ? seen.text || 'Its screen is empty.' : 'Reading its screen…')));
   const show = button('Open in Herdr', 'herdr|' + a.address, () => agentAct(a, 'open'));
   if (stuck) {
@@ -395,23 +498,23 @@ function agentCard(a) {
   } else {
     const text = el('textarea', { maxlength: 4000, 'data-key': id, on: { input: (e) => drafts.set(id, e.target.value) } });
     text.value = drafts.get(id) ?? '';
-    box.append(el('label', { class: 'small' }, 'Message', text), el('div', { class: 'actions' }, button('Send', 'send|' + a.address, () => agentAct(a, 'send', text.value), true), show));
+    box.append(el('label', { class: 'small' }, 'Message', text), el('div', { class: 'actions' }, button('Send', 'send|' + a.address, () => agentAct(a, 'send', text.value), true), show, readButton(a)));
   }
   if (agentSaid.address === a.address) box.append(el('p', { class: 'small ' + (agentSaid.bad ? 'error' : 'muted'), role: agentSaid.bad ? 'alert' : 'status' }, agentSaid.text));
   return box;
 }
 // One place for everything that waits for you, from the run and from Herdr, and for the agent you picked.
 function attention(run) {
-  const stuck = stuckAgents(), parked = run?.status.tasks.filter((t) => t.status === 'parked') ?? [], picked = agents?.list?.find((a) => a.address === agentChosen && a.status !== 'blocked' && canUse(a));
-  const replies = (agents?.list ?? []).filter((a) => mayWait(a) && canUse(a) && a !== picked);
+  const stuck = stuckAgents().filter(here), parked = run?.status.tasks.filter((t) => t.status === 'parked') ?? [], picked = agentsHere().find((a) => a.address === agentChosen && a.status !== 'blocked' && canUse(a));
+  const replies = agentsHere().filter((a) => mayWait(a) && canUse(a) && a !== picked);
   return [
     stuck.length + parked.length > 0 && el('section', {}, el('h2', {}, 'Needs you'), stuck.map(agentCard), parked.map((t) => needCard(run, t))),
-    replies.length > 0 && el('section', {}, el('h2', {}, 'Finished'), replies.map((a) => el('div', { class: 'box reply' }, el('div', {}, el('h3', {}, a.name || a.where || a.folder || a.address), el('div', { class: 'small muted' }, who(AGENT[a.agent] ?? a.agent, a.model), ' · ', statusOf(a))), button('Read and reply', 'reply|' + a.address, () => chooseAgent(a))))),
+    replies.length > 0 && el('section', {}, el('div', { class: 'heading' }, el('h2', {}, 'Finished'), replies.filter((a) => a.since > 0).length > 1 && button('Mark all as read', 'readall', () => markRead(replies.filter((a) => a.since > 0)))), replies.map((a) => el('div', { class: 'box reply' }, el('div', {}, el('h3', {}, a.name || a.where || a.folder || a.address), el('div', { class: 'small muted' }, who(AGENT[a.agent] ?? a.agent, a.model), ' · ', statusOf(a))), el('div', { class: 'actions' }, button('Read and reply', 'reply|' + a.address, () => chooseAgent(a)), readButton(a))))),
     picked && el('section', {}, el('h2', {}, 'Agent'), agentCard(picked)),
   ];
 }
 function tally() {
-  const n = (s) => (agents?.list ?? []).filter((a) => a.status === s).length;
+  const n = (s) => agentsHere().filter((a) => a.status === s).length;
   return [n('blocked') && n('blocked') + (n('blocked') === 1 ? ' needs you' : ' need you'), n('working') && n('working') + ' working', n('done') && n('done') + ' finished', n('idle') && n('idle') + ' idle'].filter(Boolean).join(' · ');
 }
 function mapView(run) {
@@ -420,7 +523,7 @@ function mapView(run) {
     run && el('section', {}, el('h2', {}, 'This run'), el('div', { class: 'scroll', tabindex: 0, role: 'region', 'aria-label': 'Map of this run', 'data-key': 'map-run' }, el('ul', { class: 'tree' }, runTree(run)))),
     agents && el('section', {}, el('h2', {}, 'Herdr agents'), tally() && el('p', { class: 'small muted' }, tally()), trees.length ? el('div', { class: 'scroll', tabindex: 0, role: 'region', 'aria-label': 'Map of Herdr agents', 'data-key': 'map-agents' }, el('ul', { class: 'tree' }, trees)) : el('p', { class: 'muted small' }, herdrNote()), othersBox()));
 }
-const herdrNote = () => ({ loading: 'Looking for Herdr…', missing: 'Herdr Core was not found on this computer.', closed: 'Herdr is not running.', ready: 'No agents are open.' }[agents.state] ?? 'Unknown');
+const herdrNote = () => ({ loading: 'Looking for Herdr…', missing: 'Herdr Core was not found on this computer.', closed: 'Herdr is not running.', ready: project ? 'No agents are open in this project.' : 'No agents are open.' }[agents.state] ?? 'Unknown');
 function othersBox() {
   if (!(agents.others > 0)) return false;
   const check = el('input', { type: 'checkbox', 'data-key': 'others', on: { change: (e) => { others = e.target.checked; localStorage.setItem('others', others ? 'yes' : 'no'); refresh().catch(() => {}); } } });
@@ -438,20 +541,155 @@ function agentList() {
   if (agents.state !== 'ready') box.append(el('p', { class: 'muted' }, herdrNote()));
   else {
     const order = Object.keys(DOING), rank = (a) => order.indexOf(a.status) < 0 ? 9 : order.indexOf(a.status);
-    if (!agents.list.length) box.append(el('p', { class: 'muted' }, herdrNote()));
-    else box.append(el('ul', { class: 'agents' }, [...agents.list].sort((a, b) => rank(a) - rank(b)).map((a) => el('li', {}, icon(agentIcon(a)),
-      el('div', {}, el('strong', {}, a.name || a.where || a.folder || a.address), el('p', { class: 'muted' }, [who(AGENT[a.agent] ?? a.agent, a.model), a.computer && 'on ' + a.computer].filter(Boolean).join(' ')), el('p', { class: 'muted' }, statusOf(a))),
+    if (!agentsHere().length) box.append(el('p', { class: 'muted' }, herdrNote()));
+    else box.append(el('ul', { class: 'agents' }, agentsHere().sort((a, b) => rank(a) - rank(b)).map((a) => el('li', {}, icon(agentIcon(a)),
+      el('div', {}, el('strong', {}, a.name || a.where || a.folder || a.address), el('p', { class: 'muted' }, [who(AGENT[a.agent] ?? a.agent, a.model), a.computer && 'on ' + a.computer].filter(Boolean).join(' ')), !project && a.folder && el('p', { class: 'muted' }, 'In ' + projectName(projectOf(a))), el('p', { class: 'muted' }, statusOf(a))),
       canUse(a) && a.status !== 'blocked' && button(agentChosen === a.address ? 'Hide' : 'Show', 'node|' + a.address, () => chooseAgent(a))))));
     const more = othersBox();
     if (more) box.append(more);
   }
   return el('section', {}, el('h2', {}, 'Herdr agents'), box);
 }
+// Worth showing without being asked: under way, or the newest run of its project and not done. Finished runs are history.
+const isCurrent = (r) => isActive(r) || r.starting || (runs.find((x) => same(folderOf(x)) === same(folderOf(r))) === r && (r.status.state !== 'finished' || r.status.tasks.some((t) => t.status === 'parked')));
+function pickProject(folder) {
+  project = folder; projectWas = folder && plainName(folder); spaceWas = '';
+  localStorage.setItem('projectFolder', project); localStorage.setItem('projectName', projectWas);
+  chosen = ''; picked = false; problem = ''; confirming = false; agentChosen = '';
+  render();
+}
+function pickRun(id) { chosen = id; picked = true; problem = ''; confirming = false; render(); }
+// These menus are kept between updates, because replacing an open menu closes it.
+const pick = document.getElementById('pick'), projectMenu = document.getElementById('project'), runMenu = document.getElementById('run');
+projectMenu.addEventListener('change', () => pickProject(projectMenu.value));
+runMenu.addEventListener('change', () => pickRun(runMenu.value));
+function fillMenu(menu, options, value) {
+  const now = JSON.stringify(options);
+  if (menu.dataset.options !== now) {
+    const groups = new Map();
+    for (const [v, text, group = ''] of options) groups.set(group, [...groups.get(group) ?? [], el('option', { value: v }, text)]);
+    menu.replaceChildren(...[...groups].flatMap(([label, items]) => label ? [el('optgroup', { label }, items)] : items));
+    menu.dataset.options = now;
+  }
+  if (menu.value !== value) menu.value = value;
+}
+function pickers(pool, run) {
+  const list = projects(), open = isOpen(), split = list.some(open) && !list.every(open);
+  const named = list.map((f) => [f, projectName(f), split ? (open(f) ? 'Open now' : 'Not open') : '']).sort((a, b) => b[2].localeCompare(a[2]) || a[1].localeCompare(b[1]));
+  pick.hidden = !list.length;
+  fillMenu(projectMenu, [['', 'All projects'], ...named], list.find(isProject) ?? '');
+  runMenu.parentElement.hidden = !pool.length;
+  fillMenu(runMenu, [['', 'Overview'], ...pool.map((r) => [r.id, project ? r.status.name : `${projectName(keyOf(r))} / ${r.status.name}`])], run?.id ?? '');
+}
+// What you picked must not hide that something else is under way or waits for you.
+function elsewhere(run) {
+  const found = new Map(), at = (folder) => { const k = same(folder); if (!found.has(k)) found.set(k, { folder, needs: 0, replies: 0, active: 0 }); return found.get(k); };
+  for (const a of agents?.list ?? []) if (!here(a) && canUse(a)) { if (a.status === 'blocked') at(projectOf(a)).needs++; else if (mayWait(a)) at(projectOf(a)).replies++; }
+  for (const r of runs) {
+    if (r === run || !isCurrent(r) || (!run && (!project || isProject(keyOf(r))))) continue; // on screen already
+    const parked = r.status.tasks.filter((t) => t.status === 'parked').length;
+    if (!parked && !isActive(r)) continue;
+    const p = at(keyOf(r));
+    p.needs += parked; p.active += isActive(r);
+    if (!p.run || (parked && !p.parked)) { p.run = r; p.parked = parked; }
+  }
+  const count = (n, one, many) => n > 0 && (n === 1 ? '1 ' + one : n + ' ' + many);
+  return found.size > 0 && el('ul', { class: 'box small elsewhere' + ([...found.values()].some((p) => p.needs || p.replies) ? ' waits' : '') }, [...found.values()].map((p) => el('li', {},
+    el('span', {}, el('strong', {}, projectName(p.folder)), ': ' + [count(p.needs, 'thing needs you', 'things need you'), count(p.replies, 'agent may be waiting for your reply', 'agents may be waiting for your reply'), count(p.active, 'run under way', 'runs under way')].filter(Boolean).join(', ')),
+    button('Show', 'elsewhere|' + p.folder, () => { if (project) pickProject(p.folder); if (p.run) pickRun(p.run.id); projectMenu.focus(); }))));
+}
+function runList(all) {
+  const open = isOpen(), waits = (r) => r.status.tasks.some((t) => t.status === 'parked');
+  // Something unfinished is never moved down with the history, and what waits for you comes first.
+  const closed = project ? [] : all.filter((r) => !open(keyOf(r)) && !isCurrent(r) && !(waits(r) && r.status.state !== 'finished'));
+  const now = all.filter((r) => !closed.includes(r)).sort((a, b) => (isCurrent(b) && waits(b)) - (isCurrent(a) && waits(a)));
+  const heavy = begun.filter((p) => p.flow === 'heavy' && (!project || isProject(folderKey(p.folder)))), isClosed = (p) => !project && !open(folderKey(p.folder));
+  const started = (list) => list.map((p) => el('p', { class: 'muted small', title: p.folder }, `${baseName(p.folder)}: Heavy project, started ${when(p.at)}`));
+  const rows = (pool) => el('ul', { class: 'past box' }, pool.map((r) => {
+    const tasks = r.status.tasks, parked = tasks.some((t) => t.status === 'parked');
+    return el('li', {}, button([icon(isActive(r) ? 'running' : parked ? 'parked' : r.status.state === 'finished' ? 'passed' : 'pending'),
+      el('div', {}, el('strong', {}, r.status.name), el('div', { class: 'small muted' }, [!project && projectName(keyOf(r)), stateText(r)].filter(Boolean).join(' · '))),
+      el('div', { class: 'right small muted' }, el('div', {}, `${tasks.filter((t) => t.status === 'passed').length} of ${tasks.length} passed`), r.status.updatedAt && el('div', {}, when(r.status.updatedAt)))], 'open|' + r.id, () => { pickRun(r.id); runMenu.focus(); }));
+  }));
+  return el('section', {}, el('h2', {}, 'Runs'), now.length ? rows(now) : el('p', { class: 'muted small' }, project ? 'No Efficient runs in this project yet.' : 'No runs in the projects that are open.'),
+    started(heavy.filter((p) => !isClosed(p))),
+    (closed.length > 0 || heavy.some(isClosed)) && [el('h2', { class: 'later' }, 'Projects that are not open'), closed.length > 0 && rows(closed), ...started(heavy.filter(isClosed))]);
+}
+// Turns the run's log into short sentences. A step is mentioned only while it is the latest thing. After that, its result says enough.
+function story(events, tasks, active) {
+  const STARTED = { 'writing tests': 'Writing tests for', 'trying the tests': 'Checking the new tests for', building: 'Building', fixing: 'Fixing', testing: 'Testing', reviewing: 'Reviewing' };
+  const lines = [];
+  events.forEach((e, i) => {
+    const title = tasks.find((t) => t.id === e.task)?.title ?? e.task, it = title ? `“${title}”` : 'the project', on = title ? ' on ' + it : '';
+    const detail = e.detail ?? '', host = { codex: 'Codex', claude: 'Claude', agy: 'Gemini' }[detail.split(':')[0]];
+    let text;
+    if (e.event in STARTED) { if (i < events.length - 1) return; const doing = `${STARTED[e.event]} ${it}`; text = active ? doing + ' now' : 'Started ' + doing[0].toLowerCase() + doing.slice(1); }
+    else if (e.event === 'reviewed') {
+      if (detail === 'pass, 0 blockers') return; // "Finished" follows
+      const n = Number(/(\d+) blockers/.exec(detail)?.[1] ?? 0);
+      text = `The review of ${it} found ${n ? n + (n === 1 ? ' problem' : ' problems') : 'something'} to fix`;
+    } else text = {
+      passed: `Finished ${it}`,
+      parked: `${it} needs you${detail ? ': ' + detail.replace(/^\W*BLOCKED\W*/, '') : ''}`,
+      skipped: `Skipped ${it}`,
+      'tests failed': `Tests failed${on}`,
+      'trying again': `Trying ${it} again${detail ? ' ' + detail : ''}`,
+      retrying: `${host ?? 'An agent'} had a problem${on} and is trying again`,
+      'usage limit reached': `${host ?? 'An agent'} reached its usage limit`,
+      'waiting for usage': 'Waiting for usage to reset',
+      'continuing earlier work': `Picked up earlier work${on}`,
+      'model not available': `The model ${detail} was not available`,
+      'undid changes to locked tests': `Undid changes to the locked tests${on}`,
+      'blocked by an earlier task': `${it} is held back by an earlier task`,
+      'sandbox works': 'Checked that tests run safely in a sandbox',
+      'testing the starting point': 'Ran the tests before changing anything',
+      paused: `Paused${detail ? ': ' + detail : ''}`,
+      stopped: `Stopped${detail ? ': ' + detail : ''}`,
+      note: detail,
+    }[e.event] ?? [title, e.event].filter(Boolean).join(': ') + (detail ? ` (${detail})` : '');
+    const before = lines.at(-1);
+    if (before?.text === text) { before.count++; before.at = e.at; before.raw = detail; } else lines.push({ at: e.at, text, count: 1, raw: detail });
+  });
+  return lines;
+}
+function activityLog(run) {
+  const items = [];
+  let day = '';
+  for (const e of story(run.events, run.status.tasks, isActive(run)).slice(-12).reverse()) {
+    const d = new Date(e.at), name = d.toDateString() === new Date().toDateString() ? 'Today' : d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
+    if (name !== day) items.push(el('li', { class: 'day' }, day = name));
+    items.push(el('li', {}, el('time', { class: 'muted num', datetime: e.at }, clock(e.at)), el('span', { title: e.raw || undefined }, e.text + (e.count > 1 ? ` (${e.count} times)` : ''))));
+  }
+  return items.length > 0 && el('section', {}, el('h2', {}, 'Recent activity'), el('ol', { class: 'log small' }, items));
+}
 function render() {
-  // Stays on the run you picked. Otherwise follows the active one, without jumping between two active runs.
-  let run = runs.find((r) => r.id === chosen);
-  if (!run || (!picked && !isActive(run))) run = runs[0];
+  // The project you picked may since have moved to a space, or its space may have been closed and opened again.
+  if (project.startsWith('space:~')) project = spaceKey(spaceWas, project.slice(7));
+  else if (project.startsWith('space:') && !project.includes('/')) { spaceWas = project.slice(6); projectWas = openSpaces().get(spaceWas) ?? projectWas; project = spaceKey(spaceWas, projectWas); }
+  else if (project && !project.startsWith('space:')) project = folderKey(project);
+  // A folder that was matched to a space only by its name is a folder again once that space is closed.
+  if (project.startsWith('space:~') && agents?.state === 'ready') {
+    const keys = [...runs.map(keyOf), ...begun.map((p) => folderKey(p.folder))], name = project.slice(7).toLowerCase();
+    const fits = (k) => !k.startsWith('space:') && baseName(k).toLowerCase() === name, shownRun = runs.find((r) => r.id === chosen);
+    // Two folders can have that name, so the one with the run you were looking at goes first.
+    if (shownRun && fits(keyOf(shownRun))) project = keyOf(shownRun);
+    else if (!keys.some(isProject)) project = keys.find(fits) ?? project;
+  }
+  // Stays on what you picked. Otherwise follows the active run, and keeps showing it when it finishes.
+  const pool = runs.filter((r) => !project || isProject(keyOf(r)));
+  let run = pool.find((r) => r.id === chosen);
+  if (chosen && !run) picked = false;
+  if (!picked && !(run && isActive(run))) run = pool.find(isActive) ?? run ?? pool.find(isCurrent);
   chosen = run?.id ?? '';
+  pickers(pool, run);
+  const title = project ? projectName(project) : 'All projects';
+  if (!run && (runs.length || project)) {
+    document.title = title + ' · Efficient';
+    const active = pool.filter(isActive).length;
+    return paint(elsewhere(), el('header', {}, el('div', {}, el('h1', {}, title), el('p', { class: 'state' }, active ? active + (active === 1 ? ' run' : ' runs') + ' under way' : 'No run under way'))),
+      agents && el('div', { class: 'progress' }, viewSwitch()), attention(),
+      agents && view === 'map' && mapView(), el('div', { class: 'cols' }, el('div', {}, runList(pool)), el('div', {}, usageBox(), view === 'tasks' && agentList())));
+  }
   if (!run) return paint(el('h1', {}, 'No Efficient runs yet'), el('p', { class: 'state muted' }, 'Ask Codex, Claude Code or Gemini (Antigravity) to “use efficient orchestration” in a project, and the run will show up here.'), el('div', { class: 'first' }, attention(), agents && mapView(), usageBox()));
   const s = run.status, tasks = s.tasks;
   const done = tasks.filter((t) => t.status === 'passed').length, sum = total(tasks);
@@ -461,10 +699,9 @@ function render() {
   if (now !== said) live.textContent = said = now;
   const fill = el('i'); fill.style.width = (tasks.length ? 100 * done / tasks.length : 0) + '%';
   paint(
+    elsewhere(run),
     el('header', {},
-      el('div', {}, el('h1', {}, s.name), el('p', { class: 'state' }, text), s.reason && el('p', { class: 'reason muted small' }, s.reason), runButtons(run), (problem || run.problem) && el('p', { class: 'error small', role: 'alert' }, problem || run.problem)),
-      runs.length > 1 && el('label', { class: 'small' }, el('span', { class: 'muted' }, 'Run '), el('select', { 'data-key': 'run', on: { change: (e) => { chosen = e.target.value; picked = true; problem = ''; confirming = false; render(); } } },
-        runs.map((r) => el('option', { value: r.id, selected: r === run }, `${r.project} / ${r.status.name}`))))),
+      el('div', {}, el('p', { class: 'small muted' }, projectName(keyOf(run))), el('h1', {}, s.name), el('p', { class: 'state' }, text), s.reason && el('p', { class: 'reason muted small' }, s.reason), runButtons(run), (problem || run.problem) && el('p', { class: 'error small', role: 'alert' }, problem || run.problem))),
     el('div', { class: 'progress' },
       el('p', {}, el('span', {}, el('strong', {}, `${done} of ${tasks.length}`), ' tasks passed'), sum.input > 0 && el('span', { class: 'muted' }, `${big(sum.input)} tokens in (${Math.round(100 * sum.cached / sum.input)}% cached), ${big(sum.output)} out`)),
       el('div', { class: 'bar', role: 'img', 'aria-label': `${done} of ${tasks.length} tasks passed` }, fill)),
@@ -474,8 +711,7 @@ function render() {
     el('div', { class: 'cols' },
       el('div', {},
         view === 'tasks' && el('section', {}, el('h2', {}, 'Tasks'), el('div', { class: 'box' }, tasks.map((t) => taskRow(run, t)))),
-        run.events.length > 0 && el('section', {}, el('h2', {}, 'Recent activity'), el('ol', { class: 'log small' }, run.events.slice(-15).reverse().map((e) =>
-          el('li', {}, el('time', { class: 'muted num', datetime: e.at }, clock(e.at)), el('span', {}, [tasks.find((t) => t.id === e.task)?.title, e.event].filter(Boolean).join(': '), e.detail && el('span', { class: 'muted' }, ' (' + (HOST[e.detail] ?? e.detail) + ')'))))))),
+        activityLog(run)),
       el('div', {},
         usageBox(run),
         view === 'tasks' && agentList(),
@@ -503,8 +739,8 @@ async function refresh() {
   }
   offline.hidden = true;
   const next = JSON.parse(text);
-  if (desktop) { agents = next.agents; usage = next.usage ?? {}; screens = await readScreens(); text += JSON.stringify(screens); }
-  if (text !== shown) { ({ runs, agents } = next); render(); shown = text; }
+  if (desktop) { agents = next.agents; usage = next.usage ?? {}; checking = next.checking ?? []; screens = await readScreens(); text += JSON.stringify(screens); }
+  if (text !== shown) { ({ runs, agents, projects: begun = [] } = next); render(); shown = text; }
 }
 async function load() {
   // A tab in the background only checks in once a minute.

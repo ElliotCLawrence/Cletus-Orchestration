@@ -15,11 +15,14 @@ pub fn find(cache: &Path, program: &str) -> Option<PathBuf> {
     folders.iter().filter(|f| f.is_absolute()).map(|f| f.join(&name)).find(|f| f.is_file())
 }
 
+/// What Herdr gives an agent's terminal. The app may have been started from one, but is not part of it.
+pub const TERMINAL: [&str; 3] = ["HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HC_SCOPE"];
+
 pub fn prepare(program: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(program);
     command.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    // The app may have been started from an agent's terminal. What you send must not look like it came from that agent.
-    for name in ["HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HC_SCOPE"] {
+    // What you send must not look like it came from that agent.
+    for name in TERMINAL {
         command.env_remove(name);
     }
     #[cfg(windows)]
@@ -118,7 +121,7 @@ pub fn act(cache: &Path, address: &str, action: &str, value: &str, seen: &str) -
     }
     let got = ask(&hc, &["get", address, "--json"]).ok_or("That agent is gone.")?;
     let t = if got["terminal"].is_object() { &got["terminal"] } else { &got };
-    let status = t["status"]["state"].as_str().filter(|_| t["state"] == "live").ok_or("That agent is gone.")?;
+    let status = t["status"]["state"].as_str().filter(|_| t["state"] == "live" && !only_shell(t)).ok_or("That agent is gone.")?;
     let screen = ask(&hc, &["read", address, "--lines", "0", "--json"]).and_then(|r| r["text"].as_str().map(tidy)).ok_or("Its screen could not be read.")?;
     if action == "screen" {
         return Ok(json!({ "text": screen, "status": status }));
@@ -141,29 +144,53 @@ fn tidy(screen: &str) -> String {
     lines[first..].join("\n").trim_end().to_owned()
 }
 
-/// Keeps only what the page shows. Agents on other computers are counted but not named unless asked for.
+/// Only the shell the terminal was opened with is left, so the agent has quit. On Windows, Herdr keeps showing its last status.
+pub fn only_shell(t: &Value) -> bool {
+    let front = &t["foreground"];
+    let name = front["name"].as_str().unwrap_or("").to_lowercase();
+    front["pid"].is_u64() && front["pid"] == t["pid"] && ["powershell", "pwsh", "cmd", "bash", "zsh", "sh", "fish", "nu"].contains(&name.trim_end_matches(".exe"))
+}
+
+/// Keeps only what the page shows. A terminal without a status is a plain program, not an agent. Agents on other computers are counted but not named unless asked for.
 pub fn agents(listing: &Value, others: bool, detail: impl Fn(&Value) -> Value) -> Value {
-    let all: Vec<&Value> = listing["terminals"].as_array().into_iter().flatten().filter(|t| t["agent"].is_string() && t["state"] == "live").collect();
+    let all: Vec<&Value> = listing["terminals"].as_array().into_iter().flatten().filter(|t| t["agent"].is_string() && t["status"].is_string() && t["state"] == "live").collect();
     let remote = |t: &Value| t["address"].as_str().is_some_and(|a| a.contains('/'));
     let hidden = all.iter().filter(|t| remote(t)).count();
-    let shown: Vec<Value> = all.iter().filter(|t| others || !remote(t)).map(|t| {
+    let mut spaces = std::collections::BTreeMap::new();
+    let mut note = |t: &Value, more: &Value| {
+        if let (Some(id), Some((name, _))) = (more["space"].as_str(), t["where"].as_str().and_then(|w| w.split_once(" / "))) {
+            spaces.insert(id.to_owned(), name.to_owned());
+        }
+    };
+    let shown: Vec<Value> = all.iter().filter(|t| others || !remote(t)).filter_map(|t| {
         let cwd = t["cwd"].as_str().unwrap_or("");
         let mut agent = json!({
             "address": t["address"], "agent": t["agent"], "status": t["status"], "where": t["where"], "name": t["name"],
-            "folder": cwd.rsplit(['/', '\\']).find(|p| !p.is_empty()).unwrap_or(""),
+            "folder": cwd.rsplit(['/', '\\']).find(|p| !p.is_empty()).unwrap_or(""), "path": cwd,
+            "space": t["where"].as_str().and_then(|w| w.split(" / ").next()).unwrap_or(""),
             "computer": t["address"].as_str().and_then(|a| a.split_once('/')).map(|(m, _)| m),
         });
         // Asking another computer about each agent would be slow, so only this one's are looked at closely.
         if !remote(t) {
             let more = detail(t);
+            note(t, &more);
+            if more["shell"] == true {
+                return None;
+            }
             agent["parent"] = more["parent"].clone();
+            agent["spaceId"] = more["space"].clone();
             agent["model"] = more["model"].clone();
             agent["jobs"] = more["jobs"].clone();
             agent["since"] = more["since"].clone();
         }
-        agent
+        Some(agent)
     }).collect();
-    json!({ "state": "ready", "list": shown, "others": hidden, "showingOthers": others })
+    // A space can be open with no agent in it, so the plain terminals count too.
+    for t in listing["terminals"].as_array().into_iter().flatten().filter(|t| t["state"] == "live" && t["where"].as_str().is_some_and(|w| w.contains(" / ")) && !remote(t) && !all.iter().any(|a| a["address"] == t["address"])) {
+        note(t, &detail(t));
+    }
+    let spaces: Vec<Value> = spaces.into_iter().map(|(id, name)| json!({ "id": id, "name": name })).collect();
+    json!({ "state": "ready", "spaces": spaces, "list": shown, "others": hidden, "showingOthers": others })
 }
 
 /// Who started this agent, the model on its command line, and the helpers it reports. The rest of the command line,
@@ -180,7 +207,7 @@ pub fn detail(terminal: &Value) -> Value {
     let jobs: Vec<Value> = t["records"].as_object().into_iter().flatten()
         .filter(|(_, r)| matches!(r["state"].as_str(), Some("working" | "blocked")))
         .take(8).map(|(id, r)| json!({ "id": id, "state": r["state"], "title": r["title"] })).collect();
-    json!({ "parent": t["parent"], "model": model, "jobs": jobs, "since": t["status_ms"], "created": t["created_ms"], "pid": t["foreground"]["pid"] })
+    json!({ "shell": only_shell(t), "parent": t["parent"], "space": t["labels"]["herdr.space"], "model": model, "jobs": jobs, "since": t["status_ms"], "created": t["created_ms"], "pid": t["foreground"]["pid"] })
 }
 
 fn tail(file: &Path, bytes: u64) -> Option<String> {
@@ -264,7 +291,8 @@ pub fn read(cache: &Path, others: bool, models: &mut Models) -> Value {
         // The kind of agent is only in the list, not in the details.
         let (address, kind, cwd) = (listed["address"].as_str().unwrap_or(""), &listed["agent"], &listed["cwd"]);
         let Some(mut d) = ask(&hc, &["get", address, "--json"]).map(|t| detail(&t)) else { return Value::Null };
-        if d["model"].is_null() {
+        // A plain terminal is only asked for its space.
+        if kind.is_string() && listed["status"].is_string() && d["model"].is_null() {
             let mut known = known.borrow_mut();
             let fresh = known.0.get(address).filter(|(at, _)| at.elapsed() < Duration::from_secs(20)).map(|(_, m)| m.clone());
             let model = fresh.unwrap_or_else(|| {

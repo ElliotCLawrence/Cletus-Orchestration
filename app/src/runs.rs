@@ -281,6 +281,10 @@ fn start_run(runner: &Value, queue: &str, output: &Path, done: Done) -> Result<(
     let err = out.try_clone().map_err(|e| e.to_string())?;
     let mut command = Command::new(node);
     command.args([script, queue]).env("PATH", text(runner, "path")).stdin(Stdio::null()).stdout(out).stderr(err);
+    // Otherwise the run would take the Herdr space of the agent that opened the app.
+    for name in crate::herdr::TERMINAL {
+        command.env_remove(name);
+    }
     if let Some(home) = std::env::home_dir() {
         command.current_dir(home);
     }
