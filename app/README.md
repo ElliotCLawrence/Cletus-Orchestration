@@ -41,12 +41,14 @@ The page is shared with the skill's web viewer (`view.html`). `src/runs.rs` foll
 
 [herdr-button](herdr-button) is a small add-on for the Herdr desktop app: a pug in Herdr's sidebar that opens this app or brings it to the front. Herdr's command palette gets the same action. It runs nothing else and uses no network.
 
-Open this app once first, so that the button can find it. Copy the folder to `~/.config/herdr-app/mods/cletus`, then add this block to your personal layout in `~/.config/herdr-app/layouts`, just above `sidebar-footer`:
+Open this app once first, so that the button can find it. Then, from the repository folder:
 
-```json
-{ "id": "cletus", "type": "block", "size": { "px": 36 }, "content": { "mod": "cletus" } }
+```sh
+node app/herdr-button/install.cjs
 ```
 
-Run `herdr-app check ~/.config/herdr-app/mods/cletus` afterwards. Herdr's own layouts are replaced by updates, so use a copy of one (`layout.clone`). If Herdr also adds a wide "cletus" panel at the side by itself, delete that block from the layout.
+It copies the add-on into Herdr and adds the button to the layout you are using, just above the bottom of the sidebar. Your layout as it was is saved next to it, ending in `.before-cletus`. Updates replace Herdr's own layouts, so if you use one of those, it makes a copy called `cletus` and prints the command that switches to it. Run it again after an update to this repository. To choose another layout, add `--layout NAME`.
+
+To remove the button, delete the `cletus` block from your layout in `~/.config/herdr-app/layouts`, then the folder `~/.config/herdr-app/mods/cletus`.
 
 Tried on Windows only. On macOS it uses `open`, and on Linux `setsid`.
