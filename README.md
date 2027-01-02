@@ -77,7 +77,7 @@ The app is optional. Without it, Efficient runs open the same page in your brows
 Install these first. Setup does not install them for you.
 
 - **For Efficient:** Git, [Node.js 24](https://nodejs.org/), [Codex](https://developers.openai.com/codex/cli/) and [Claude Code](https://code.claude.com/docs/en/setup). Sign in to both. On Windows, use their own installers, because Efficient cannot start the versions npm installs.
-- **For Heavy:** Git, Node.js and [Herdr](https://herdr.dev/), a separate program that the AI agents run in. Heavy can work with one AI tool, but then no different AI can review the work.
+- **For Heavy:** Git, Node.js 18 or later and the [Herdr desktop app](https://herdr.dev/), a separate program that the AI agents run in. Heavy can work with one AI tool, but then no different AI can review the work.
 - **Optional:** Antigravity as an extra reviewer, and GitHub CLI for pull requests.
 
 ```sh
@@ -92,7 +92,9 @@ The questions are which AI tools may read your projects, how to treat your email
 Then open your project in a new chat and ask in your own words:
 
 - **Efficient:** in Codex, Claude Code or Antigravity, say "Use efficient orchestration to ...". The agent writes a list of tasks for you to approve, then starts the script.
-- **Heavy:** start your AI tool from a terminal inside Herdr, then say "Use heavy orchestration to ...".
+- **Heavy:** start your AI tool from a terminal inside Herdr (for Codex, type `codex --no-daemon`), then say "Use heavy orchestration to ...".
+
+For Efficient, your project must be a Git repository with at least one commit, a Git name and email, and tests that already pass. If you don't have those yet, ask the agent to help you set them up first.
 
 You don't need to build the app first. To see its view with sample data in your browser:
 
@@ -111,7 +113,7 @@ Your agent reads the code and proposes a list of small tasks, each with what mus
 3. Runs the new tests on the old code. At least one should fail there, or the tests don't show that the change works. This is skipped for tasks that don't change behavior.
 4. Has a different AI review it, and sends any problems back to be fixed.
 
-Riskier tasks get more care. For sign-in, privacy, money or data changes, a separate session first writes the tests from the requirements alone, and the builder cannot change them. Easier work starts on a cheaper model and moves to a stronger one if the review finds problems.
+Riskier tasks get more care. For sign-in, privacy, money or data changes, a separate session first writes the tests from the requirements alone, and the builder cannot change them. This and step 3 need a command that runs single test files, which the agent adds to the plan if your project has one. Easier work starts on a cheaper model and moves to a stronger one if the review finds problems.
 
 Usually Codex builds and Claude reviews. By default, a tool gets no new work once it reaches 80% of a usage limit. The others cover for it if they can, and Gemini can step in as a reviewer. Otherwise the run waits for the limit to reset, or pauses so you can resume later.
 
@@ -137,7 +139,7 @@ A lead agent runs a team in Herdr, which suits work where the plan will change a
 
 <img src="docs/how-my-ai-team-works.png" width="460" alt="A person asks for a recipe app. One AI coordinates design, building and testing. A shared notebook lets another AI pick up the work when the first reaches its usage limit.">
 
-The shared notebook in the comic is a set of local project files. If you turn on checkpoints during setup, the team records the plan, completed work and next steps. If the lead reaches its usage limit, you can approve a new lead to pick up where it left off.
+The shared notebook in the comic is a set of local project files. If you turn on checkpoints for a project, the team records the plan, completed work and next steps. If the lead reaches its usage limit, you can approve a new lead to pick up where it left off.
 
 The lead keeps reading and coordinating for as long as the project runs, so this flow can get expensive. To keep that down, use it for the design and the unclear parts, then hand clear tasks to Efficient. Making this flow cheaper is a next step.
 
@@ -159,7 +161,7 @@ Found a problem? [Open an issue](https://github.com/ElliotCLawrence/Cletus-Orche
 - [Reference](docs/reference.md): every skill and role, settings, Git email privacy, moving work between tools, updates and troubleshooting.
 - [Companion app](app/README.md): building it, what it can do and its limits.
 
-To uninstall, delete this project's 12 skill folders from `~/.agents/skills`, `~/.claude/skills` and `~/.gemini/config/skills`. Their names are in the [reference](docs/reference.md#the-skills). Settings and backups are in `~/.config/herdr-orchestration` and `~/.cache/herdr-orchestration`.
+To uninstall, delete this project's 12 skill folders from `~/.agents/skills`, `~/.claude/skills` and `~/.gemini/config/skills`. Their names are in the [reference](docs/reference.md#the-skills). Settings and backups are in `~/.config/herdr-orchestration` and `~/.cache/herdr-orchestration`. Uninstall the app like any other. Projects can keep an `.orchestration` folder and `autopilot/` branches, so check them for work you want before deleting them.
 
 ## License and attribution
 

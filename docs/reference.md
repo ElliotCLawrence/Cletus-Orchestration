@@ -109,7 +109,7 @@ From the repository root, install all 12 skills for the clients in your saved se
 node install-all.cjs
 ```
 
-For Codex alone, run `node install-codex.cjs`. Alternatively, copy all 12 complete folders under `.agents/skills/` into the relevant directories below. The tilde represents your home folder.
+For Codex alone, prefer `node configure.cjs --recommended codex noreply` and then `node setup.cjs --install`, which later updates recognize. `node install-codex.cjs` only copies the files. Alternatively, copy all 12 complete folders under `.agents/skills/` into the relevant directories below. The tilde represents your home folder.
 
 | Client | Personal skills directory | Documentation |
 | --- | --- | --- |

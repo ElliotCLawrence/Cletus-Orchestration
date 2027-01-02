@@ -18,14 +18,16 @@ Antigravity is an optional third AI tool: an extra reviewer in Efficient, and a 
 
 ## First use
 
-1. Run `node setup.cjs`. It changes nothing, and ends with what each flow still needs. For a repair or an unusual computer, follow [agent-setup](../.agents/skills/agent-setup/SKILL.md), reading the file directly if your client cannot find the skill yet.
+1. If `node` is missing, start with the [bootstrap steps](../.agents/skills/agent-setup/references/bootstrap.md). Run `node setup.cjs`. It changes nothing, and ends with what each flow still needs. For a repair or an unusual computer, follow [agent-setup](../.agents/skills/agent-setup/SKILL.md), reading the file directly if your client cannot find the skill yet.
 2. Install the skills once the user agrees. The first install asks questions, which an agent's shell usually cannot answer. Choose one way:
    - **The user runs it** in their own terminal: `node setup.cjs --install`. It asks which AI tools to allow, how to treat their email, and whether to use the recommended settings.
-   - **You run it.** Ask the user which AI tools may read their projects, and whether commits should use their private GitHub address (`noreply`), their real one (`existing`) or ask each time (`ask`). Then run `node configure.cjs --recommended codex,claude noreply` with their answers, and `node setup.cjs --install`. Never pick these for them.
+   - **You run it.** Ask the user which AI tools may read their projects, and whether commits should use their private GitHub address (`noreply`), their real one (`existing`) or ask each time (`ask`). Then run `node configure.cjs --recommended codex,claude noreply` with their answers, and `node setup.cjs --install`. The tool names are `codex`, `claude` and `agy` (Antigravity). Both commands write to the home folder, so a sandboxed agent needs approval. Never pick the answers for them.
 
    Saved settings and edited skills are kept.
 3. Verify with `node sync.cjs --check`. Start fresh client sessions and use the [readiness check](../.agents/skills/agent-setup/references/check.md) for discovery and access checks. Report untested capabilities separately. Never start live workers as a side effect of setup.
-4. Finish by telling the user what is installed, what is still missing (Herdr by name, if it is), and how to begin. They open their own project in a new chat, inside a Herdr terminal for Heavy, and say "Use efficient orchestration to ..." or "Use heavy orchestration to ...".
+4. Finish by telling the user what is installed, what is still missing (Herdr by name, if it is), and how to begin. They open their own project in a new chat, inside a Herdr terminal for Heavy (Codex starts there with `codex --no-daemon`), and say "Use efficient orchestration to ..." or "Use heavy orchestration to ...".
+
+5. Before a first Efficient run, check the user's project. It must be a Git repository with at least one commit, a Git name and email, and tests that already pass.
 
 ## Choosing a workflow
 

@@ -30,7 +30,7 @@ function inspect() {
     herdr:require('./runtime.cjs').detect(process.env),
     tools:Object.fromEntries(names.map(name=>[name,locate(name).path])),
     // Found, but only as a wrapper that Efficient cannot start.
-    wrappers:['git','codex','claude'].filter(name=>locate(name).path && !locate(name,undefined,undefined,direct).path)};
+    wrappers:['git','codex','claude','agy'].filter(name=>locate(name).path && !locate(name,undefined,undefined,direct).path)};
 }
 
 function probe() {

@@ -11,14 +11,14 @@ export function readSettings(home = homedir()) {
   const file = join(home, '.config', 'herdr-orchestration', 'preferences.json');
   let text;
   try { text = readFileSync(file, 'utf8'); } catch (e) {
-    if (e.code === 'ENOENT') return { platforms: KNOWN, gitPrivacy: 'ask' };
+    if (e.code === 'ENOENT') return { platforms: KNOWN };
     throw Error(`Your saved settings could not be read (${e.code}): ${file}`);
   }
   let saved;
   try { saved = JSON.parse(text); } catch { /* reported below */ }
   const platforms = saved?.platforms;
-  const gitPrivacy = saved?.gitPrivacy ?? 'ask';
-  if (!Array.isArray(platforms) || !platforms.length || platforms.some((p) => !KNOWN.includes(p)) || !POLICIES.includes(gitPrivacy)) {
+  const gitPrivacy = saved?.gitPrivacy; // older settings have none
+  if (!Array.isArray(platforms) || !platforms.length || platforms.some((p) => !KNOWN.includes(p)) || (gitPrivacy !== undefined && !POLICIES.includes(gitPrivacy))) {
     throw Error(`Your saved settings are not valid, so the run cannot tell which AI tools you allow: ${file}`);
   }
   return { platforms, gitPrivacy };

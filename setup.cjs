@@ -23,6 +23,7 @@ function readiness({node,tools,wrappers,profile,saved}){
   if(!tools.hc && !tools.herdr) heavy.push('Herdr, from https://herdr.dev/ (the desktop app, which also installs Core)');
   const optional=[];
   if(!tools.agy && (on('agy')||!saved)) optional.push('Antigravity (agy), an extra reviewer');
+  else if(wrappers.includes('agy') && on('agy')) optional.push('Antigravity as an .exe. Efficient cannot start the script wrapper it found');
   if(!tools.gh) optional.push('GitHub CLI (gh), for pull requests');
   if(!tools['herdr-app']) optional.push('the Herdr desktop app, to see agents in tabs and spaces');
   const lines=['Found on this computer does not mean signed in. Sign in to each AI tool yourself.',

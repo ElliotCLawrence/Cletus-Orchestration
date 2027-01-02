@@ -35,7 +35,7 @@ else if (host === 'codex') {
 const GOOD = { files: { 'value.txt': 'good' } };
 const CALM = [{ name: 'five_hour', used: 10, resetsAt: null }];
 
-function setup(t, { tasks = [{ id: 'one' }], script = {}, queue = {}, usage, model, hosts = ['codex', 'claude'], settings = { platforms: ['codex', 'claude', 'agy'], gitPrivacy: 'ask' } } = {}) {
+function setup(t, { tasks = [{ id: 'one' }], script = {}, queue = {}, usage, model, hosts = ['codex', 'claude'], settings = { platforms: ['codex', 'claude', 'agy'] } } = {}) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'autopilot-')));
   t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
   const repo = join(root, 'repo');
@@ -521,13 +521,16 @@ test('a private email choice stops the run before any commit', async (t) => {
     assert.ok(!r.reason.includes(real));
     assert.equal(r.calls, 0);
   }
-  for (const args of [['noreply', hidden], ['existing', real], ['ask', real]]) assert.equal((await run(...args)).code, 0, args.join());
+  const undecided = await run('ask', real);
+  assert.deepEqual([undecided.code, undecided.calls], [2, 0]);
+  assert.match(undecided.reason, /asked about your email/);
+  for (const args of [['noreply', hidden], ['ask', hidden], ['existing', real], ['ask', real, 'existing'], [undefined, real]]) assert.equal((await run(...args)).code, 0, args.join());
 });
 
 test('saved settings are read strictly', (t) => {
   const home = mkdtempSync(join(tmpdir(), 'settings-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
-  assert.deepEqual(readSettings(home), { platforms: ['codex', 'claude', 'agy'], gitPrivacy: 'ask' });
+  assert.deepEqual(readSettings(home), { platforms: ['codex', 'claude', 'agy'] });
   const folder = join(home, '.config', 'herdr-orchestration');
   mkdirSync(folder, { recursive: true });
   const write = (text) => writeFileSync(join(folder, 'preferences.json'), text);

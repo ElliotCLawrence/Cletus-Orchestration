@@ -764,9 +764,10 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
       if (!/^(\d+\+)?[a-z0-9-]+@users\.noreply\.github\.com$/i.test(used)) real.push(role);
     }
     const local = await git(q.repo, 'config', '--local', '--default', '', '--get', 'herdr.emailPolicy');
-    const policy = local === 'noreply' || (settings.gitPrivacy === 'ask' && local === 'existing') ? local : settings.gitPrivacy;
+    const policy = local === 'noreply' || (settings.gitPrivacy !== 'noreply' && local === 'existing') ? local : settings.gitPrivacy;
     if (real.length && policy === 'noreply') throw new Halt('You chose to keep your email private, but Git would put a different address than your GitHub noreply one in these commits. Set user.email in this project to the noreply address from https://github.com/settings/emails, or change the choice with node configure.cjs --privacy in the Cletus checkout');
-    if (real.length && policy === 'ask') log('note', { detail: 'Commits will use your real Git email address' });
+    if (real.length && policy === 'ask') throw new Halt('You chose to be asked about your email for each project, and these commits would show your real address. If that is fine here, run git config --local herdr.emailPolicy existing in the project. Otherwise set user.email there to the noreply address from https://github.com/settings/emails');
+    if (real.length && !policy) log('note', { detail: 'Commits will use your real Git email address' });
     const fresh = !await has(`refs/heads/${branch}`);
     await clearLocks();
     await queueBranchIsFree();
