@@ -151,12 +151,14 @@ pub fn agents(listing: &Value, others: bool, detail: impl Fn(&Value) -> Value) -
         let mut agent = json!({
             "address": t["address"], "agent": t["agent"], "status": t["status"], "where": t["where"], "name": t["name"],
             "folder": cwd.rsplit(['/', '\\']).find(|p| !p.is_empty()).unwrap_or(""), "path": cwd,
+            "space": t["where"].as_str().and_then(|w| w.split(" / ").next()).unwrap_or(""),
             "computer": t["address"].as_str().and_then(|a| a.split_once('/')).map(|(m, _)| m),
         });
         // Asking another computer about each agent would be slow, so only this one's are looked at closely.
         if !remote(t) {
             let more = detail(t);
             agent["parent"] = more["parent"].clone();
+            agent["spaceId"] = more["space"].clone();
             agent["model"] = more["model"].clone();
             agent["jobs"] = more["jobs"].clone();
             agent["since"] = more["since"].clone();
@@ -180,7 +182,7 @@ pub fn detail(terminal: &Value) -> Value {
     let jobs: Vec<Value> = t["records"].as_object().into_iter().flatten()
         .filter(|(_, r)| matches!(r["state"].as_str(), Some("working" | "blocked")))
         .take(8).map(|(id, r)| json!({ "id": id, "state": r["state"], "title": r["title"] })).collect();
-    json!({ "parent": t["parent"], "model": model, "jobs": jobs, "since": t["status_ms"], "created": t["created_ms"], "pid": t["foreground"]["pid"] })
+    json!({ "parent": t["parent"], "space": t["labels"]["herdr.space"], "model": model, "jobs": jobs, "since": t["status_ms"], "created": t["created_ms"], "pid": t["foreground"]["pid"] })
 }
 
 fn tail(file: &Path, bytes: u64) -> Option<String> {

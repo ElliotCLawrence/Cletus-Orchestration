@@ -162,7 +162,8 @@ useTheme(localStorage.getItem('theme'));
 theme.addEventListener('change', () => { localStorage.setItem('theme', theme.value); useTheme(theme.value); });
 let agents, others = localStorage.getItem('others') === 'yes', confirming = false, view = localStorage.getItem('view') === 'map' ? 'map' : 'tasks';
 let usage = {}, checking = [], usageProblem = '', runs = [], chosen = '', picked = false, last = 0, busy = false, problem = '', shown = '', said = '';
-let project = localStorage.getItem('projectFolder') ?? ''; // the folder of the project you picked, or empty for all of them
+let project = localStorage.getItem('projectFolder') ?? '', projectWas = localStorage.getItem('projectName') ?? ''; // the project you picked, or empty for all of them
+let begun = []; // projects started with either flow, and the Herdr space each was started from
 let stuckSaid = '', screens = {}, agentChosen = '', agentSaid = {}; // the last seen screens of stuck and chosen agents, and what came of your last click
 
 // The viewer opens this tab with a one-time code, which is swapped for a key kept only by this tab.
@@ -205,27 +206,49 @@ const canUse = (a) => desktop && !a.computer;
 // Herdr cannot tell a question in a finished turn from a finished job. A helper reports to the agent that started it, not to you.
 const mayWait = (a) => a.status === 'done' && !agents.list.some((b) => b.address === a.parent);
 const agentIcon = (a) => mayWait(a) ? 'reply' : { blocked: 'parked', working: 'running', done: 'passed', idle: 'idle' }[a.status] ?? 'pending';
-// Projects are told apart by their whole folder, because two can have the same name.
+// A project is a Herdr space, because you name those yourself. Without one it is a folder. Each has a key:
+// "space:" and the space's id, or the whole folder, because two can have the same name.
 const same = (folder) => { const f = folder.replaceAll('\\', '/').replace(/\/+$/, ''); return /^[a-z]:/i.test(f) ? f.toLowerCase() : f; };
 const folderOf = (r) => r.id.includes('|') ? r.id.slice(0, r.id.lastIndexOf('|')) : r.project;
-// An agent belongs to the project it works in, also from a folder inside it. Another computer has its own folders.
-function projectOf(a) {
+const baseName = (folder) => folder.split(/[\\/]/).filter(Boolean).at(-1) ?? folder;
+const openSpaces = () => new Map((agents?.list ?? []).filter((a) => a.spaceId && !a.computer).map((a) => [a.spaceId, a.space || 'Space']));
+// A space that was closed is matched to an open one with its name. Otherwise it keeps its name.
+function spaceKey(id, name) {
+  const open = openSpaces();
+  if (open.has(id)) return 'space:' + id;
+  const again = [...open].find(([, n]) => n.toLowerCase() === name.toLowerCase());
+  return 'space:' + (again ? again[0] : '~' + name);
+}
+function folderKey(folder) {
+  const own = begun.find((p) => same(p.folder) === same(folder))?.space;
+  if (own?.id && own.name) return spaceKey(own.id, own.name);
+  const named = [...openSpaces()].find(([, n]) => n.toLowerCase() === baseName(folder).toLowerCase());
+  return named ? 'space:' + named[0] : folder;
+}
+const keyOf = (r) => folderKey(folderOf(r));
+// An agent belongs to the space it is in. One without a tab belongs with the agent that started it, or else to its folder.
+function projectOf(a, depth = 0) {
   const path = a.path || a.folder || '';
-  if (a.computer) return a.computer + ':' + path;
-  const inside = runs.map(folderOf).filter((f) => (same(path) + '/').startsWith(same(f) + '/'));
-  return inside.sort((x, y) => y.length - x.length)[0] ?? path;
+  if (a.computer) return a.space ? `space:${a.computer}/${a.space}` : a.computer + ':' + path;
+  if (a.spaceId) return 'space:' + a.spaceId;
+  const parent = depth < 9 && agents.list.find((b) => b.address === a.parent);
+  if (parent) return projectOf(parent, depth + 1);
+  const inside = [...runs.map(folderOf), ...begun.map((p) => p.folder)].filter((f) => (same(path) + '/').startsWith(same(f) + '/'));
+  return folderKey(inside.sort((x, y) => y.length - x.length)[0] ?? path);
 }
 const isProject = (folder) => same(folder) === same(project);
 function projects() {
   const all = new Map();
-  for (const f of [...runs.map(folderOf), ...(agents?.list ?? []).map(projectOf), project]) if (f && !all.has(same(f))) all.set(same(f), f);
+  for (const f of [...runs.map(keyOf), ...begun.map((p) => folderKey(p.folder)), ...(agents?.list ?? []).map((a) => projectOf(a)), project]) if (f && !all.has(same(f))) all.set(same(f), f);
   return [...all.values()];
 }
-// The folder's name, with more of the path only when two projects share that name.
+// The space's or folder's name, with something more only when two projects share that name.
 function projectName(folder) {
-  const parts = (f) => f.split(/[\\/]/).filter(Boolean), name = (f) => parts(f).at(-1) ?? f;
+  const parts = (f) => f.split(/[\\/]/).filter(Boolean);
+  const name = (f) => !f.startsWith('space:') ? baseName(f) : openSpaces().get(f.slice(6)) ?? (f[6] === '~' ? f.slice(7) : f.slice(f.indexOf('/') + 1));
   const twins = projects().filter((f) => name(f).toLowerCase() === name(folder).toLowerCase() && same(f) !== same(folder));
   if (!twins.length) return name(folder);
+  if (folder.startsWith('space:')) return `${name(folder)} (${folder.includes('/') ? 'on ' + folder.slice(6, folder.indexOf('/')) : 'space ' + ([folder, ...twins].sort().indexOf(folder) + 1)})`;
   const parent = parts(folder).at(-2);
   return `${name(folder)} (${parent && !twins.some((f) => parts(f).at(-2) === parent) ? parent : folder})`;
 }
@@ -502,7 +525,8 @@ function agentList() {
 // Worth showing without being asked: under way, or the newest run of its project and not done. Finished runs are history.
 const isCurrent = (r) => isActive(r) || r.starting || (runs.find((x) => same(folderOf(x)) === same(folderOf(r))) === r && (r.status.state !== 'finished' || r.status.tasks.some((t) => t.status === 'parked')));
 function pickProject(folder) {
-  project = folder; localStorage.setItem('projectFolder', folder);
+  project = folder; projectWas = folder && projectName(folder);
+  localStorage.setItem('projectFolder', project); localStorage.setItem('projectName', projectWas);
   chosen = ''; picked = false; problem = ''; confirming = false; agentChosen = '';
   render();
 }
@@ -521,17 +545,17 @@ function pickers(pool, run) {
   pick.hidden = !list.length;
   fillMenu(projectMenu, [['', 'All projects'], ...list.map((f) => [f, projectName(f)]).sort((a, b) => a[1].localeCompare(b[1]))], list.find(isProject) ?? '');
   runMenu.parentElement.hidden = !pool.length;
-  fillMenu(runMenu, [['', 'Overview'], ...pool.map((r) => [r.id, project ? r.status.name : `${projectName(folderOf(r))} / ${r.status.name}`])], run?.id ?? '');
+  fillMenu(runMenu, [['', 'Overview'], ...pool.map((r) => [r.id, project ? r.status.name : `${projectName(keyOf(r))} / ${r.status.name}`])], run?.id ?? '');
 }
 // What you picked must not hide that something else is under way or waits for you.
 function elsewhere(run) {
   const found = new Map(), at = (folder) => { const k = same(folder); if (!found.has(k)) found.set(k, { folder, needs: 0, replies: 0, active: 0 }); return found.get(k); };
   for (const a of agents?.list ?? []) if (!here(a) && canUse(a)) { if (a.status === 'blocked') at(projectOf(a)).needs++; else if (mayWait(a)) at(projectOf(a)).replies++; }
   for (const r of runs) {
-    if (r === run || !isCurrent(r) || (!run && (!project || isProject(folderOf(r))))) continue; // on screen already
+    if (r === run || !isCurrent(r) || (!run && (!project || isProject(keyOf(r))))) continue; // on screen already
     const parked = r.status.tasks.filter((t) => t.status === 'parked').length;
     if (!parked && !isActive(r)) continue;
-    const p = at(folderOf(r));
+    const p = at(keyOf(r));
     p.needs += parked; p.active += isActive(r);
     if (!p.run || (parked && !p.parked)) { p.run = r; p.parked = parked; }
   }
@@ -544,9 +568,10 @@ function runList(pool) {
   return el('section', {}, el('h2', {}, 'Runs'), pool.length ? el('ul', { class: 'past box' }, pool.map((r) => {
     const tasks = r.status.tasks, parked = tasks.some((t) => t.status === 'parked');
     return el('li', {}, button([icon(isActive(r) ? 'running' : parked ? 'parked' : r.status.state === 'finished' ? 'passed' : 'pending'),
-      el('div', {}, el('strong', {}, r.status.name), el('div', { class: 'small muted' }, [!project && projectName(folderOf(r)), stateText(r)].filter(Boolean).join(' · '))),
+      el('div', {}, el('strong', {}, r.status.name), el('div', { class: 'small muted' }, [!project && projectName(keyOf(r)), stateText(r)].filter(Boolean).join(' · '))),
       el('div', { class: 'right small muted' }, el('div', {}, `${tasks.filter((t) => t.status === 'passed').length} of ${tasks.length} passed`), r.status.updatedAt && el('div', {}, when(r.status.updatedAt)))], 'open|' + r.id, () => { pickRun(r.id); runMenu.focus(); }));
-  })) : el('p', { class: 'muted small' }, 'No Efficient runs in this project yet.'));
+  })) : el('p', { class: 'muted small' }, 'No Efficient runs in this project yet.'),
+    begun.filter((p) => p.flow === 'heavy' && (!project || isProject(folderKey(p.folder)))).map((p) => el('p', { class: 'muted small', title: p.folder }, `${baseName(p.folder)}: Heavy project, started ${when(p.at)}`)));
 }
 // Turns the run's log into short sentences. A step is mentioned only while it is the latest thing. After that, its result says enough.
 function story(events, tasks, active) {
@@ -596,8 +621,12 @@ function activityLog(run) {
   return items.length > 0 && el('section', {}, el('h2', {}, 'Recent activity'), el('ol', { class: 'log small' }, items));
 }
 function render() {
+  // The project you picked may since have moved to a space, or its space may have been closed and opened again.
+  if (project && !project.includes('/') && project.startsWith('space:') && !openSpaces().has(project.slice(6)) && project[6] !== '~') project = spaceKey(project.slice(6), projectWas);
+  else if (project.startsWith('space:~')) project = spaceKey('', project.slice(7));
+  else if (project && !project.startsWith('space:')) project = folderKey(project);
   // Stays on what you picked. Otherwise follows the active run, and keeps showing it when it finishes.
-  const pool = runs.filter((r) => !project || isProject(folderOf(r)));
+  const pool = runs.filter((r) => !project || isProject(keyOf(r)));
   let run = pool.find((r) => r.id === chosen);
   if (chosen && !run) picked = false;
   if (!picked && !(run && isActive(run))) run = pool.find(isActive) ?? run ?? pool.find(isCurrent);
@@ -622,7 +651,7 @@ function render() {
   paint(
     elsewhere(run),
     el('header', {},
-      el('div', {}, el('p', { class: 'small muted' }, projectName(folderOf(run))), el('h1', {}, s.name), el('p', { class: 'state' }, text), s.reason && el('p', { class: 'reason muted small' }, s.reason), runButtons(run), (problem || run.problem) && el('p', { class: 'error small', role: 'alert' }, problem || run.problem))),
+      el('div', {}, el('p', { class: 'small muted' }, projectName(keyOf(run))), el('h1', {}, s.name), el('p', { class: 'state' }, text), s.reason && el('p', { class: 'reason muted small' }, s.reason), runButtons(run), (problem || run.problem) && el('p', { class: 'error small', role: 'alert' }, problem || run.problem))),
     el('div', { class: 'progress' },
       el('p', {}, el('span', {}, el('strong', {}, `${done} of ${tasks.length}`), ' tasks passed'), sum.input > 0 && el('span', { class: 'muted' }, `${big(sum.input)} tokens in (${Math.round(100 * sum.cached / sum.input)}% cached), ${big(sum.output)} out`)),
       el('div', { class: 'bar', role: 'img', 'aria-label': `${done} of ${tasks.length} tasks passed` }, fill)),
@@ -661,7 +690,7 @@ async function refresh() {
   offline.hidden = true;
   const next = JSON.parse(text);
   if (desktop) { agents = next.agents; usage = next.usage ?? {}; checking = next.checking ?? []; screens = await readScreens(); text += JSON.stringify(screens); }
-  if (text !== shown) { ({ runs, agents } = next); render(); shown = text; }
+  if (text !== shown) { ({ runs, agents, projects: begun = [] } = next); render(); shown = text; }
 }
 async function load() {
   // A tab in the background only checks in once a minute.

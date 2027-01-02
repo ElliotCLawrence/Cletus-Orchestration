@@ -7,6 +7,7 @@ import { createServer } from 'node:http';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { started } from './hello.mjs';
 import { addRequest, listRequests, removeRequest } from './requests.mjs';
 import { program } from './usage.mjs';
 
@@ -243,7 +244,7 @@ export function createView({ read, act }, { app = APP, open = () => {} } = {}) {
       if (req.url === '/health') return json({ app, watched: server.watched() });
       if (req.url !== '/data') return send(404, 'text/plain', 'Not found');
       seen = Date.now();
-      json({ runs: read() });
+      json({ runs: read(), projects: started() });
     } catch (e) { if (!res.headersSent) e instanceof Refused ? json({ error: e.message }, 409) : json({ error: 'Something went wrong in the viewer.' }, 500); }
   });
   // Whether a browser tab has the page open. A tab in the background asks about once a minute.

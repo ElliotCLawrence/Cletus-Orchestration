@@ -1,11 +1,19 @@
 ---
 name: cletus-orchestration-efficient
-description: Cletus Orchestration Efficient (formerly autopilot), the flow for clear everyday tasks. Plans a goal as a queue of small tasks, then runs the queue unattended with a script that builds, tests, commits locally and gets an independent review for each task. Use when the user asks for efficient orchestration, Cletus Efficient, autopilot, an unattended or overnight run, a task queue, or to resume, check or retry one. Not for a single quick edit, or for a Herdr team (cletus-orchestration-heavy).
+description: Cletus Orchestration Efficient (formerly autopilot), the flow for clear everyday tasks. Plans a goal as a queue of small tasks, then runs the queue unattended with a script that builds, tests, commits locally and gets an independent review for each task. Use when the user asks for efficient orchestration, Cletus Efficient, autopilot, an unattended or overnight run, a task queue, or to resume, check or retry one. Also use it to offer orchestration once when the user asks for a new project or several separate tasks without naming a flow. Not for a single quick edit, or for a Herdr team (cletus-orchestration-heavy).
 ---
 
 # Cletus Orchestration Efficient
 
 You plan and write briefs. [run.mjs](scripts/run.mjs) does the coordinating without a model: Codex builds, Claude reviews (or the reverse when one is near its usage limit, with Gemini as a backup reviewer), and problems are parked for the user. Do not start other agents, relay messages between them or poll the run.
+
+## Start
+
+- **Asked for by name:** go ahead. The approvals below still apply.
+- **Not asked for, but the work is a new project or several separate tasks:** ask once whether to use Cletus, and which flow. Name Efficient for clear tasks and Heavy for unknown work, and say that Heavy costs more. If the user declines, work normally and do not ask again. Do not offer when `activation` is `explicit` in `~/.config/herdr-orchestration/preferences.json`.
+- **Anything smaller:** do not mention it.
+
+Once the project folder exists, run `node scripts/hello.mjs "<absolute project folder>" efficient` once per project in a conversation. It tells the app about the project. If it prints a pug, copy the pug and its line into your reply in a code block, because tool output is often folded away. If it prints a question, follow it before you start.
 
 ## 1. Plan
 

@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { listRequests, removeRequest } from './requests.mjs';
+import { register } from './hello.mjs';
 import { activity, claudeWindows, defaultModel, events, killTree, program, readUsage, shell } from './usage.mjs';
 import { showView } from './view.mjs';
 
@@ -912,6 +913,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     try {
       const q = loadQueue(file);
       if (q.view !== false && (!flag || flag === '--retry')) {
+        try { register(q.repo, 'efficient'); } catch { /* only tells the app which Herdr space this belongs to */ }
         // The page is a convenience, so a problem with it never stops the run.
         const place = await showView(q.repo, { queue: { name: q.name, file: resolve(file) } }).catch(() => null);
         console.log(place ? `Watch the run: ${place}` : 'The progress page could not be opened. The run continues.');
