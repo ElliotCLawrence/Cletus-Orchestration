@@ -186,6 +186,7 @@ fn agents_on_other_computers_stay_hidden_until_asked_for() {
     let here = herdr::agents(&listing, false, |_| Value::Null);
     assert_eq!(here["list"].as_array().unwrap().len(), 1);
     assert_eq!((&here["list"][0]["folder"], &here["others"]), (&json!("shop"), &json!(1)));
+    assert_eq!(here["list"][0]["path"], "C:\\git\\shop", "two projects can share a name");
     assert!(!here.to_string().contains("private") && !here.to_string().contains("secret"));
     let all = herdr::agents(&listing, true, |t| { assert_eq!(t["address"], "t1", "other computers are not asked for details"); assert!(t["agent"].is_string() && t["cwd"].is_string(), "enough to look up the model"); Value::Null });
     assert_eq!(all["list"][1]["computer"], "work");
@@ -307,9 +308,16 @@ fn usage_is_read_for_platforms_in_use_and_not_too_often() {
     assert!(in_use(&[r], &Value::Null).is_empty());
     let (mut u, asked) = (Usage::default(), std::cell::Cell::new(0));
     let read = |host: &str| { asked.set(asked.get() + 1); if host == "claude" { json!([{ "name": "five_hour", "used": 8 }]) } else { Value::Null } };
-    assert_eq!(u.look(&["claude", "agy"], 5, read).as_object().unwrap().len(), 1, "one at a time");
-    let both = u.look(&["claude", "agy"], 6, read);
+    assert_eq!(u.look(&["claude", "agy"], None, 5, read).as_object().unwrap().len(), 1, "one at a time");
+    let both = u.look(&["claude", "agy"], None, 6, read);
     assert_eq!((&both["claude"]["windows"][0]["used"], &both["claude"]["checkedAt"], &both["agy"]["windows"]), (&json!(8), &json!(5), &Value::Null));
-    u.look(&["claude", "agy"], 7, read);
+    u.look(&["claude", "agy"], None, 7, read);
     assert_eq!(asked.get(), 2, "kept for five minutes");
+    assert_eq!(u.look(&["claude"], Some("claude"), 8, read)["claude"]["checkedAt"], 8, "a refresh does not wait");
+    let failed = u.look(&["claude"], Some("claude"), 9, |_| Value::Null);
+    assert_eq!((&failed["claude"]["checkedAt"], &failed["claude"]["missed"], &failed["claude"]["windows"][0]["used"]), (&json!(8), &json!(9), &json!(8)), "a failed refresh keeps the old numbers and says so");
+    assert!(u.look(&["claude"], Some("claude"), 10, read)["claude"]["missed"].is_null());
+    u.look(&[], Some("codex"), 11, read);
+    assert!(u.look(&[], None, 12, read)["codex"].is_object(), "a refreshed platform stays on the page when it is not in use");
+    assert_eq!(crate::usage::known_hosts(&["agy".into(), "other".into(), "codex".into()]), ["codex", "agy"]);
 }

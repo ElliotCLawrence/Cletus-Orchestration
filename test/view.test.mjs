@@ -214,3 +214,18 @@ test('the desktop app is used instead of a browser tab when it is installed', as
   assert.match(await showView(p.root, { port: server.address().port }), /^http/, 'an app that was removed is ignored');
   assert.equal(opened.length, 1);
 });
+
+test('recent activity is told in short sentences', () => {
+  const page = readFileSync(new URL('../.agents/skills/cletus-orchestration-efficient/scripts/view.html', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+  const story = new Function(`${/^function story\([\s\S]*?^}/m.exec(page)[0]}; return story;`)();
+  let active = true;
+  const tell = (...events) => story(events.map(([event, detail, task = 'a']) => ({ at: '2026-01-01T00:00:00Z', event, task, detail })), [{ id: 'a', title: 'Search' }], active).map((l) => l.text + (l.count > 1 ? ` x${l.count}` : ''));
+  assert.deepEqual(tell(['building', 'codex'], ['testing'], ['tests failed', '$ npm test (exit 1)'], ['fixing', 'codex'], ['testing'], ['tests failed', '$ npm run check (exit 2)'], ['fixing', 'codex'],
+    ['testing'], ['reviewing', 'claude'], ['reviewed', 'changes, 1 blockers'], ['fixing', 'codex'], ['testing'], ['reviewing', 'claude'], ['reviewed', 'pass, 0 blockers'], ['passed', '1a33142']),
+  ['Tests failed on “Search” x2', 'The review of “Search” found 1 problem to fix', 'Finished “Search”']);
+  assert.deepEqual(tell(['passed', 'abc'], ['building', 'codex']), ['Finished “Search”', 'Building “Search” now'], 'the latest step is shown');
+  assert.deepEqual(tell(['something new', 'x']), ['Search: something new (x)'], 'unknown events are not hidden');
+  assert.deepEqual(tell(['reviewed', 'pass, 2 blockers'], ['parked', 'x']), ['The review of “Search” found 2 problems to fix', '“Search” needs you: x'], 'a pass with blockers is not a pass');
+  active = false;
+  assert.deepEqual(tell(['building', 'codex']), ['Started building “Search”'], 'a run that died is not building now');
+});

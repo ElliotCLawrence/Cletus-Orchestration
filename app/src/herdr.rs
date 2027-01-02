@@ -150,7 +150,7 @@ pub fn agents(listing: &Value, others: bool, detail: impl Fn(&Value) -> Value) -
         let cwd = t["cwd"].as_str().unwrap_or("");
         let mut agent = json!({
             "address": t["address"], "agent": t["agent"], "status": t["status"], "where": t["where"], "name": t["name"],
-            "folder": cwd.rsplit(['/', '\\']).find(|p| !p.is_empty()).unwrap_or(""),
+            "folder": cwd.rsplit(['/', '\\']).find(|p| !p.is_empty()).unwrap_or(""), "path": cwd,
             "computer": t["address"].as_str().and_then(|a| a.split_once('/')).map(|(m, _)| m),
         });
         // Asking another computer about each agent would be slow, so only this one's are looked at closely.
