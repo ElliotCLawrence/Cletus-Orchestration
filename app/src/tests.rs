@@ -186,6 +186,7 @@ fn agents_on_other_computers_stay_hidden_until_asked_for() {
     let here = herdr::agents(&listing, false, |_| Value::Null);
     assert_eq!(here["list"].as_array().unwrap().len(), 1);
     assert_eq!((&here["list"][0]["folder"], &here["others"]), (&json!("shop"), &json!(1)));
+    assert_eq!(here["list"][0]["path"], "C:\\git\\shop", "two projects can share a name");
     assert!(!here.to_string().contains("private") && !here.to_string().contains("secret"));
     let all = herdr::agents(&listing, true, |t| { assert_eq!(t["address"], "t1", "other computers are not asked for details"); assert!(t["agent"].is_string() && t["cwd"].is_string(), "enough to look up the model"); Value::Null });
     assert_eq!(all["list"][1]["computer"], "work");
