@@ -31,7 +31,7 @@ function inside(root,folder){
 }
 function check(run,{root,lead,terminals,lookup}){
   if(!isRecord(run)||!Array.isArray(run.workers)||!run.workers.every(isRecord)) throw Error('run.json needs a list of workers');
-  const open=[],kept=[],running=Array.isArray(terminals);
+  const open=[],kept=[],byHand=[],running=Array.isArray(terminals);
   for(const w of run.workers){
     const label={...(text(w.ticket)&&{ticket:w.ticket}),...(text(w.role)&&{role:w.role}),...(text(w.address)&&{address:w.address}),...((text(w.tab)||text(w.name))&&{tab:text(w.tab)?w.tab:w.name})};
     const add=(why,next)=>open.push({...label,why,next});
@@ -42,8 +42,9 @@ function check(run,{root,lead,terminals,lookup}){
       if(elsewhere&&text(w.keepOpen)&&!closed) kept.push({...label,reason:w.keepOpen});
       else if(elsewhere&&!closed) add('ran outside Core, so it cannot be looked up','Confirm by hand that it ended, then mark it closed.');
       else if(elsewhere) continue;
+      else if(closed&&text(w.closedEvidence)) byHand.push({...label,evidence:w.closedEvidence});
       else if(w.status==='pending') add('reserved, with no launch recorded','Look for its name or tab in hc ls --all and herdr-app ls. It may have started just before a crash. Release the reservation only if it is in neither.');
-      else add('has no usable Core address','Look for it by name in hc ls --all and herdr-app ls, then complete the record. If it never ran in Core, record transport as native or tui.');
+      else add('has no usable Core address','Look for it by name in hc ls --all and herdr-app ls, then complete the record. If it never ran in Core, record transport as native or tui. If it ran on another computer, or its address is lost, check by hand that it is gone, then mark it closed and record how you checked as closedEvidence.');
       continue;
     }
     if(w.address===lead){ add('this is the address of the session running this check','Never close it. Correct the record.'); continue; }
@@ -71,7 +72,7 @@ function check(run,{root,lead,terminals,lookup}){
   const ours=new Set([lead,...run.workers.map(w=>w.address)]);
   const notRecorded=(terminals??[]).filter(t=>isRecord(t)&&t.state==='live'&&text(t.agent)&&ADDRESS_RE.test(t.address)&&!ours.has(t.address)&&inside(root,t.cwd))
     .map(t=>({address:t.address,agent:t.agent,where:t.where}));
-  return {ready:!open.length,herdr:running?'checked':'not running or not reachable',open,kept,notRecorded,
+  return {ready:!open.length,herdr:running?'checked':'not running or not reachable',open,kept,byHand,notRecorded,
     note:'Read-only. Agents under notRecorded are in this project folder but not in this run. They may be the user\'s own, so never close them without asking.'};
 }
 if(require.main===module){

@@ -35,7 +35,7 @@ If it has already ended, skip `hc kill`. If `hc get` already says `not_found`, f
 
 If a step fails, leave the entry as it is and report the worker. Never close user windows or unrelated terminals.
 
-**Before finishing.** From this skill's folder, `node scripts/closing.cjs ROOT` compares `run.json` with what Herdr has open. It changes nothing. Exit 0 means nothing is left open, 1 means the workers under `open` still need closing or checking, and 2 means the input is invalid. `notRecorded` lists other agents in the project folder. They may be the user's own, so mention them and never close them without asking.
+**Before finishing.** From this skill's folder, `node scripts/closing.cjs ROOT` compares `run.json` with what Herdr has open. It changes nothing. Exit 0 means nothing is left open, 1 means the workers under `open` still need closing or checking, and 2 means the input is invalid. A closed worker that cannot be looked up, such as one on another computer or from an older record without an address, counts only with a `closedEvidence` note saying how you checked that it is gone. Those are listed under `byHand`. Never write that note from memory. `notRecorded` lists other agents in the project folder. They may be the user's own, so mention them and never close them without asking.
 
 ## Bounded check-ins and stall handling
 

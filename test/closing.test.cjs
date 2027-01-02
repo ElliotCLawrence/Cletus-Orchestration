@@ -61,6 +61,11 @@ test('an unknown answer never counts as closed',()=>{
 test('reservations and workers outside Herdr are listed until they are settled',()=>{
   assert.deepEqual(why(run([{status:'pending'},{status:'working',role:'tester',transport:'native'},{status:'closed',transport:'tui'}])),
     ['reserved, with no launch recorded','ran outside Core, so it cannot be looked up']);
+  const far=run([{status:'closed',address:'vps/t3',closedEvidence:'hc ls --all on vps no longer lists t3'}]);
+  assert.equal(far.ready,true);
+  assert.match(far.byHand[0].evidence,/no longer lists/);
+  assert.equal(run([{status:'working',address:'vps/t3',closedEvidence:'x'}]).ready,false);
+  assert.equal(run([{status:'closed',address:'t2',pid:5,created_ms:9,closedEvidence:'x'}],[live('t2',5,9)]).ready,false,'a note never outweighs what Herdr says');
   assert.equal(run([{status:'idle',transport:'tui',keepOpen:'User still uses it'}]).kept.length,1);
   // A launch that was never fully written down may have left a worker behind.
   assert.match(run([{status:'pending',tab:'B1 builder'}]).open[0].next,/hc ls --all/);

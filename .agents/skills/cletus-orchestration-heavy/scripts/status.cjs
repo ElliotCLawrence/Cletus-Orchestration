@@ -27,6 +27,7 @@ function parseReceipts(data) {
   const entries = [];
   let skippedClosed = 0;
   let skippedPending = 0;
+  let skippedOutside = 0;
   for (const entry of list) {
     valid(isRecord(entry), 'Each receipt must be an object');
     if (fromRun && entry.status === 'closed') {
@@ -35,6 +36,11 @@ function parseReceipts(data) {
     }
     if (fromRun && entry.status === 'pending' && (entry.address === undefined || entry.address === null)) {
       skippedPending++;
+      continue;
+    }
+    // Workers that run outside Core have nothing to look up.
+    if (fromRun && ['native', 'tui'].includes(entry.transport) && (entry.address === undefined || entry.address === null)) {
+      skippedOutside++;
       continue;
     }
     valid(typeof entry.address === 'string' && ADDRESS_RE.test(entry.address), 'Invalid terminal address');
@@ -69,6 +75,7 @@ function parseReceipts(data) {
   }
   entries.skippedClosed = skippedClosed;
   entries.skippedPending = skippedPending;
+  entries.skippedOutside = skippedOutside;
   return entries;
 }
 
@@ -190,6 +197,7 @@ function summarize(entries, getRecord, options = {}) {
     mode: 'read-only',
     skippedClosed: entries.skippedClosed || 0,
     skippedPending: entries.skippedPending || 0,
+    skippedOutside: entries.skippedOutside || 0,
     ok: !failed,
     attention,
     workers,

@@ -67,6 +67,13 @@ test('run.json uses coreName for Core name, ignores tab name and skips closed wo
   assert.equal(out.workers[0].name, 'u3-build');
 });
 
+test('status counts workers outside Core instead of failing on them', () => {
+  const entries = parseReceipts({workers: [{role: 'tester', status: 'working', transport: 'native'}, {address: 't2', status: 'working'}]});
+  assert.equal(entries.length, 1);
+  assert.equal(entries.skippedOutside, 1);
+  assert.throws(() => parseReceipts({workers: [{role: 'tester', status: 'working'}]}), /Invalid terminal address/);
+});
+
 test('status accepts alphanumeric local addresses and rejects remote, flags and uppercase', () => {
   const out = summarize(parseTargets('t1y,t1z'), id => ({address:id,name:null,state:'live',status:{state:'idle'}}), {now});
   assert.deepEqual(out.workers.map(w => w.receipt), ['unverified','unverified']);
