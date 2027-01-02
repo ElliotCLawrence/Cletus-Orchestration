@@ -4,9 +4,11 @@ const os = require('node:os');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
 
-function locate(name, search = process.env.PATH || '', access = fs.accessSync) {
+const runnable = process.platform === 'win32' ? ['.exe','.cmd','.bat','.com'] : [''];
+// Efficient starts tools without a shell, so on Windows it can only use these.
+const direct = process.platform === 'win32' ? ['.exe'] : [''];
+function locate(name, search = process.env.PATH || '', access = fs.accessSync, extensions = runnable) {
   let denied;
-  const extensions = process.platform === 'win32' ? ['.exe','.cmd','.bat','.com'] : [''];
   for(const directory of search.split(path.delimiter)) {
     if (!path.isAbsolute(directory)) continue;
     for(const ext of extensions) {
@@ -26,7 +28,9 @@ function inspect() {
   const names = ['git','gh','hc','herdr-app','herdr','codex','claude','agy','npm','python','python3','py','rustc','cargo','dotnet'];
   return {os:process.platform, arch:process.arch, node:process.version,
     herdr:require('./runtime.cjs').detect(process.env),
-    tools:Object.fromEntries(names.map(name=>[name,locate(name).path]))};
+    tools:Object.fromEntries(names.map(name=>[name,locate(name).path])),
+    // Found, but only as a wrapper that Efficient cannot start.
+    wrappers:['git','codex','claude','agy'].filter(name=>locate(name).path && !locate(name,undefined,undefined,direct).path)};
 }
 
 function probe() {
@@ -73,7 +77,8 @@ function probe() {
 }
 
 if(require.main === module) {
-  const result = probe();
+  // --inspect only looks. Without it, this also runs a file and Git in a temporary folder, then deletes it.
+  const result = process.argv.includes('--inspect') ? inspect() : probe();
   console.log(JSON.stringify(result,null,2));
   if(result.error) process.exitCode = 1;
 }

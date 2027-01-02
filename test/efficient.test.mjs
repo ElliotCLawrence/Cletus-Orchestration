@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { addRequest } from '../.agents/skills/cletus-orchestration-efficient/scripts/requests.mjs';
+import { applyEdits } from '../.agents/skills/cletus-orchestration-efficient/scripts/edits.mjs';
+import { readSettings } from '../.agents/skills/cletus-orchestration-efficient/scripts/settings.mjs';
 import { loadQueue, runQueue } from '../.agents/skills/cletus-orchestration-efficient/scripts/run.mjs';
 import { activity, agyWindows, claudeText, claudeWindows, codexWindows } from '../.agents/skills/cletus-orchestration-efficient/scripts/usage.mjs';
 
@@ -15,7 +17,7 @@ const [root, host, ...args] = process.argv.slice(2);
 if (args[0] === 'sandbox') { const [c, ...a] = args.slice(args.indexOf('--') + 1); process.exit(cp.spawnSync(c, a, { stdio: 'inherit' }).status); }
 const input = fs.readFileSync(0, 'utf8');
 const prompt = host === 'agy' ? JSON.parse(input).message.content : input;
-const edit = host === 'codex' ? args.includes('workspace-write') : args.includes('acceptEdits');
+const edit = host === 'codex' ? args.includes('workspace-write') : host === 'agy' ? args.some((a) => a.includes('"files"')) : args.includes('acceptEdits');
 const file = path.join(root, host + (edit ? '-build' : '-review') + '.json');
 const queue = JSON.parse(fs.readFileSync(file, 'utf8'));
 const r = queue.shift() ?? { fail: 'no scripted reply left' };
@@ -23,9 +25,10 @@ fs.writeFileSync(file, JSON.stringify(queue));
 fs.appendFileSync(path.join(root, 'calls.jsonl'), JSON.stringify({ host, edit, prompt, args, cwd: process.cwd(), value: fs.existsSync('value.txt') ? fs.readFileSync('value.txt', 'utf8') : null }) + '\\n');
 if (r.fail) { console.error(r.fail); process.exit(1); }
 for (const [l, to] of Object.entries(r.links ?? {})) fs.symlinkSync(to, l, 'junction');
-for (const [f, text] of Object.entries(r.files ?? {})) text === null ? fs.rmSync(f) : fs.writeFileSync(f, text);
+if (host !== 'agy' || !edit) for (const [f, text] of Object.entries(r.files ?? {})) text === null ? fs.rmSync(f) : fs.writeFileSync(f, text);
 const text = edit ? r.say ?? 'done' : JSON.stringify({ verdict: r.blockers ? 'changes' : 'pass', blockers: r.blockers ?? [], notes: r.notes ?? '' });
-if (host === 'agy') console.log(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', structured_output: JSON.parse(text), usage: { input_tokens: 10, cache_read_tokens: 30, output_tokens: 5 } } }));
+const edits = r.edits ?? Object.entries(r.files ?? {}).map(([f, t]) => (t === null ? { path: f, action: 'delete' } : { path: f, action: 'write', content: t }));
+if (host === 'agy') console.log(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', structured_output: edit ? { reply: text, files: edits } : JSON.parse(text), usage: { input_tokens: 10, cache_read_tokens: 30, output_tokens: 5 } } }));
 else if (host === 'codex') {
   fs.writeFileSync(args[args.indexOf('-o') + 1], text);
   console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 100, cached_input_tokens: 80, output_tokens: 5 } }));
@@ -34,7 +37,7 @@ else if (host === 'codex') {
 const GOOD = { files: { 'value.txt': 'good' } };
 const CALM = [{ name: 'five_hour', used: 10, resetsAt: null }];
 
-function setup(t, { tasks = [{ id: 'one' }], script = {}, queue = {}, usage, model, hosts = ['codex', 'claude'] } = {}) {
+function setup(t, { tasks = [{ id: 'one' }], script = {}, queue = {}, usage, model, hosts = ['codex', 'claude'], settings = { platforms: ['codex', 'claude', 'agy'] } } = {}) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'autopilot-')));
   t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
   const repo = join(root, 'repo');
@@ -51,18 +54,18 @@ function setup(t, { tasks = [{ id: 'one' }], script = {}, queue = {}, usage, mod
   git('commit', '-qm', 'start');
   writeFileSync(join(root, 'brief.md'), 'Make the value good.');
   writeFileSync(join(root, 'fake.cjs'), FAKE);
-  for (const f of ['codex-build', 'codex-review', 'claude-build', 'claude-review', 'agy-review']) writeFileSync(join(root, f + '.json'), JSON.stringify(script[f] ?? []));
+  for (const f of ['codex-build', 'codex-review', 'claude-build', 'claude-review', 'agy-build', 'agy-review']) writeFileSync(join(root, f + '.json'), JSON.stringify(script[f] ?? []));
   const file = join(root, 'queue.json');
   writeFileSync(file, JSON.stringify({ name: 'demo', repo, sandbox: 'none', tests: ['node check.cjs'], tasks: tasks.map((x) => ({ title: `Task ${x.id}`, brief: 'brief.md', ...x })), ...queue }));
   const clock = { t: 1_800_000_000_000, sleeps: [] };
   const deps = {
     bins: Object.fromEntries(hosts.map((h) => [h, [process.execPath, join(root, 'fake.cjs'), root, h]])),
-    model,
+    model, settings,
     usage: async (h) => (usage ? usage(h, clock) : CALM),
     now: () => (clock.t += 1), sleep: async (until) => { clock.sleeps.push(until); clock.t = until; }, log: () => {},
   };
   return {
-    root, repo, git, clock,
+    root, repo, git, clock, settings,
     run: (options) => runQueue(file, { ...options, deps }),
     calls: () => (existsSync(join(root, 'calls.jsonl')) ? readFileSync(join(root, 'calls.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []),
     script: (name, replies) => writeFileSync(join(root, name + '.json'), JSON.stringify(replies)),
@@ -387,6 +390,23 @@ test('a second dispute goes to the user with both sides', async (t) => {
   assert.match(s.calls()[4].prompt, /kept the tests: The brief says good/);
 });
 
+test('a disputed test goes to another tool if the one that wrote it was turned off since', async (t) => {
+  const settings = { platforms: ['codex', 'claude', 'agy'] };
+  const s = locked(t, {
+    'claude-build': [writes('goood'), { files: press({ action: 'pause' }) }],
+    'codex-build': [{ files: { 'value.txt': 'good' }, say: 'TEST WRONG: a.test.cjs wants goood' }, {}],
+    'agy-build': [writes('good'), {}], 'agy-review': [{}],
+  }, { hosts: ['codex', 'claude', 'agy'], settings });
+  assert.equal((await s.run()).code, 3);
+  const earlier = s.calls().length;
+  settings.platforms = ['codex', 'agy'];
+  const { code, status } = await s.run();
+  assert.equal(code, 0, status.tasks[0].reason ?? status.reason);
+  assert.ok(s.calls().slice(earlier).every((c) => c.host !== 'claude'));
+  assert.equal(status.tasks[0].tester, 'agy');
+  assert.equal(s.show('a.test.cjs'), wants('good'));
+});
+
 test('a run paused after the tests are written does not write them again', async (t) => {
   const s = locked(t, { 'claude-build': [writes('good'), { files: press({ action: 'pause' }) }], 'codex-build': [{ files: { 'value.txt': 'good' } }], 'claude-review': [{}] });
   assert.equal((await s.run()).code, 3);
@@ -488,14 +508,263 @@ test('design review uses Codex read-only', async (t) => {
   assert.ok(s.calls()[0].args.includes('read-only'));
 });
 
+test('a tool turned off during a run gets no more work', async (t) => {
+  const settings = { platforms: ['codex', 'claude', 'agy'] };
+  const s = setup(t, { hosts: ['codex', 'claude', 'agy'], settings, script: { 'codex-build': [GOOD], 'agy-review': [{}] }, usage: (h) => { if (s?.calls().length) settings.platforms = ['codex', 'agy']; return CALM; } });
+  const { code, status } = await s.run();
+  assert.equal(code, 3);
+  assert.match(status.reason, /Claude Code was turned off/);
+  assert.equal((await s.run()).code, 0);
+  assert.deepEqual(s.calls().map((c) => c.host), ['codex', 'agy']);
+});
+
+test('Antigravity is not asked to correct its edits after it was turned off, and a new email choice pauses the run', async (t) => {
+  const wrong = { edits: [{ path: 'value.txt', action: 'change', changes: [{ find: 'missing', replace: 'good' }] }] };
+  const s = setup(t, { hosts: ['agy'], settings: { get platforms() { return s?.calls().length ? ['codex'] : ['agy']; } }, script: { 'agy-build': [wrong, GOOD] } });
+  const off = await s.run();
+  assert.equal(off.code, 3);
+  assert.match(off.status.reason, /Antigravity was turned off/);
+  assert.equal(s.calls().length, 1);
+  const e = setup(t, { settings: { platforms: ['codex', 'claude'], get gitPrivacy() { return e?.calls().length ? 'noreply' : 'existing'; } }, script: { 'codex-build': [GOOD], 'claude-review': [{}] } });
+  const changed = await e.run();
+  assert.equal(changed.code, 3);
+  assert.match(changed.status.reason, /email in commits changed/);
+  assert.equal(e.calls().length, 1);
+  // The same for the choice saved in the project.
+  const own = setup(t, { settings: { platforms: ['codex', 'claude'], gitPrivacy: 'ask' }, script: { 'codex-build': [GOOD], 'claude-review': [{}] }, usage: () => { if (own?.calls().length) own.git('config', 'herdr.emailPolicy', 'noreply'); return CALM; } });
+  own.git('config', 'herdr.emailPolicy', 'existing');
+  assert.match((await own.run()).status.reason, /email in commits changed/);
+  assert.equal(own.calls().length, 1);
+  // Turned off while its usage was being read.
+  const late = setup(t, { settings: { platforms: ['codex', 'claude'] }, script: { 'codex-build': [GOOD] }, usage: () => { late.settings.platforms = ['claude']; return CALM; } });
+  assert.match((await late.run()).status.reason, /Codex was turned off/);
+  assert.equal(late.calls().length, 0);
+});
+
+test('a run that stops while a test is disputed goes on from there', async (t) => {
+  let limited = true;
+  const s = locked(t, {
+    'claude-build': [writes('goood'), {}, { fail: 'usage limit reached', files: {} }, writes('good'), {}],
+    'codex-build': [{ files: { 'value.txt': 'good', 'c.txt': 'kept' }, say: 'TEST WRONG: wants goood' }, { say: 'TEST WRONG: wants goood' }, {}],
+    'claude-review': [{}],
+  }, { usage: (h, clock) => (h === 'claude' && limited && s?.calls().length > 3 ? [{ name: 'weekly', used: 95, resetsAt: clock.t + 5 * 86_400_000 }] : CALM) });
+  assert.equal((await s.run()).code, 3);
+  assert.equal(s.calls().length, 4);
+  limited = false;
+  const { code, status } = await s.run();
+  assert.equal(code, 0, status.tasks[0].reason ?? status.reason);
+  assert.deepEqual(s.calls().slice(4).map((c) => c.host + (c.edit ? '' : ' review')), ['codex', 'claude', 'claude', 'codex', 'claude review']);
+  assert.equal(s.show('c.txt'), 'kept');
+  assert.equal(s.show('a.test.cjs'), wants('good'));
+  assert.doesNotMatch(s.git('log', '--format=%s', 'autopilot/demo'), /Unfinished/);
+});
+
+test('a queue cannot make one tool review itself when another is allowed', async (t) => {
+  const s = setup(t, { queue: { builders: ['codex'], reviewers: ['codex'] } });
+  await assert.rejects(s.run(), /both build and review/);
+  assert.equal(s.calls().length, 0);
+});
+
+test('commits use the email that was checked, even if Git has another one for the branch of the run', async (t) => {
+  const s = setup(t, { script: { 'codex-build': [GOOD], 'claude-review': [{}] }, settings: { platforms: ['codex', 'claude'], gitPrivacy: 'noreply' } });
+  writeFileSync(join(s.root, 'other.cfg'), '[user]\n\temail = me@example.invalid\n');
+  s.git('config', 'includeIf.onbranch:autopilot/**.path', join(s.root, 'other.cfg').replaceAll('\\', '/'));
+  assert.equal((await s.run()).code, 0);
+  assert.deepEqual([...new Set(s.git('log', '--format=%ae %ce', 'autopilot/demo').split('\n'))], ['1+x@users.noreply.github.com 1+x@users.noreply.github.com']);
+});
+
+test('a tool turned off in setup gets no work', async (t) => {
+  const near = (h, clock) => (h === 'claude' ? [{ name: 'weekly', used: 95, resetsAt: clock.t + 5 * 86_400_000 }] : CALM);
+  const all = { hosts: ['codex', 'claude', 'agy'], usage: near, script: { 'codex-build': [GOOD], 'agy-review': [{}] } };
+  const on = setup(t, all);
+  assert.equal((await on.run()).code, 0);
+  assert.ok(on.calls().some((c) => c.host === 'agy'), 'the backup reviewer is used when it is allowed');
+  const off = setup(t, { ...all, settings: { platforms: ['codex', 'claude'], gitPrivacy: 'ask' } });
+  assert.equal((await off.run()).code, 3, 'it pauses instead of using the tool');
+  assert.ok(!off.calls().some((c) => c.host === 'agy'));
+  const asked = setup(t, { ...all, queue: { reviewers: ['claude', 'agy'] }, settings: { platforms: ['codex', 'claude'], gitPrivacy: 'ask' } });
+  await assert.rejects(asked.run(), /settings turn it off/);
+  const one = setup(t, { hosts: ['codex'], settings: { platforms: ['claude', 'agy'] } });
+  await assert.rejects(one.run(), /None of the AI tools you allow was found/);
+  assert.equal(asked.calls().length + one.calls().length, 0);
+});
+
+test('every combination of tools builds, tests first and reviews, with another tool reviewing when there is one', async (t) => {
+  const combos = [['codex'], ['claude'], ['agy'], ['codex', 'claude'], ['codex', 'agy'], ['claude', 'agy'], ['codex', 'claude', 'agy']];
+  const made = { files: { 'a.test.cjs': "require('node:assert').equal(require('node:fs').readFileSync('value.txt', 'utf8'), 'good')" } };
+  await Promise.all(combos.flatMap((platforms) => ['normal', 'high'].map(async (risk) => {
+    const label = `${platforms.join('+')} ${risk}`;
+    const builder = platforms.includes('codex') ? 'codex' : platforms[0];
+    const other = ['claude', 'codex', 'agy'].find((h) => h !== builder && platforms.includes(h)) ?? builder;
+    const script = { [`${other}-review`]: [{}] };
+    const tests = risk === 'high' ? [made, { say: 'OK' }] : [];
+    script[`${builder}-build`] = other === builder ? [...tests, GOOD] : [GOOD];
+    if (other !== builder) script[`${other}-build`] = tests;
+    // All three are installed, so this also shows that the ones turned off get nothing.
+    const s = setup(t, { hosts: ['codex', 'claude', 'agy'], settings: { platforms }, script, tasks: [{ id: 'one', risk }], ...(risk === 'high' && { queue: { proof: [{ match: '\\.test\\.cjs$', run: 'node {files}' }] } }) });
+    const { code, status } = await s.run();
+    const task = status.tasks[0];
+    assert.equal(code, 0, `${label}: ${task.reason ?? status.reason}`);
+    assert.deepEqual([task.builder, task.reviewer, task.tester], [builder, other, risk === 'high' ? other : undefined], label);
+    assert.ok(s.calls().every((c) => platforms.includes(c.host)), label);
+    assert.equal(s.show('value.txt'), 'good');
+    assert.equal(/same AI tool builds and reviews/.test(readFileSync(join(s.repo, '.orchestration/autopilot/demo/summary.md'), 'utf8')), platforms.length === 1, label);
+  })));
+});
+
+test('a tool never reviews its own work just because the other one is near its limit', async (t) => {
+  const s = setup(t, { usage: (h, clock) => (h === 'claude' ? [{ name: 'weekly', used: 95, resetsAt: clock.t + 5 * 86_400_000 }] : CALM), script: { 'codex-build': [GOOD], 'codex-review': [{}] } });
+  assert.equal((await s.run()).code, 3);
+  assert.ok(!s.calls().some((c) => !c.edit));
+});
+
+test('without Codex the sandbox is never dropped silently', async (t) => {
+  const s = setup(t, { hosts: ['claude'], settings: { platforms: ['claude'] }, queue: { sandbox: 'codex' } });
+  await assert.rejects(s.run(), /sandbox that comes with Codex/);
+  assert.equal(s.calls().length, 0);
+});
+
+test('edits that Antigravity returns stay inside the folder, and do not half happen', (t) => {
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'edits-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const cwd = join(root, 'project'), other = join(root, 'other');
+  mkdirSync(join(cwd, 'src'), { recursive: true }); mkdirSync(other); mkdirSync(join(cwd, '.git'));
+  writeFileSync(join(cwd, 'src/a.txt'), 'one\r\ntwo\r\ntwo\r\n');
+  writeFileSync(join(cwd, 'bin.dat'), Buffer.from([1, 0, 255]));
+  symlinkSync(other, join(cwd, 'link'), 'junction');
+  const fine = { path: 'src/new.txt', action: 'write', content: 'hi' };
+  const bad = ['../other/x.txt', 'src/../../other/x.txt', join(other, 'x.txt'), 'link/x.txt', '.git/config', '.GIT/config', '.git./config', 'git~1/config', 'src/a.txt:stream', 'nul', 'src', '', '.'];
+  for (const path of bad) {
+    assert.equal(applyEdits(cwd, [fine, { path, action: 'write', content: 'x' }]).length, 1, path);
+    assert.ok(!existsSync(join(cwd, 'src/new.txt')), path);
+  }
+  for (const f of [{ path: 'src/a.txt', action: 'change', changes: [{ find: 'two', replace: 'x' }] }, { path: 'src/a.txt', action: 'change', changes: [{ find: 'zero', replace: 'x' }] }, { path: 'src/none.txt', action: 'change', changes: [{ find: 'a', replace: 'b' }] },
+    { path: 'src/none.txt', action: 'delete' }, { path: 'bin.dat', action: 'write', content: 'x' }, { path: 'src/new.txt', action: 'write' }]) assert.equal(applyEdits(cwd, [f]).length, 1, JSON.stringify(f));
+  assert.equal(applyEdits(cwd, [fine, { ...fine, path: 'src/NEW.txt' }]).length, 1);
+  assert.deepEqual(readdirSync(other), []);
+  assert.deepEqual(applyEdits(cwd, [fine, { path: join(cwd, 'src/a.txt'), action: 'change', changes: [{ find: 'one\ntwo\n', replace: '$& 1\n' }] }, { path: 'deep/er/b.txt', action: 'write', content: 'b\n' }]), []);
+  assert.equal(readFileSync(join(cwd, 'src/a.txt'), 'utf8'), '$& 1\r\ntwo\r\n');
+  assert.equal(readFileSync(join(cwd, 'deep/er/b.txt'), 'utf8'), 'b\n');
+  assert.deepEqual(applyEdits(cwd, [{ path: 'deep/er/b.txt', action: 'delete' }]), []);
+  assert.ok(!existsSync(join(cwd, 'deep/er/b.txt')));
+});
+
+test('edits that cannot be written are refused or undone, and line endings stay as they were', (t) => {
+  const cwd = realpathSync.native(mkdtempSync(join(tmpdir(), 'edits-')));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const write = (path, content = 'x') => ({ path, action: 'write', content }), read = (f) => readFileSync(join(cwd, f), 'utf8');
+  writeFileSync(join(cwd, 'value.txt'), 'old');
+  for (const batch of [[write('first.txt'), write('value.txt/new.js')], [write('a'), write('a/b.txt')], [write('a/b.txt'), write('a')], [{ path: 'value.txt', action: 'delete' }, write('value.txt/new.js')]]) {
+    assert.equal(applyEdits(cwd, batch).length, 1, JSON.stringify(batch));
+    assert.deepEqual(readdirSync(cwd), ['value.txt']);
+  }
+  for (const name of ['.g\u200cit/config', 'a\u00ad.txt']) assert.equal(applyEdits(cwd, [write(name)]).length, 1);
+  assert.equal(applyEdits(cwd, [write('caf\u00e9.txt'), write('cafe\u0301.txt')]).length, 1);
+  assert.deepEqual(readdirSync(cwd), ['value.txt']);
+  // A hard link shares its contents with a file elsewhere, which must stay as it is.
+  const elsewhere = realpathSync.native(mkdtempSync(join(tmpdir(), 'shared-'))), shared = join(elsewhere, 'shared.txt');
+  t.after(() => rmSync(elsewhere, { recursive: true, force: true }));
+  writeFileSync(shared, 'mine');
+  linkSync(shared, join(cwd, 'linked.txt'));
+  assert.deepEqual(applyEdits(cwd, [write('linked.txt', 'new')]), []);
+  assert.deepEqual([read('linked.txt'), readFileSync(shared, 'utf8')], ['new', 'mine']);
+  rmSync(join(cwd, 'linked.txt'));
+  if (existsSync(join(cwd, 'VALUE.TXT'))) { // names ignore case here
+    assert.deepEqual(applyEdits(cwd, [write('VALUE.TXT', 'old')]), []);
+    assert.deepEqual(readdirSync(cwd), ['value.txt']);
+  }
+  if (process.platform !== 'win32') {
+    chmodSync(join(cwd, 'value.txt'), 0o700);
+    assert.deepEqual(applyEdits(cwd, [write('value.txt', 'old')]), []);
+    assert.equal(lstatSync(join(cwd, 'value.txt')).mode & 0o777, 0o700);
+  }
+  // Something else makes a folder where a new file should go, after that name was checked.
+  const late = { path: 'z.txt', action: 'write', get content() { mkdirSync(join(cwd, 'late.txt'), { recursive: true }); writeFileSync(join(cwd, 'late.txt/keep'), 'keep'); return 'z'; } };
+  const r = applyEdits(cwd, [write('value.txt', 'new'), write('deep/er/b.txt'), write('late.txt'), late]);
+  assert.match(r.join(), /late\.txt could not be written/);
+  assert.deepEqual([readdirSync(cwd), read('value.txt'), read('late.txt/keep')], [['late.txt', 'value.txt'], 'old', 'keep']);
+  rmSync(join(cwd, 'late.txt'), { recursive: true });
+  // If the originals cannot be put back, they are kept, newer files stay, and Git ignores the folder.
+  execFileSync('git', ['init', '-q'], { cwd });
+  const stuck = { path: 'z.txt', action: 'write', get content() { mkdirSync(join(cwd, 'late.txt'), { recursive: true }); return 'z'; } };
+  rmSync(join(cwd, 'value.txt')); writeFileSync(join(cwd, 'value.txt'), 'private');
+  const { reverse } = Array.prototype; // called once, just before undoing: that is when another program saves the file
+  Array.prototype.reverse = function () { writeFileSync(join(cwd, 'value.txt'), 'newer'); return reverse.call(this); };
+  try { assert.throws(() => applyEdits(cwd, [{ path: 'value.txt', action: 'delete' }, write('late.txt'), stuck]), /original files are in/); } finally { Array.prototype.reverse = reverse; }
+  const left = readdirSync(cwd).find((f) => f.startsWith('.cletus-edits-'));
+  assert.deepEqual([read('value.txt'), read(join(left, '0.old'))], ['newer', 'private']);
+  assert.doesNotMatch(execFileSync('git', ['status', '--porcelain', '-uall'], { cwd, encoding: 'utf8' }), /cletus-edits/);
+
+  const change = (find, replace) => applyEdits(cwd, [{ path: 'mixed.txt', action: 'change', changes: [{ find, replace }] }]);
+  writeFileSync(join(cwd, 'mixed.txt'), 'a\nb\r\nc\nd\n');
+  assert.deepEqual(change('c', 'C'), []);
+  assert.equal(read('mixed.txt'), 'a\nb\r\nC\nd\n');
+  assert.deepEqual(change('b\nC\n', 'b\nnew\nC\n'), []);
+  assert.equal(read('mixed.txt'), 'a\nb\r\nnew\nC\nd\n');
+  assert.deepEqual(change('a\nb\n', ''), []);
+  assert.equal(read('mixed.txt'), 'new\nC\nd\n');
+  writeFileSync(join(cwd, 'mixed.txt'), 'a\r\nb\r\n');
+  assert.deepEqual(change('a\n', 'a\nc\n'), []);
+  assert.equal(read('mixed.txt'), 'a\r\nc\r\nb\r\n');
+});
+
+test('edits that do not fit go back to Antigravity, and a build that never fits is parked', async (t) => {
+  const wrong = { edits: [{ path: 'value.txt', action: 'change', changes: [{ find: 'missing', replace: 'good' }] }] };
+  const out = { edits: [{ path: '../escaped.txt', action: 'write', content: 'x' }] };
+  const only = { hosts: ['codex', 'agy'], settings: { platforms: ['agy'] } };
+  const s = setup(t, { ...only, script: { 'agy-build': [wrong, GOOD], 'agy-review': [{}] } });
+  assert.equal((await s.run()).code, 0);
+  assert.match(s.calls()[1].prompt, /none were made.*value\.txt has 0 places/s);
+  const never = setup(t, { ...only, script: { 'agy-build': Array(6).fill(out) } });
+  const { code, status } = await never.run();
+  assert.equal(code, 2);
+  assert.match(status.tasks[0].reason, /outside the project/);
+  assert.ok(!existsSync(join(never.repo, '.orchestration/worktrees/escaped.txt')));
+});
+
+test('a private email choice stops the run before any commit', async (t) => {
+  const run = async (gitPrivacy, email, local) => {
+    const s = setup(t, { script: { 'codex-build': [GOOD], 'claude-review': [{}] }, settings: { platforms: ['codex', 'claude'], gitPrivacy } });
+    s.git('config', 'user.email', email);
+    if (local) s.git('config', 'herdr.emailPolicy', local);
+    const { code, status } = await s.run();
+    return { code, reason: status.reason, calls: s.calls().length };
+  };
+  const real = 'me@example.invalid', hidden = '1+x@users.noreply.github.com';
+  for (const args of [['noreply', real], ['ask', real, 'noreply'], ['existing', real, 'noreply']]) {
+    const r = await run(...args);
+    assert.equal(r.code, 2);
+    assert.match(r.reason, /keep your email private/);
+    assert.ok(!r.reason.includes(real));
+    assert.equal(r.calls, 0);
+  }
+  const undecided = await run('ask', real);
+  assert.deepEqual([undecided.code, undecided.calls], [2, 0]);
+  assert.match(undecided.reason, /asked about your email/);
+  for (const args of [['noreply', hidden], ['noreply', '1+jane_acme@users.noreply.github.com'], ['ask', hidden], ['existing', real], ['ask', real, 'existing'], [undefined, real]]) assert.equal((await run(...args)).code, 0, args.join());
+});
+
+test('saved settings are read strictly', (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'settings-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  assert.deepEqual(readSettings(home), { platforms: ['codex', 'claude', 'agy'] });
+  const folder = join(home, '.config', 'herdr-orchestration');
+  mkdirSync(folder, { recursive: true });
+  const write = (text) => writeFileSync(join(folder, 'preferences.json'), text);
+  write('{"platforms":["codex","claude"],"gitPrivacy":"noreply","other":1}');
+  assert.deepEqual(readSettings(home), { platforms: ['codex', 'claude'], gitPrivacy: 'noreply', saved: true });
+  write('{"platforms":["codex"]}');
+  assert.equal(readSettings(home).gitPrivacy, 'ask');
+  for (const bad of ['{', '{}', '{"platforms":[]}', '{"platforms":["codex"],"gitPrivacy":"maybe"}']) { write(bad); assert.throws(() => readSettings(home), /not valid/); }
+});
+
 test('bad queues are refused', (t) => {
   const refuse = (options, pattern) => assert.throws(() => loadQueue(join(setup(t, options).root, 'queue.json')), pattern);
-  refuse({ queue: { builders: ['agy'] } }, /Antigravity/);
-  refuse({ queue: { builders: ['codex'], reviewers: ['codex'] } }, /different platform/);
+  refuse({ queue: { builders: [] } }, /at least one platform/);
+  refuse({ queue: { reviewers: ['other'] } }, /unknown platform/);
   refuse({ tasks: [{ id: 'one', after: ['two'] }, { id: 'two' }] }, /listed before/);
   refuse({ tasks: [{ id: '../x' }] }, /lowercase/);
   refuse({ queue: { pauseAt: { codex: 0 } } }, /pauseAt/);
-  refuse({ tasks: [{ id: 'one', risk: 'high' }], queue: { builders: ['claude'] } }, /high risk/);
   refuse({ tasks: [{ id: 'one', testsFirst: true }] }, /needs "proof"/);
 });
 

@@ -129,10 +129,15 @@ function rememberRunner() {
   writeFileSync(temp, text);
   renameSync(temp, file);
 }
+// This page may have been started from an agent's terminal. A run started here does not belong to that terminal or its space.
+export function ownEnvironment(env = process.env) {
+  const { HC_TERMINAL_ID, HC_TERMINAL_SOCKET, HC_SCOPE, ...rest } = env;
+  return rest;
+}
 function startRun(file, output, done) {
   const fd = openSync(output, 'w');
   try {
-    spawn(process.execPath, [fileURLToPath(new URL('./run.mjs', import.meta.url)), file], { cwd: homedir(), detached: true, stdio: ['ignore', fd, fd], windowsHide: true })
+    spawn(process.execPath, [fileURLToPath(new URL('./run.mjs', import.meta.url)), file], { cwd: homedir(), env: ownEnvironment(), detached: true, stdio: ['ignore', fd, fd], windowsHide: true })
       .on('error', () => done(-1)).on('exit', done).unref();
   } finally { closeSync(fd); }
 }
@@ -202,7 +207,7 @@ const tailText = (f) => { try { return readFileSync(f, 'utf8').trim().slice(-600
 
 // Anyone on this computer, including test code in a sandbox, can load the page. Only a tab opened by the viewer
 // itself gets a one-time code, which it swaps for the key that the buttons need. Neither is written to a file.
-export function createView({ read, act }, { app = APP, open = () => {} } = {}) {
+export function createView({ read, act }, { app = APP, open = () => {}, projects = started } = {}) {
   const page = readFileSync(new URL('./view.html', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   const hash = (tag) => `'sha256-${createHash('sha256').update(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(page)[1]).digest('base64')}'`;
   const headers = {
@@ -244,7 +249,7 @@ export function createView({ read, act }, { app = APP, open = () => {} } = {}) {
       if (req.url === '/health') return json({ app, watched: server.watched() });
       if (req.url !== '/data') return send(404, 'text/plain', 'Not found');
       seen = Date.now();
-      json({ runs: read(), projects: started() });
+      json({ runs: read(), projects: projects() });
     } catch (e) { if (!res.headersSent) e instanceof Refused ? json({ error: e.message }, 409) : json({ error: 'Something went wrong in the viewer.' }, 500); }
   });
   // Whether a browser tab has the page open. A tab in the background asks about once a minute.
@@ -317,7 +322,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     if (!demo && folders.length) remember(folders);
     else if (!demo && !background && existsSync(join('.orchestration', 'autopilot'))) remember(['.']);
     const controls = demo ? { read: () => demoRuns(), act() { throw new Refused('This is only a sample, so its buttons do nothing.'); } } : createControls(knownProjects);
-    const server = createView(controls, { app: demo ? 'autopilot-demo' : APP, open: openBrowser });
+    const server = createView(controls, { app: demo ? 'autopilot-demo' : APP, ...(demo && { projects: () => [] }), open: openBrowser });
     server.on('error', async (e) => {
       if (e.code === 'EADDRINUSE' && !demo && await health(port)) { await askToOpen(port); return console.log(`The progress page is already running: ${address(port)}`); }
       console.error(e.code === 'EADDRINUSE' ? `Port ${port} is in use. Choose another with --port.` : e.message);

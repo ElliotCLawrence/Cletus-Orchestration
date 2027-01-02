@@ -10,7 +10,7 @@ The companion app for both flows in this suite: a window and tray icon for watch
 - **Map:** choose Map to see who is working for whom, what each one is doing and which model it uses.
 - **Herdr agents:** name, folder, status, model, who started it, the titles of its running helpers, and how long it has been idle. Agents on other computers stay hidden until you tick the box. They are view only, and their models are not shown.
 - **Stuck agents:** they pulse yellow (steady if your system asks for less motion) and join stuck tasks under "Needs you", with their screen. Answer with the key buttons, or choose **Open in Herdr**.
-- **Finished agents:** they turn blue and say "may be waiting for your reply", because Herdr cannot tell a question at the end of a message from a finished job. Helpers that report to another agent are left out.
+- **Finished agents:** they turn blue and say "may be waiting for your reply", because Herdr cannot tell a question at the end of a message from a finished job. Helpers that report to another agent are left out. Choose **Mark as read** when there is nothing to answer. The agent stays in the list, and turns blue again when it finishes something new.
 - **Other agents:** click one on the map to see its screen, send it a message or open it in Herdr.
 
 The app never answers or sends anything by itself. A key is pressed only if the agent is still waiting and its screen still shows what you saw. Messages are refused while a question waits, because the Enter after the text could choose an answer.
@@ -36,3 +36,19 @@ Installers are written to `app/target/release/bundle`. They are not signed, so W
 The page is shared with the skill's web viewer (`view.html`). `src/runs.rs` follows the same rules as `view.mjs` and `requests.mjs`, so change them together.
 
 `icon.svg` is the app icon. `icon-small.svg` is a simpler drawing for the 16 and 24 pixel sizes in `icons/icon.ico`. The tray icon is drawn in `src/main.rs`, because its shape shows the state.
+
+## A button in Herdr
+
+[herdr-button](herdr-button) is a small add-on for the Herdr desktop app: a pug in Herdr's sidebar that opens this app or brings it to the front. Herdr's command palette gets the same action. It runs nothing else and uses no network.
+
+Open this app once first, so that the button can find it. Then, from the repository folder:
+
+```sh
+node app/herdr-button/install.cjs
+```
+
+It copies the add-on into Herdr and adds the button to the layout you are using, just above the bottom of the sidebar. Your layout as it was is saved next to it, ending in `.before-cletus`. Updates replace Herdr's own layouts, so if you use one of those, it makes a copy whose name starts with `cletus` and prints the command that switches to it. Run it again after an update to this repository. To choose another layout, add `--layout NAME`.
+
+To remove the button, delete the `cletus` block from your layout in `~/.config/herdr-app/layouts`, then the folder `~/.config/herdr-app/mods/cletus`.
+
+Tried on Windows only. On macOS it uses `open`, and on Linux `setsid`.
