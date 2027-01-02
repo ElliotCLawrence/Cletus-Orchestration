@@ -13,7 +13,7 @@ async function open() {
   // Each system's own launcher starts it apart from Herdr, so closing Herdr does not close it.
   const bundle = /^(.*?\.app)\//.exec(exe)?.[1];
   try {
-    if (/^[A-Za-z]:\\/.test(exe)) await exec("explorer.exe", [exe]); // Explorer reports 1 even when it worked
+    if (/^[A-Za-z]:\\/.test(exe)) await exec("cmd.exe", ["/d", "/c", "start", "", exe]); // not through Explorer, which may not bring it to the front
     else if (bundle) await exec("open", [bundle]);
     else await exec("setsid", ["-f", exe]);
   } catch (e) { notify({ title: "Cletus Orchestration could not be opened", body: String(e?.message ?? e).slice(0, 200), level: "error" }); }
@@ -36,6 +36,6 @@ export default class Cletus extends View {
         .hover((s) => s.bg(t.hover))
         .on_click((_e, cx) => cx.spawn(open))
         .child(image("mods/cletus/pug.svg").w(18).h(18))
-        .when(!narrow, (el) => el.child(div().text_size(13).text_color(t.muted).truncate().child("Cletus"))));
+        .when(!narrow, (el) => el.child(div().text_size(13).text_color(t.muted).truncate().child("Cletus Orchestration"))));
   }
 }
