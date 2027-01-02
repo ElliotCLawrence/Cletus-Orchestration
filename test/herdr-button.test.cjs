@@ -49,6 +49,15 @@ test("Herdr's own layout is copied, never changed",t=>{
   }
 });
 
+test("each of Herdr's layouts gets its own copy",t=>{
+  const h=herdr(t,{layouts:{terminals:LAYOUT}});
+  fs.writeFileSync(path.join(h.home,'installed.json'),JSON.stringify({'layout:main':{},'layout:terminals':{}}));
+  assert.equal(install(h.home).layout,'cletus');
+  const r=install(h.home,'terminals');
+  assert.deepEqual([r.layout,r.added],['cletus-terminals',true]);
+  assert.deepEqual(h.sidebar('cletus-terminals'),['agents','cletus','sidebar-footer']);
+});
+
 test('a problem leaves everything as it was',t=>{
   const same=(h,act,message)=>{const before=h.list();assert.throws(act,message);assert.deepEqual(h.list(),before);assert(!fs.existsSync(path.join(h.home,'mods/cletus/mod.json')));};
   const old=herdr(t,{shown:'win98'});

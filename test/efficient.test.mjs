@@ -390,6 +390,23 @@ test('a second dispute goes to the user with both sides', async (t) => {
   assert.match(s.calls()[4].prompt, /kept the tests: The brief says good/);
 });
 
+test('a disputed test goes to another tool if the one that wrote it was turned off since', async (t) => {
+  const settings = { platforms: ['codex', 'claude', 'agy'] };
+  const s = locked(t, {
+    'claude-build': [writes('goood'), { files: press({ action: 'pause' }) }],
+    'codex-build': [{ files: { 'value.txt': 'good' }, say: 'TEST WRONG: a.test.cjs wants goood' }, {}],
+    'agy-build': [writes('good'), {}], 'agy-review': [{}],
+  }, { hosts: ['codex', 'claude', 'agy'], settings });
+  assert.equal((await s.run()).code, 3);
+  const earlier = s.calls().length;
+  settings.platforms = ['codex', 'agy'];
+  const { code, status } = await s.run();
+  assert.equal(code, 0, status.tasks[0].reason ?? status.reason);
+  assert.ok(s.calls().slice(earlier).every((c) => c.host !== 'claude'));
+  assert.equal(status.tasks[0].tester, 'agy');
+  assert.equal(s.show('a.test.cjs'), wants('good'));
+});
+
 test('a run paused after the tests are written does not write them again', async (t) => {
   const s = locked(t, { 'claude-build': [writes('good'), { files: press({ action: 'pause' }) }], 'codex-build': [{ files: { 'value.txt': 'good' } }], 'claude-review': [{}] });
   assert.equal((await s.run()).code, 3);
@@ -567,6 +584,33 @@ test('edits that Antigravity returns stay inside the folder, and do not half hap
   assert.ok(!existsSync(join(cwd, 'deep/er/b.txt')));
 });
 
+test('edits that cannot be written are refused or undone, and line endings stay as they were', (t) => {
+  const cwd = realpathSync.native(mkdtempSync(join(tmpdir(), 'edits-')));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const write = (path, content = 'x') => ({ path, action: 'write', content }), read = (f) => readFileSync(join(cwd, f), 'utf8');
+  writeFileSync(join(cwd, 'value.txt'), 'old');
+  for (const batch of [[write('first.txt'), write('value.txt/new.js')], [write('a'), write('a/b.txt')], [write('a/b.txt'), write('a')], [{ path: 'value.txt', action: 'delete' }, write('value.txt/new.js')]]) {
+    assert.equal(applyEdits(cwd, batch).length, 1, JSON.stringify(batch));
+    assert.deepEqual(readdirSync(cwd), ['value.txt']);
+  }
+  // A name that is too long passes the checks and fails only when it is written.
+  const r = applyEdits(cwd, [write('value.txt', 'new'), write('deep/er/b.txt'), write('n'.repeat(300))]);
+  assert.match(r.join(), /could not be written/);
+  assert.deepEqual([readdirSync(cwd), read('value.txt')], [['value.txt'], 'old']);
+
+  const change = (find, replace) => applyEdits(cwd, [{ path: 'mixed.txt', action: 'change', changes: [{ find, replace }] }]);
+  writeFileSync(join(cwd, 'mixed.txt'), 'a\nb\r\nc\nd\n');
+  assert.deepEqual(change('c', 'C'), []);
+  assert.equal(read('mixed.txt'), 'a\nb\r\nC\nd\n');
+  assert.deepEqual(change('b\nC\n', 'b\nnew\nC\n'), []);
+  assert.equal(read('mixed.txt'), 'a\nb\r\nnew\nC\nd\n');
+  assert.deepEqual(change('a\nb\n', ''), []);
+  assert.equal(read('mixed.txt'), 'new\nC\nd\n');
+  writeFileSync(join(cwd, 'mixed.txt'), 'a\r\nb\r\n');
+  assert.deepEqual(change('a\n', 'a\nc\n'), []);
+  assert.equal(read('mixed.txt'), 'a\r\nc\r\nb\r\n');
+});
+
 test('edits that do not fit go back to Antigravity, and a build that never fits is parked', async (t) => {
   const wrong = { edits: [{ path: 'value.txt', action: 'change', changes: [{ find: 'missing', replace: 'good' }] }] };
   const out = { edits: [{ path: '../escaped.txt', action: 'write', content: 'x' }] };
@@ -600,7 +644,7 @@ test('a private email choice stops the run before any commit', async (t) => {
   const undecided = await run('ask', real);
   assert.deepEqual([undecided.code, undecided.calls], [2, 0]);
   assert.match(undecided.reason, /asked about your email/);
-  for (const args of [['noreply', hidden], ['ask', hidden], ['existing', real], ['ask', real, 'existing'], [undefined, real]]) assert.equal((await run(...args)).code, 0, args.join());
+  for (const args of [['noreply', hidden], ['noreply', '1+jane_acme@users.noreply.github.com'], ['ask', hidden], ['existing', real], ['ask', real, 'existing'], [undefined, real]]) assert.equal((await run(...args)).code, 0, args.join());
 });
 
 test('saved settings are read strictly', (t) => {

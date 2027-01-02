@@ -15,11 +15,14 @@ pub fn find(cache: &Path, program: &str) -> Option<PathBuf> {
     folders.iter().filter(|f| f.is_absolute()).map(|f| f.join(&name)).find(|f| f.is_file())
 }
 
+/// What Herdr gives an agent's terminal. The app may have been started from one, but is not part of it.
+pub const TERMINAL: [&str; 3] = ["HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HC_SCOPE"];
+
 pub fn prepare(program: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(program);
     command.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    // The app may have been started from an agent's terminal. What you send must not look like it came from that agent.
-    for name in ["HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HC_SCOPE"] {
+    // What you send must not look like it came from that agent.
+    for name in TERMINAL {
         command.env_remove(name);
     }
     #[cfg(windows)]

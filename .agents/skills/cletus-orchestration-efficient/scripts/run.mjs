@@ -678,11 +678,14 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
         }
         if (/^\W*TEST WRONG/.test(built.text)) {
           if (t.disputes) throw new Park(`The builder still says a test is wrong after the tester looked again. The builder: ${built.text.slice(0, 700)}\nThe tester: ${t.kept ?? 'corrected the tests'}`);
+          t.tester ??= 'claude'; // runs from before other tools could write tests
+          // The tool that wrote the tests may have been turned off or removed since.
+          const allowed = people.testers(task, builder);
+          if (!allowed.includes(t.tester)) t.tester = await available(allowed, task);
           t.disputes = 1;
           // The tester must not see the builder's work, so set that aside while it looks.
           await git(cwd, 'commit', '-q', '--allow-empty', '-m', 'Unfinished work');
           await git(cwd, 'checkout', '-q', '--detach', tests.sha);
-          t.tester ??= 'claude'; // runs from before other tools could write tests
           const again = await writeTests(task, t, cwd, folder, { ...testing, wrong: built.text.slice(0, 2000) });
           const corrected = await git(cwd, 'rev-parse', 'HEAD');
           await git(cwd, 'checkout', '-q', '-f', taskBranch(task.id));
@@ -786,7 +789,7 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
     const real = [];
     for (const role of ['AUTHOR', 'COMMITTER']) {
       const used = (await git(q.repo, 'var', `GIT_${role}_IDENT`)).match(/<([^<>]*)> \d+ [-+]\d+$/)?.[1] ?? '';
-      if (!/^(\d+\+)?[a-z0-9-]+@users\.noreply\.github\.com$/i.test(used)) real.push(role);
+      if (!/^(\d+\+)?[\w-]+@users\.noreply\.github\.com$/i.test(used)) real.push(role);
     }
     const local = await git(q.repo, 'config', '--local', '--default', '', '--get', 'herdr.emailPolicy');
     const policy = local === 'noreply' || (settings.gitPrivacy !== 'noreply' && local === 'existing') ? local : settings.gitPrivacy;

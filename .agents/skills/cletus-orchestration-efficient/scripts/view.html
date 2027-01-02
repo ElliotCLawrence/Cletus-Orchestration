@@ -166,6 +166,7 @@ theme.addEventListener('change', () => { localStorage.setItem('theme', theme.val
 let agents, others = localStorage.getItem('others') === 'yes', confirming = false, view = localStorage.getItem('view') === 'map' ? 'map' : 'tasks';
 let usage = {}, checking = [], usageProblem = '', runs = [], chosen = '', picked = false, last = 0, busy = false, problem = '', shown = '', said = '';
 let project = localStorage.getItem('projectFolder') ?? '', projectWas = localStorage.getItem('projectName') ?? ''; // the project you picked, or empty for all of them
+let spaceWas = ''; // the id of its space, kept while that space is not listed, such as before the agents have loaded
 let begun = []; // projects started with either flow, and the Herdr space each was started from
 let stuckSaid = '', screens = {}, agentChosen = '', agentSaid = {}; // the last seen screens of stuck and chosen agents, and what came of your last click
 
@@ -259,10 +260,11 @@ function projects() {
   for (const f of [...runs.map(keyOf), ...begun.map((p) => folderKey(p.folder)), ...(agents?.list ?? []).map((a) => projectOf(a)), project]) if (f && !all.has(same(f))) all.set(same(f), f);
   return [...all.values()];
 }
+const plainName = (f) => !f.startsWith('space:') ? baseName(f) : openSpaces().get(f.slice(6)) ?? (f[6] === '~' ? f.slice(7) : f.slice(f.indexOf('/') + 1));
 // The space's or folder's name, with something more only when two projects share that name.
 function projectName(folder) {
   const parts = (f) => f.split(/[\\/]/).filter(Boolean);
-  const name = (f) => !f.startsWith('space:') ? baseName(f) : openSpaces().get(f.slice(6)) ?? (f[6] === '~' ? f.slice(7) : f.slice(f.indexOf('/') + 1));
+  const name = plainName;
   const twins = projects().filter((f) => name(f).toLowerCase() === name(folder).toLowerCase() && same(f) !== same(folder));
   if (!twins.length) return name(folder);
   if (folder.startsWith('space:')) return `${name(folder)} (${folder.includes('/') ? 'on ' + folder.slice(6, folder.indexOf('/')) : 'space ' + ([folder, ...twins].sort().indexOf(folder) + 1)})`;
@@ -542,7 +544,7 @@ function agentList() {
 // Worth showing without being asked: under way, or the newest run of its project and not done. Finished runs are history.
 const isCurrent = (r) => isActive(r) || r.starting || (runs.find((x) => same(folderOf(x)) === same(folderOf(r))) === r && (r.status.state !== 'finished' || r.status.tasks.some((t) => t.status === 'parked')));
 function pickProject(folder) {
-  project = folder; projectWas = folder && projectName(folder);
+  project = folder; projectWas = folder && plainName(folder); spaceWas = '';
   localStorage.setItem('projectFolder', project); localStorage.setItem('projectName', projectWas);
   chosen = ''; picked = false; problem = ''; confirming = false; agentChosen = '';
   render();
@@ -639,8 +641,8 @@ function activityLog(run) {
 }
 function render() {
   // The project you picked may since have moved to a space, or its space may have been closed and opened again.
-  if (project && !project.includes('/') && project.startsWith('space:') && !openSpaces().has(project.slice(6)) && project[6] !== '~') project = spaceKey(project.slice(6), projectWas);
-  else if (project.startsWith('space:~')) project = spaceKey('', project.slice(7));
+  if (project.startsWith('space:~')) project = spaceKey(spaceWas, project.slice(7));
+  else if (project.startsWith('space:') && !project.includes('/')) { spaceWas = project.slice(6); projectWas = openSpaces().get(spaceWas) ?? projectWas; project = spaceKey(spaceWas, projectWas); }
   else if (project && !project.startsWith('space:')) project = folderKey(project);
   // Stays on what you picked. Otherwise follows the active run, and keeps showing it when it finishes.
   const pool = runs.filter((r) => !project || isProject(keyOf(r)));

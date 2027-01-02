@@ -35,7 +35,7 @@ function readiness({node,tools,wrappers,profile,saved}){
   if(saved && profile.gitPrivacy==='noreply' && tools.git){
     let email='';
     try{email=execFileSync(tools.git,['config','--global','--get','user.email'],{encoding:'utf8',windowsHide:true,stdio:['ignore','pipe','ignore']}).trim();}catch{/* none set */}
-    if(!/^(\d+\+)?[a-z0-9-]+@users\.noreply\.github\.com$/i.test(email))
+    if(!/^(\d+\+)?[\w-]+@users\.noreply\.github\.com$/i.test(email))
       lines.push('Email: you chose to keep it private, but Git\'s general setting is not a GitHub noreply address. Efficient will stop in any project that does not set one. Find yours at https://github.com/settings/emails');
   }
   if(efficient.length||heavy.length) lines.push('Where to get them: .agents/skills/agent-setup/references/bootstrap.md');

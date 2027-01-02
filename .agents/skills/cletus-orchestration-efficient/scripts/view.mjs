@@ -129,10 +129,15 @@ function rememberRunner() {
   writeFileSync(temp, text);
   renameSync(temp, file);
 }
+// This page may have been started from an agent's terminal. A run started here does not belong to that terminal or its space.
+export function ownEnvironment(env = process.env) {
+  const { HC_TERMINAL_ID, HC_TERMINAL_SOCKET, HC_SCOPE, ...rest } = env;
+  return rest;
+}
 function startRun(file, output, done) {
   const fd = openSync(output, 'w');
   try {
-    spawn(process.execPath, [fileURLToPath(new URL('./run.mjs', import.meta.url)), file], { cwd: homedir(), detached: true, stdio: ['ignore', fd, fd], windowsHide: true })
+    spawn(process.execPath, [fileURLToPath(new URL('./run.mjs', import.meta.url)), file], { cwd: homedir(), env: ownEnvironment(), detached: true, stdio: ['ignore', fd, fd], windowsHide: true })
       .on('error', () => done(-1)).on('exit', done).unref();
   } finally { closeSync(fd); }
 }

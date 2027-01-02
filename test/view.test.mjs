@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { listRequests } from '../.agents/skills/cletus-orchestration-efficient/scripts/requests.mjs';
-import { createControls, createView, demoRuns, readRuns, rememberQueue, showView } from '../.agents/skills/cletus-orchestration-efficient/scripts/view.mjs';
+import { createControls, createView, demoRuns, ownEnvironment, readRuns, rememberQueue, showView } from '../.agents/skills/cletus-orchestration-efficient/scripts/view.mjs';
 
 const script = fileURLToPath(new URL('../.agents/skills/cletus-orchestration-efficient/scripts/view.mjs', import.meta.url));
 
@@ -143,6 +143,10 @@ test('only a tab the viewer opened can press buttons', async (t) => {
   assert.deepEqual(done, []);
   assert.equal((await send('/act', request, { 'x-autopilot-key': key })).code, 200);
   assert.deepEqual(done, [request]);
+});
+
+test('a run started from the page does not belong to the terminal that opened the page', () => {
+  assert.deepEqual(ownEnvironment({ PATH: 'p', HC_TERMINAL_ID: 't1', HC_TERMINAL_SOCKET: 's', HC_SCOPE: 'x' }), { PATH: 'p' });
 });
 
 test('buttons only do what fits the state of the run', (t) => {

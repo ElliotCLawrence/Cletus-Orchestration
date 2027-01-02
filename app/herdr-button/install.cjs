@@ -7,7 +7,6 @@ const path = require('node:path');
 
 const FILES = ['main.js', 'mod.json', 'pug.svg'];
 const BLOCK = { id: 'cletus', type: 'block', size: { px: 36 }, content: { mod: 'cletus' } };
-const OWN = 'cletus'; // the copy made when the layout in use is one of Herdr's
 
 const json = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return {}; } };
 const parentOf = (node, wanted) => (node.children?.some(wanted) ? node : node.children?.map((c) => parentOf(c, wanted)).find(Boolean));
@@ -26,7 +25,7 @@ function install(home, chosen) {
   if (!/^[\w.-]+$/.test(from) || !fs.existsSync(layoutFile(from))) throw Error(`There is no layout called "${from}".`);
   // Updates put Herdr's own layouts back, so those are copied instead of changed.
   const shipped = from === 'main' || Object.hasOwn(json(path.join(home, 'installed.json')), `layout:${from}`);
-  const name = shipped ? OWN : from;
+  const name = !shipped ? from : from === 'main' ? 'cletus' : `cletus-${from}`;
   const file = layoutFile(name);
   const exists = fs.existsSync(file);
   const root = JSON.parse(fs.readFileSync(exists ? file : layoutFile(from), 'utf8'));

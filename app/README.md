@@ -47,7 +47,7 @@ Open this app once first, so that the button can find it. Then, from the reposit
 node app/herdr-button/install.cjs
 ```
 
-It copies the add-on into Herdr and adds the button to the layout you are using, just above the bottom of the sidebar. Your layout as it was is saved next to it, ending in `.before-cletus`. Updates replace Herdr's own layouts, so if you use one of those, it makes a copy called `cletus` and prints the command that switches to it. Run it again after an update to this repository. To choose another layout, add `--layout NAME`.
+It copies the add-on into Herdr and adds the button to the layout you are using, just above the bottom of the sidebar. Your layout as it was is saved next to it, ending in `.before-cletus`. Updates replace Herdr's own layouts, so if you use one of those, it makes a copy whose name starts with `cletus` and prints the command that switches to it. Run it again after an update to this repository. To choose another layout, add `--layout NAME`.
 
 To remove the button, delete the `cletus` block from your layout in `~/.config/herdr-app/layouts`, then the folder `~/.config/herdr-app/mods/cletus`.
 

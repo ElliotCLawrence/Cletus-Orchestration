@@ -14,7 +14,7 @@ function git(argv,input,optional=false){
 }
 const line=(...argv)=>git(argv).toString().trim();
 const config=(...argv)=>git(['config',...argv],undefined,true).toString().trim();
-const noreply=v=>/^(?:[0-9]+\+)?[a-z0-9-]+@users\.noreply\.github\.com$/i.test(v);
+const noreply=v=>/^(?:[0-9]+\+)?[\w-]+@users\.noreply\.github\.com$/i.test(v); // company-managed names have a "_"
 const finding=(kind,id='')=>{
   if(result.issues.length<100) result.issues.push({kind,object:id.slice(0,12)});
   else if(!result.incomplete.includes('additional findings omitted')) result.incomplete.push('additional findings omitted');

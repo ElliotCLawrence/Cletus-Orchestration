@@ -34,13 +34,34 @@ function target(root, path) {
     const s = stat(at);
     if (!s) break;
     if (s.isSymbolicLink()) throw Error('goes through a link');
+    if (at !== join(root, rel) && !s.isDirectory()) throw Error('goes through a file as if it were a folder');
   }
   const s = stat(join(root, rel));
   if (s && !s.isFile()) throw Error('is not a file');
   return { file: join(root, rel), exists: Boolean(s) };
 }
 
-// Checks everything before it writes anything. Returns the problems, or an empty list once all edits are made.
+// Replaces text written with \n, and keeps the line endings the file already has, even if they are mixed.
+function lines(old = '') {
+  const ends = old.match(/\r?\n/g) ?? [];
+  const usual = ends.filter((e) => e === '\r\n').length * 2 > ends.length ? '\r\n' : '\n';
+  const count = (t) => t.split('\n').length - 1;
+  let text = lf(old);
+  return {
+    places: (find) => (find ? text.split(lf(find)).length - 1 : 0),
+    change(find, replace) {
+      const at = text.indexOf(lf(find)), first = count(text.slice(0, at)), gone = count(lf(find));
+      const were = ends.slice(first, first + gone);
+      ends.splice(first, gone, ...Array.from({ length: count(lf(replace)) }, (_, i) => were[i] ?? usual));
+      text = text.slice(0, at) + lf(replace) + text.slice(at + lf(find).length);
+    },
+    result: () => { let i = 0; return text.replace(/\n/g, () => ends[i++]); },
+    all: (content) => lf(content).replaceAll('\n', usual),
+  };
+}
+const lf = (t) => t.replaceAll('\r\n', '\n');
+
+// Checks everything before it writes anything, and puts everything back if a write fails. Returns the problems, or an empty list once all edits are made.
 export function applyEdits(folder, files) {
   const root = realpathSync.native(folder);
   const problems = [], work = [], seen = new Set();
@@ -49,38 +70,51 @@ export function applyEdits(folder, files) {
       const { file, exists } = target(root, f.path);
       const key = file.toLowerCase();
       if (seen.has(key)) throw Error('is listed twice');
+      if ([...seen].some((k) => k.startsWith(key + sep) || key.startsWith(k + sep))) throw Error('is used both as a file and as a folder');
       seen.add(key);
       if (f.action === 'delete') {
         if (!exists) throw Error('does not exist');
-        work.push({ file });
+        work.push({ path: f.path, file, exists });
         continue;
       }
       const raw = exists ? readFileSync(file) : null;
       const old = raw?.toString('utf8');
       if (raw && (raw.includes(0) || !Buffer.from(old).equals(raw))) throw Error('is not a text file');
-      const crlf = old?.includes('\r\n');
-      const lf = (t) => t.replaceAll('\r\n', '\n');
+      const now = lines(old);
       let text;
       if (f.action === 'write') {
         if (typeof f.content !== 'string') throw Error('needs "content"');
-        text = lf(f.content);
+        text = now.all(f.content);
       } else {
         if (!exists) throw Error('does not exist, so use "write"');
         if (!f.changes?.length) throw Error('needs "changes"');
-        text = lf(old);
         for (const c of f.changes) {
-          const n = c.find ? text.split(lf(c.find)).length - 1 : 0;
+          const n = now.places(c.find);
           if (n !== 1) throw Error(`has ${n} places that match this "find", which needs exactly one: ${c.find.slice(0, 120)}`);
-          text = text.replace(lf(c.find), () => lf(c.replace));
+          now.change(c.find, c.replace);
         }
+        text = now.result();
       }
-      work.push({ file, text: crlf ? text.replaceAll('\n', '\r\n') : text });
+      work.push({ path: f.path, file, exists, text });
     } catch (e) { problems.push(`${f.path} ${e.message}`); }
   }
   if (problems.length) return problems;
-  for (const { file, text } of work) {
-    if (text === undefined) rmSync(file);
-    else { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); }
+  const undo = [];
+  for (const { path, file, exists, text } of work) {
+    try {
+      if (exists) {
+        const was = readFileSync(file), { mode } = stat(file);
+        undo.push(() => { if (!stat(file) || !readFileSync(file).equals(was)) writeFileSync(file, was, { mode }); });
+      } else {
+        const made = mkdirSync(dirname(file), { recursive: true }); // the first folder it had to make
+        undo.push(() => rmSync(made ?? file, { recursive: true, force: true }));
+      }
+      if (text === undefined) rmSync(file);
+      else writeFileSync(file, text);
+    } catch (e) {
+      for (const back of undo.reverse()) back();
+      return [`${path} could not be ${text === undefined ? 'deleted' : 'written'} (${e.code ?? e.message})`];
+    }
   }
   return [];
 }
