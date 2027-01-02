@@ -4,7 +4,7 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const {execFileSync}=require('node:child_process');
-const {ADDRESS_RE}=require('./status.cjs');
+const {ADDRESS_RE,checkReceipt}=require('./status.cjs');
 const text=v=>typeof v==='string' && !!v.trim();
 const isRecord=v=>!!v && typeof v==='object' && !Array.isArray(v);
 
@@ -13,10 +13,10 @@ function hc(args){
 }
 // The terminal, null when Herdr says there is none, or undefined when it did not answer.
 function get(address){
-  try{const r=hc(['get',address,'--json']);return isRecord(r.terminal)?r.terminal:r;}
+  try{const r=hc(['get',address,'--json']);return isRecord(r?.terminal)?r.terminal:isRecord(r)?r:undefined;}
   catch(e){
     try{if(JSON.parse(String(e.stdout||e.stderr)).error.kind==='not_found') return null;}catch{/* no clear answer */}
-    return e.status===3?null:undefined;
+    return undefined;
   }
 }
 function list(){
@@ -37,25 +37,32 @@ function check(run,{root,lead,terminals,lookup}){
     const add=(why,next)=>open.push({...label,why,next});
     const closed=w.status==='closed', reachable=text(w.address)&&ADDRESS_RE.test(w.address);
     if(!reachable){
-      if(closed) continue;
-      if(w.status==='pending') add('reserved but never launched','Check that no such tab exists, then release the reservation.');
+      // Without an address, a Core record is one where the launch was never fully written down, for example after a crash.
+      const core=w.address!=null||w.pid!=null||w.created_ms!=null||text(w.coreName)||text(w.tab);
+      if(closed&&core) add('recorded as closed, but its launch record is incomplete','Look for it by name in hc ls --all and herdr-app ls, then complete the record.');
+      else if(closed) continue; // a worker outside Herdr
+      else if(w.status==='pending') add('reserved, with no launch recorded','Look for its name or tab in hc ls --all and herdr-app ls. It may have started just before a crash. Release the reservation only if it is in neither.');
       else add('cannot be looked up without a local Core address','Confirm by hand that it ended, then mark it closed.');
       continue;
     }
+    if(w.address===lead){ add('this is the address of the session running this check','Never close it. Correct the record.'); continue; }
     const t=running?lookup(w.address):undefined;
-    if(t===undefined){ add('Herdr did not answer, so this is unknown','Try again once Herdr is running. Do not assume it is closed.'); continue; }
-    if(t===null||t.state!=='live'){
-      if(!closed) add('ended, but not recorded as closed','Save its handoff if there is one, remove the finished terminal, then mark it closed.');
-      else if(t&&t.created_ms===w.created_ms) add('ended, but its terminal is still listed','Remove the finished terminal.');
+    if(t===undefined||(t!==null&&!(t.address===w.address&&['live','finished'].includes(t.state)&&Number.isFinite(t.created_ms)&&Number.isInteger(t.pid)))){
+      add('Herdr gave no clear answer, so this is unknown','Try again once Herdr is running. Do not assume it is closed.'); continue;
+    }
+    if(t===null){
+      if(!closed) add('gone, but not recorded as closed','Save what is left of its handoff, check that no tab is left, then mark it closed. Nothing needs to be ended.');
       continue;
     }
-    const known=Number.isFinite(w.created_ms)&&Number.isInteger(w.pid);
-    if(!known) add('open, but there is no complete launch record to compare','Ask the user before touching it.');
-    else if(t.created_ms===w.created_ms&&t.pid!==w.pid) add('open, but its program was restarted since launch','Look at what it is doing and ask the user before touching it.');
-    else if(t.created_ms!==w.created_ms){
+    // Who it is comes first, so that nothing below is ever said about somebody else's terminal.
+    const differs=checkReceipt({address:w.address,pid:w.pid,created_ms:w.created_ms,parent:w.parent,...(w.coreName!==undefined&&{name:w.coreName})},t).mismatches;
+    if(!Number.isFinite(w.created_ms)||!Number.isInteger(w.pid)) add(t.state+', but there is no complete launch record to compare','Ask the user before touching it.');
+    else if(differs.includes('created_ms')){
       // The address now belongs to something else, so the worker itself is gone.
       if(!closed) add('this address no longer matches the launch record','Leave that terminal alone. Find out what happened to the worker, then correct the record.');
     }
+    else if(differs.length) add(t.state+', but its '+differs.join(' and ')+' changed since launch','Look at what it is doing and ask the user before touching it.');
+    else if(t.state==='finished') add(closed?'ended, but its terminal is still listed':'ended, but not recorded as closed','Save its handoff if that is still missing, remove the finished terminal, then mark it closed.');
     else if(text(w.keepOpen)) kept.push({...label,reason:w.keepOpen});
     else if(closed) add('recorded as closed, but still open','Close it with the closing steps.');
     else add('still open','Close it with the closing steps, or record keepOpen if the user wants it to stay.');

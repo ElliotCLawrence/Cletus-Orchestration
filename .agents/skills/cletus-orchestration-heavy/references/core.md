@@ -18,16 +18,20 @@ Use the herdr-core skill and its official manual. For visible window requests se
 
 ## Closing a worker
 
-This is the one rule for when and how a worker ends. Only the lead does it, and only for workers this run launched.
+This is the one rule for when and how a worker ends, whatever it runs in. Only the lead does it, and only for workers this run launched.
 
-**When.** Close a worker as soon as its handoff is accepted and no fix pass or retest for that ticket is waiting for it. Keep a Builder until its change clears review and testing, because fixes go back to the same session. Close a Reviewer or Tester once its final verdict is recorded. Idle is not finished: a worker that stopped without a handoff needs a [check-in](#bounded-check-ins-and-stall-handling) first. Close a replaced or canceled worker after saving what it has. If the user wants one to stay, record their words as `keepOpen` on its entry in `run.json`.
+**When.** Close a worker as soon as its handoff is accepted and no fix pass or retest for that ticket is waiting for it. Keep a Builder until its change clears review and testing, because fixes go back to the same session. If its slot is needed for the Reviewer or Tester, as in Pair, save its handoff and close it first. Then a new Builder gets any fixes, and both stay recorded as authors. Close a Reviewer or Tester once its final verdict is recorded. Idle is not finished: a worker that stopped without a handoff needs a [check-in](#bounded-check-ins-and-stall-handling) first. Close a replaced or canceled worker after saving what it has. If the user wants one to stay, record their words as `keepOpen` on its entry in `run.json`.
 
-**How.**
+**After a change of lead.** Workers that an earlier lead started are not yours to end on your own. Once you own the run, name them to the user and ask before closing them.
+
+**How.** These steps are for Core and its tabs. For the older TUI follow [its cleanup](tui.md). For your client's own subagents, confirm that each has returned its result and has nothing running, then mark it closed.
 
 1. Save its handoff and confirm it has no unfinished jobs, unsaved edits or open prompt.
 2. Compare the launch receipt with `hc get <address> --json`: PID, creation time, parent and name. For a tab, check that it still holds only this worker. If anything differs, leave it open and tell the user.
 3. Run `hc kill <address>`, confirm that it exited, then run `hc rm <address>`. An agent that quit by itself can leave its shell open, so do this even if the client has already exited.
 4. Confirm that `hc get <address>` says `not_found` and, for a tab, that `herdr-app ls` no longer lists it. Only then set `closed` in `run.json` and free the slot.
+
+If it has already ended, skip `hc kill`. If `hc get` already says `not_found`, for example after an interrupted cleanup, there is nothing to end: save what is left of its handoff, check that no tab is left and mark it `closed`.
 
 If a step fails, leave the entry as it is and report the worker. Never close user windows or unrelated terminals.
 

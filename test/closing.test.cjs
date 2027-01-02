@@ -8,7 +8,7 @@ const {spawnSync}=require('node:child_process');
 const script=require.resolve('../.agents/skills/cletus-orchestration-heavy/scripts/closing.cjs');
 const {check}=require(script);
 const root=path.resolve('shop');
-const live=(address,pid,created_ms,more={})=>({address,pid,created_ms,state:'live',agent:'codex',cwd:root,argv:['SECRET PROMPT'],...more});
+const live=(address,pid,created_ms,more={})=>({address,pid,created_ms,name:null,parent:null,state:'live',agent:'codex',cwd:root,argv:['SECRET PROMPT'],...more});
 function run(workers,terminals=[],more={}){
   const all=Object.fromEntries(terminals.map(t=>[t.address,t]));
   return check({workers},{root,lead:'t1',terminals,lookup:a=>Object.hasOwn(all,a)?all[a]:null,...more});
@@ -20,7 +20,7 @@ test('a run is ready only when its workers are really gone',()=>{
   assert.equal(run([{...w,status:'closed'}]).ready,true);
   assert.deepEqual(why(run([{...w,status:'working'}],[live('t2',5,9)])),['still open']);
   assert.deepEqual(why(run([{...w,status:'closed'}],[live('t2',5,9)])),['recorded as closed, but still open']);
-  assert.deepEqual(why(run([{...w,status:'working'}])),['ended, but not recorded as closed']);
+  assert.deepEqual(why(run([{...w,status:'working'}])),['gone, but not recorded as closed']);
   assert.deepEqual(why(run([{...w,status:'closed'}],[live('t2',5,9,{state:'finished'})])),['ended, but its terminal is still listed']);
   const r=run([{...w,status:'working'}],[live('t2',5,9)]);
   assert.equal(r.ready,false);
@@ -35,18 +35,31 @@ test('someone else at the same address is never offered for closing',()=>{
   const other=[live('t2',6,10)];
   assert.match(run([{address:'t2',pid:5,created_ms:9,status:'working'}],other).open[0].next,/Leave that terminal alone/);
   assert.equal(run([{address:'t2',pid:5,created_ms:9,status:'closed'}],other).ready,true);
-  assert.match(why(run([{address:'t2',pid:5,created_ms:9,status:'closed'}],[live('t2',7,9)]))[0],/restarted/);
+  assert.match(why(run([{address:'t2',pid:5,created_ms:9,status:'closed'}],[live('t2',7,9)]))[0],/pid changed/);
+  // A finished terminal of somebody else, a changed parent or name, and the lead itself.
+  const done=[live('t2',6,10,{state:'finished'})], w={address:'t2',pid:5,created_ms:9,status:'closed'};
+  assert.equal(run([w],done).ready,true);
+  assert.match(run([{...w,status:'working'}],done).open[0].next,/Leave that terminal alone/);
+  assert.match(run([{...w,parent:'t1'}],[live('t2',5,9,{parent:'t8'})]).open[0].next,/ask the user/);
+  assert.match(run([{...w,coreName:'b1'}],[live('t2',5,9,{name:'mine'})]).open[0].next,/ask the user/);
+  assert.match(run([{...w,address:'t1'}],[live('t1',5,9)]).open[0].next,/Never close it/);
   assert.match(run([{address:'t2',status:'closed'}],other).open[0].next,/Ask the user/);
 });
 test('an unknown answer never counts as closed',()=>{
   const w=[{address:'t2',pid:5,created_ms:9,status:'closed'}];
   assert.equal(run(w,[],{terminals:undefined}).ready,false);
   assert.equal(run(w,[],{lookup:()=>undefined}).ready,false);
+  for(const odd of [{},{...live('t2',5,9),state:'paused'},{...live('t2',5,9),created_ms:undefined},live('t9',5,9)])
+    assert.match(why(run(w,[],{lookup:()=>odd}))[0],/no clear answer/,JSON.stringify(odd));
   assert.equal(run([],[],{terminals:undefined}).ready,true,'a run without workers does not need Herdr');
 });
 test('reservations and workers outside Herdr are listed until they are settled',()=>{
   assert.deepEqual(why(run([{status:'pending'},{status:'working',role:'tester'},{status:'closed'}])),
-    ['reserved but never launched','cannot be looked up without a local Core address']);
+    ['reserved, with no launch recorded','cannot be looked up without a local Core address']);
+  // A launch that was never fully written down may have left a worker behind.
+  assert.match(run([{status:'pending',tab:'B1 builder'}]).open[0].next,/hc ls --all/);
+  for(const part of [{address:'work/t2'},{tab:'B1 builder'},{coreName:'b1'},{pid:5}])
+    assert.match(why(run([{status:'closed',...part}]))[0],/incomplete/,JSON.stringify(part));
 });
 test('other agents in the project are mentioned, without blocking',()=>{
   const r=run([],[live('t1',1,1),live('t3',2,2,{cwd:path.join(root,'src'),where:'Shop / 2'}),live('t4',3,3,{cwd:path.resolve('shop-2')}),live('t5',4,4,{agent:null})]);

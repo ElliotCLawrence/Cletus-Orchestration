@@ -55,10 +55,10 @@ To change owners, replace an owner that cannot respond, or repair mismatched rec
 
 ## Workers left open
 
-A crash, a closed window or a used-up limit can leave workers running with nobody in charge. On every resume, run `node scripts/closing.cjs ROOT` before launching anyone, and tell the user what it found. It only reads, so it also suits a status question.
+A crash, a closed window or a used-up limit can leave workers running with nobody in charge. On every resume, run `node scripts/closing.cjs ROOT` before launching anyone, and tell the user what it found. It only reads, so it also suits a status question. Without a local workspace, compare the agreed tracker or the user's brief with `hc ls` instead.
 
 - **Still has useful work:** read its screen, save its handoff and continue with that worker instead of launching a second one.
-- **Finished or no longer needed:** [close it](core.md#closing-a-worker), once you have verified that you own this run and its launch record matches.
+- **Finished or no longer needed:** [close it](core.md#closing-a-worker), once you have verified that you own this run and its launch record matches. Ask the user first if an earlier lead started it.
 - **Unknown, changed or not in this run:** leave it open and ask the user.
 
 ## Resume from another client
