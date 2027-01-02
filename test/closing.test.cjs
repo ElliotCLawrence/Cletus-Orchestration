@@ -10,6 +10,8 @@ const {check}=require(script);
 const root=path.resolve('shop');
 const live=(address,pid,created_ms,more={})=>({address,pid,created_ms,name:null,parent:null,state:'live',agent:'codex',cwd:root,argv:['SECRET PROMPT'],...more});
 function run(workers,terminals=[],more={}){
+  // A full launch record, unless a test leaves something out.
+  workers=workers.map(w=>w.address&&w.pid?{coreName:null,parent:null,...w}:w);
   const all=Object.fromEntries(terminals.map(t=>[t.address,t]));
   return check({workers},{root,lead:'t1',terminals,lookup:a=>Object.hasOwn(all,a)?all[a]:null,...more});
 }
@@ -43,6 +45,9 @@ test('someone else at the same address is never offered for closing',()=>{
   assert.match(run([{...w,parent:'t1'}],[live('t2',5,9,{parent:'t8'})]).open[0].next,/ask the user/);
   assert.match(run([{...w,coreName:'b1'}],[live('t2',5,9,{name:'mine'})]).open[0].next,/ask the user/);
   assert.match(run([{...w,address:'t1'}],[live('t1',5,9)]).open[0].next,/Never close it/);
+  for(const missing of ['coreName','parent'])
+    for(const state of ['live','finished'])
+      assert.match(run([{...w,[missing]:undefined}],[live('t2',5,9,{state})]).open[0].next,/Ask the user/,missing+' '+state);
   assert.match(run([{address:'t2',status:'closed'}],other).open[0].next,/Ask the user/);
 });
 test('an unknown answer never counts as closed',()=>{
@@ -54,12 +59,13 @@ test('an unknown answer never counts as closed',()=>{
   assert.equal(run([],[],{terminals:undefined}).ready,true,'a run without workers does not need Herdr');
 });
 test('reservations and workers outside Herdr are listed until they are settled',()=>{
-  assert.deepEqual(why(run([{status:'pending'},{status:'working',role:'tester'},{status:'closed'}])),
-    ['reserved, with no launch recorded','cannot be looked up without a local Core address']);
+  assert.deepEqual(why(run([{status:'pending'},{status:'working',role:'tester',transport:'native'},{status:'closed',transport:'tui'}])),
+    ['reserved, with no launch recorded','ran outside Core, so it cannot be looked up']);
+  assert.equal(run([{status:'idle',transport:'tui',keepOpen:'User still uses it'}]).kept.length,1);
   // A launch that was never fully written down may have left a worker behind.
   assert.match(run([{status:'pending',tab:'B1 builder'}]).open[0].next,/hc ls --all/);
-  for(const part of [{address:'work/t2'},{tab:'B1 builder'},{coreName:'b1'},{pid:5}])
-    assert.match(why(run([{status:'closed',...part}]))[0],/incomplete/,JSON.stringify(part));
+  for(const part of [{},{address:'work/t2'},{address:'work/t2',transport:'tui'},{tab:'B1 builder'},{name:'B1 builder'},{coreName:'b1'},{pid:5}])
+    assert.match(why(run([{status:'closed',...part}]))[0],/no usable Core address/,JSON.stringify(part));
 });
 test('other agents in the project are mentioned, without blocking',()=>{
   const r=run([],[live('t1',1,1),live('t3',2,2,{cwd:path.join(root,'src'),where:'Shop / 2'}),live('t4',3,3,{cwd:path.resolve('shop-2')}),live('t5',4,4,{agent:null})]);

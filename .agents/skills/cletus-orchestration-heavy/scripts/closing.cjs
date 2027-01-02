@@ -37,12 +37,13 @@ function check(run,{root,lead,terminals,lookup}){
     const add=(why,next)=>open.push({...label,why,next});
     const closed=w.status==='closed', reachable=text(w.address)&&ADDRESS_RE.test(w.address);
     if(!reachable){
-      // Without an address, a Core record is one where the launch was never fully written down, for example after a crash.
-      const core=w.address!=null||w.pid!=null||w.created_ms!=null||text(w.coreName)||text(w.tab);
-      if(closed&&core) add('recorded as closed, but its launch record is incomplete','Look for it by name in hc ls --all and herdr-app ls, then complete the record.');
-      else if(closed) continue; // a worker outside Herdr
+      // Without an address nothing can be looked up. Only a worker recorded as running elsewhere may be settled by hand.
+      const elsewhere=['native','tui'].includes(w.transport)&&w.address==null;
+      if(elsewhere&&text(w.keepOpen)&&!closed) kept.push({...label,reason:w.keepOpen});
+      else if(elsewhere&&!closed) add('ran outside Core, so it cannot be looked up','Confirm by hand that it ended, then mark it closed.');
+      else if(elsewhere) continue;
       else if(w.status==='pending') add('reserved, with no launch recorded','Look for its name or tab in hc ls --all and herdr-app ls. It may have started just before a crash. Release the reservation only if it is in neither.');
-      else add('cannot be looked up without a local Core address','Confirm by hand that it ended, then mark it closed.');
+      else add('has no usable Core address','Look for it by name in hc ls --all and herdr-app ls, then complete the record. If it never ran in Core, record transport as native or tui.');
       continue;
     }
     if(w.address===lead){ add('this is the address of the session running this check','Never close it. Correct the record.'); continue; }
@@ -55,13 +56,13 @@ function check(run,{root,lead,terminals,lookup}){
       continue;
     }
     // Who it is comes first, so that nothing below is ever said about somebody else's terminal.
-    const differs=checkReceipt({address:w.address,pid:w.pid,created_ms:w.created_ms,parent:w.parent,...(w.coreName!==undefined&&{name:w.coreName})},t).mismatches;
-    if(!Number.isFinite(w.created_ms)||!Number.isInteger(w.pid)) add(t.state+', but there is no complete launch record to compare','Ask the user before touching it.');
-    else if(differs.includes('created_ms')){
+    const {receipt,mismatches:differs}=checkReceipt({address:w.address,pid:w.pid,created_ms:w.created_ms,parent:w.parent,name:w.coreName},t);
+    if(differs.includes('created_ms')&&Number.isFinite(w.created_ms)){
       // The address now belongs to something else, so the worker itself is gone.
       if(!closed) add('this address no longer matches the launch record','Leave that terminal alone. Find out what happened to the worker, then correct the record.');
     }
     else if(differs.length) add(t.state+', but its '+differs.join(' and ')+' changed since launch','Look at what it is doing and ask the user before touching it.');
+    else if(receipt!=='matched') add(t.state+', but its launch record is incomplete','It needs coreName, parent, pid and created_ms. Ask the user before touching it.');
     else if(t.state==='finished') add(closed?'ended, but its terminal is still listed':'ended, but not recorded as closed','Save its handoff if that is still missing, remove the finished terminal, then mark it closed.');
     else if(text(w.keepOpen)) kept.push({...label,reason:w.keepOpen});
     else if(closed) add('recorded as closed, but still open','Close it with the closing steps.');
