@@ -75,16 +75,34 @@ test('a recommended design review uses the confirmed number of different platfor
   assert.deepEqual(hosts(route({reviewers:3,authors:['claude']})).sort(),['agy','claude','codex']);
   const signals={observedAt:new Date().toISOString(),hosts:{codex:{available:false}}};
   assert.deepEqual(hosts(route({reviewers:2,authors:['claude'],signals})).sort(),['agy','claude'],'a fresh session on the designer platform fills in');
-  assert.equal(route({reviewers:3,signals}).blocked.length,1);
+  assert.equal(route({reviewers:3,authors:['claude'],signals}).blocked.length,1);
+  assert.throws(()=>route({reviewers:2}),/--authors/);
+  // The panel chosen while Antigravity was away stays the same once it is back.
+  assert.deepEqual(hosts(route({reviewers:2,authors:['claude'],panel:['codex','claude']})).sort(),['claude','codex']);
+  assert.equal(route({reviewers:2,panel:['codex','agy'],signals}).blocked[0].host,'codex');
+  for(const panel of [['codex'],['codex','codex'],['codex','other'],'codex,agy']) assert.throws(()=>route({reviewers:2,authors:['claude'],panel}),/--panel/);
+  assert.throws(()=>route({panel:['codex','claude','agy']},profile({designReview:'all'})),/--panel/);
+  const solo=profile({platforms:['codex'],codeReview:'independent'});
+  assert.deepEqual(hosts(route({reviewers:1,authors:['codex']},solo)),['codex']);
   assert.throws(()=>route({reviewers:2},profile({designReview:'all'})),/Only a recommended/);
   const state=workspace.init(temp(t),prefs), report=()=>workspace.report(state,prefs).pending;
   const clear=host=>({seat:host,host,session:host,verdict:'clear',revision:'v1',evidence:'checks'});
   state.design={...state.design,revision:'v1',authors:[{host:'claude',session:'author'}]};
-  assert.deepEqual(report(),['design needs a reviewer panel and reason']);
-  Object.assign(state.design,{panel:['codex','agy'],panelReason:'new system',reviews:[clear('codex')]});
+  assert.deepEqual(report(),['design needs a confirmed number of reviewers, a panel and a reason']);
+  Object.assign(state.design,{reviewers:2,panel:['codex','agy'],panelReason:'new system',reviews:[clear('codex')]});
   assert.deepEqual(report(),['design needs agy review']);
   state.design.reviews.push(clear('agy'));
   assert.deepEqual(report(),[]);
+  state.design.reviewers=3; // the risk went up, or an unavailable reviewer was left out
+  assert.deepEqual(report(),['design needs 3 reviewers, but its panel has 2']);
+  state.design.reviewers=2;
+  const waive=seat=>({seat,revision:'v1',verdict:'waived',reason:'offline',userApproval:'confirmed for v1'});
+  state.design.reviews=[clear('codex'),waive('agy')];
+  assert.deepEqual(report(),[]);
+  state.design.reviews=[waive('codex'),waive('agy')];
+  assert.match(report()[0],/at least one completed review/);
+  Object.assign(state.design,{reviewers:1,panel:['codex'],reviews:[waive('codex')]});
+  assert.match(report()[0],/at least one completed review/);
   state.design.panel=['codex','codex'];
   assert.throws(report,/Invalid design panel/);
 });
@@ -151,7 +169,7 @@ test('team mode permits configured cap of seven while preserving defaults, appro
   const root=temp(t), state=workspace.init(root,raised);
   const authors=[{host:'codex',session:'author'}];
   const clear=host=>({seat:host,host,session:host,verdict:'clear',revision:'v1',evidence:'checks'});
-  state.design={revision:'v1',authors,panel:p.hosts,panelReason:'new system',reviews:p.hosts.map(clear)};
+  state.design={revision:'v1',authors,reviewers:3,panel:p.hosts,panelReason:'new system',reviews:p.hosts.map(clear)};
   state.workers=[
     {host:'codex',role:'task-manager',status:'working'},
     {host:'claude',role:'task-manager',status:'working'},
@@ -169,7 +187,7 @@ test('team mode permits configured cap of seven while preserving defaults, appro
   assert.ok(workspace.report(state,raised).pending.includes('Worker limit exceeded'));
   // Run-specific cap stored outside policy works for raises (with approval) and narrower caps.
   const root2=temp(t), base=profile(), runState=workspace.init(root2,base);
-  runState.design={revision:'v1',authors,panel:p.hosts,panelReason:'new system',reviews:p.hosts.map(clear)};
+  runState.design={revision:'v1',authors,reviewers:3,panel:p.hosts,panelReason:'new system',reviews:p.hosts.map(clear)};
   runState.workers=Array.from({length:5},()=>({host:'agy',role:'builder',status:'working'}));
   runState.runCap={maxWorkers:7};
   const unapproved=workspace.report(runState,base);

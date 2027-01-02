@@ -16,7 +16,7 @@ Under the **recommended** setting the designer suggests a number and the lead co
 
 - Take the highest row that applies, up to the number of selected platforms. More reviewers than the risk calls for only adds cost.
 - The lead checks the suggestion against this table. It may go higher freely. To go below the table, ask the user.
-- Never go below one. The designer never reviews its own design.
+- Never go below one completed review, even when the user waives the others. The designer never reviews its own design.
 - Each reviewer is on a different platform. Start with platforms other than the designer's.
 - If a reviewer finds a risk from a higher row, add the missing reviewers for that version.
 - Tell the user the number and the reason when you present the plan. A number the user asks for wins, but never below one.

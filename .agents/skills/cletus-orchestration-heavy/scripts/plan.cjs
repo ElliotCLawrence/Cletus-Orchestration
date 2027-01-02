@@ -69,7 +69,7 @@ function argsFor(host,id,effort) {
 function plan(request, p = policy, now = Date.now(), prefs = settings.read()) {
   settings.validate(prefs);
   validatePolicy(p);
-  keys(request,['role','authors','host','level','signals','prefer','authorModels','run','reviewers']);
+  keys(request,['role','authors','host','level','signals','prefer','authorModels','run','reviewers','panel']);
   const {role,authors = [],host,level,prefer} = request;
   valid(roles.includes(role),'Unknown role');
   valid(Array.isArray(authors) && authors.every(h => hosts.includes(h)), 'Unknown author host');
@@ -77,6 +77,11 @@ function plan(request, p = policy, now = Date.now(), prefs = settings.read()) {
   valid(role === 'reviewer' ? authors.length > 0 : sized || !authors.length, 'Specify all author hosts for code review, or the designer host for a recommended design review');
   valid(sized ? Number.isSafeInteger(request.reviewers) && request.reviewers >= 1 && request.reviewers <= prefs.platforms.length : request.reviewers === undefined,
     sized ? `Supply --reviewers from 1 to ${prefs.platforms.length}, as the lead confirmed` : 'Only a recommended design review takes a reviewer count');
+  // A panel that was already chosen stays the same, even if availability changes between two launches.
+  const chosen = request.panel;
+  valid(chosen === undefined || (sized && Array.isArray(chosen) && chosen.length === request.reviewers && new Set(chosen).size === chosen.length && chosen.every(h => prefs.platforms.includes(h))),
+    'Use --panel only for a recommended design review, with as many different selected platforms as --reviewers');
+  valid(!sized || chosen || authors.length, 'Supply --authors with the designer platform, so that other platforms go first');
   valid(host === undefined || (hosts.includes(host) && role !== 'design-review'), 'Invalid host or incomplete design panel');
   valid(prefer === undefined || (typeof prefer === 'string' && Object.hasOwn(p.models,prefer)), 'Unknown preference');
   valid(level === undefined || efforts.includes(level), 'Invalid effort. Persistent is never automatic.');
@@ -114,7 +119,7 @@ function plan(request, p = policy, now = Date.now(), prefs = settings.read()) {
   const blocked = [];
   const assignments = [];
   const taken = new Set(); // a recommended panel uses a different platform for each reviewer
-  for (const target of sized ? Array(request.reviewers).fill(undefined) : panel && prefs.designReview==='all' ? prefs.platforms : [host]) {
+  for (const target of sized ? chosen ?? Array(request.reviewers).fill(undefined) : panel && prefs.designReview==='all' ? prefs.platforms : [host]) {
     const choices = [];
     const order = [...new Set([...rule.order,...Object.keys(p.models)])];
     if (strategy==='economy') order.sort((a,b)=>Number(b==='helium')-Number(a==='helium'));
@@ -154,7 +159,7 @@ function plan(request, p = policy, now = Date.now(), prefs = settings.read()) {
 if (require.main === module) {
   const [role,...args] = process.argv.slice(2);
   if (role === '--help') {
-    console.log('node plan.cjs ROLE [--authors codex,claude] [--host agy] [--level low|medium|high|xhigh] [--signals file.json] [--prefer alias] [--reviewers count] [--author-models id,id] [--size quick|small|feature|project] [--mode solo|pair|team|full] [--active count] [--max-workers count] [--cap-approved] [--approved | --explicit]\nRoles: '+roles.join(', '));
+    console.log('node plan.cjs ROLE [--authors codex,claude] [--host agy] [--level low|medium|high|xhigh] [--signals file.json] [--prefer alias] [--reviewers count] [--panel codex,agy] [--author-models id,id] [--size quick|small|feature|project] [--mode solo|pair|team|full] [--active count] [--max-workers count] [--cap-approved] [--approved | --explicit]\nRoles: '+roles.join(', '));
   } else {
     try {
       const request = {role,run:{}};
@@ -176,6 +181,11 @@ if (require.main === module) {
         if (flag==='--reviewers') {
           valid(value && request.reviewers === undefined,'Missing or repeated reviewer count');
           request.reviewers=Number(value);
+          continue;
+        }
+        if (flag==='--panel') {
+          valid(value && !request.panel,'Missing or repeated panel');
+          request.panel=value.split(',');
           continue;
         }
         if (flag==='--author-models') {

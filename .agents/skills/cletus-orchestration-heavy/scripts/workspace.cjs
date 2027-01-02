@@ -16,7 +16,7 @@ function init(root,p=prefs.read()){
   for(const item of ['tasks','reviews','testing','lessons','handoffs']) fs.mkdirSync(path.join(dir,item));
   for(const item of ['project','technical-design','decisions'])
     fs.writeFileSync(path.join(dir,item+'.md'),'# '+item+'\n');
-  const panel=p.designReview==='recommended'?{panel:[],panelReason:''}:{};
+  const panel=p.designReview==='recommended'?{reviewers:0,panel:[],panelReason:''}:{};
   const state={policy:prefs.projectPolicy(p),design:{revision:'',authors:[],...panel,reviews:seatsFor(p).map(seat=>({seat}))},patches:[],workers:[],tasks:[],approvals:[]};
   fs.writeFileSync(path.join(dir,'run.json'),JSON.stringify(state,null,2)+'\n',{flag:'wx'});
   return state;
@@ -29,10 +29,16 @@ function report(state,profile=prefs.read()){
   const seats=seatsFor(p,state.design);
   if(p.designReview==='recommended'){
     assert(Array.isArray(seats)&&seats.every(s=>p.platforms.includes(s))&&new Set(seats).size===seats.length,'Invalid design panel');
-    if(text(state.design.revision)&&(!seats.length||!text(state.design.panelReason))) pending.push('design needs a reviewer panel and reason');
+    const count=state.design.reviewers;
+    if(text(state.design.revision)){
+      if(!Number.isSafeInteger(count)||count<1||!seats.length||!text(state.design.panelReason)) pending.push('design needs a confirmed number of reviewers, a panel and a reason');
+      // A reviewer that is unavailable must stay on the panel instead of disappearing from it.
+      else if(seats.length!==count) pending.push('design needs '+count+' reviewers, but its panel has '+seats.length);
+    }
   }
   function inspect(item,required,label,isCode){
     const seen=new Set();
+    let waived=0;
     const authors=item.authors;
     if(!text(item.revision)||!Array.isArray(authors)||!authors.length||
       !authors.every(a=>text(a.session)&&prefs.hosts.includes(a.host))) {
@@ -42,7 +48,7 @@ function report(state,profile=prefs.read()){
       const matches=item.reviews.filter(r=>r.seat===seat);
       const r=matches[0];
       if(!isCode && seat!=='independent' && matches.length===1 && r.verdict==='waived' &&
-         r.revision===item.revision && text(r.userApproval) && text(r.reason)) continue;
+         r.revision===item.revision && text(r.userApproval) && text(r.reason)) {waived++; continue;}
       const eligible=matches.length===1 && text(r.session) && p.platforms.includes(r.host) &&
         (seat==='independent'||seat===r.host) && !seen.has(r.session) &&
         !authors.some(a=>a.session===r.session) &&
@@ -52,6 +58,7 @@ function report(state,profile=prefs.read()){
         pending.push(label+' needs '+seat+' review');
       else seen.add(r.session);
     }
+    if(waived&&waived===required.length) pending.push(label+' needs at least one completed review. Not every seat can be waived');
     if(item.reviews.some(r=>!required.includes(r.seat))) pending.push(label+' has unexpected seats');
   }
   inspect(state.design,seats,'design',false);

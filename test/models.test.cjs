@@ -72,7 +72,7 @@ test('desktop planner accepts local alphanumeric lead addresses and rejects remo
 });
 
 test('one tab per independent design seat and no substitute for missing hosts',()=>{
-  const input={...fixture(),request:{role:'design-review',reviewers:3,run:{explicit:true,active:0}}};
+  const input={...fixture(),request:{role:'design-review',reviewers:3,panel:['codex','claude','agy'],run:{explicit:true,active:0}}};
   assert.throws(()=>tab(input));
   const tabs=['codex','claude','agy'].map(seat=>{
     const {payload}=tab({...input,seat});
