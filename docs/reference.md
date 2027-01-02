@@ -144,7 +144,7 @@ The [role preferences](../.agents/skills/cletus-orchestration-heavy/config/model
 ```sh
 node .agents/skills/cletus-orchestration-heavy/scripts/plan.cjs builder
 node .agents/skills/cletus-orchestration-heavy/scripts/plan.cjs reviewer --authors codex,claude
-node .agents/skills/cletus-orchestration-heavy/scripts/plan.cjs design-review --reviewers 2 --authors claude
+node .agents/skills/cletus-orchestration-heavy/scripts/plan.cjs design-review --reviewers 2 --authors claude # recommended setting, two or more platforms
 ```
 
 By default on Herdr desktop, the lead opens [a named tab for each new worker](../.agents/skills/cletus-orchestration-heavy/references/worker-tabs.md) in its verified space, preserving focus. Use the wizard to select split panes or background workers. This controls launches through the skill. It does not change the app globally or move existing sessions.
