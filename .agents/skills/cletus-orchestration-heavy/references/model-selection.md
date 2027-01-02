@@ -18,13 +18,13 @@ Run these from the cletus-orchestration-heavy skill folder. If Node is unavailab
 node scripts/plan.cjs orchestrator
 node scripts/plan.cjs builder
 node scripts/plan.cjs builder --level high
-node scripts/plan.cjs design-review
+node scripts/plan.cjs design-review --reviewers 2 --authors claude
 node scripts/plan.cjs reviewer --authors codex,claude
 node scripts/plan.cjs tester --host agy
 node scripts/plan.cjs release --signals observations.json
 ```
 
-Role names are orchestrator, task-manager, designer, builder, reviewer, tester, learner, release and design-review. Use --host only for a required platform, --authors for every contributor to a code patch, --level for a justified override, --max-workers for a narrower run budget or user-authorized run cap, and --cap-approved separately when raising above the profile cap (team approval alone never authorizes a cap raise). --prefer takes one configured alias for a verified lesson, never a provider constraint. If exact model selection is required, verify the result or stop. Exit 0 means candidates, 1 means blocked slots (complete the available independent design reviews), 2 means invalid input. No output proves readiness or approval.
+Role names are orchestrator, task-manager, designer, builder, reviewer, tester, learner, release and design-review. Use --host only for a required platform, --authors for every contributor to a code patch or for the designer's platform, --reviewers for the confirmed number of design reviewers, --level for a justified override, --max-workers for a narrower run budget or user-authorized run cap, and --cap-approved separately when raising above the profile cap (team approval alone never authorizes a cap raise). --prefer takes one configured alias for a verified lesson, never a provider constraint. If exact model selection is required, verify the result or stop. Exit 0 means candidates, 1 means blocked slots (complete the available independent design reviews), 2 means invalid input. No output proves readiness or approval.
 
 ## Preflight before launching
 

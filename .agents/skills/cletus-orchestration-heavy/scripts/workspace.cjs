@@ -6,6 +6,8 @@ const prefs=require('./preferences.cjs');
 const assert=(value,message)=>{if(!value) throw Error(message);};
 const text=v=>typeof v==='string' && !!v.trim();
 const knownModel=a=>Object.values(require('../config/models.json').models).some(m=>m.host===a.host && m.id===a.model);
+// Under recommended, the lead records which platforms review this design and why.
+const seatsFor=(p,design)=>p.designReview==='all'?p.platforms:p.designReview==='independent'?['independent']:design?.panel??[];
 function init(root,p=prefs.read()){
   prefs.validate(p);
   const dir=path.join(root,'.orchestration');
@@ -14,8 +16,8 @@ function init(root,p=prefs.read()){
   for(const item of ['tasks','reviews','testing','lessons','handoffs']) fs.mkdirSync(path.join(dir,item));
   for(const item of ['project','technical-design','decisions'])
     fs.writeFileSync(path.join(dir,item+'.md'),'# '+item+'\n');
-  const seats=p.designReview==='all'?p.platforms:['independent'];
-  const state={policy:prefs.projectPolicy(p),design:{revision:'',authors:[],reviews:seats.map(seat=>({seat}))},patches:[],workers:[],tasks:[],approvals:[]};
+  const panel=p.designReview==='recommended'?{panel:[],panelReason:''}:{};
+  const state={policy:prefs.projectPolicy(p),design:{revision:'',authors:[],...panel,reviews:seatsFor(p).map(seat=>({seat}))},patches:[],workers:[],tasks:[],approvals:[]};
   fs.writeFileSync(path.join(dir,'run.json'),JSON.stringify(state,null,2)+'\n',{flag:'wx'});
   return state;
 }
@@ -24,7 +26,11 @@ function report(state,profile=prefs.read()){
   const pending=[];
   const effective=prefs.projectPolicy;
   if (!require('node:util').isDeepStrictEqual(effective(p),effective(profile))) pending.push('Profile changed. Reconcile with the approved project policy before continuing.');
-  const seats=p.designReview==='all'?p.platforms:['independent'];
+  const seats=seatsFor(p,state.design);
+  if(p.designReview==='recommended'){
+    assert(Array.isArray(seats)&&seats.every(s=>p.platforms.includes(s))&&new Set(seats).size===seats.length,'Invalid design panel');
+    if(text(state.design.revision)&&(!seats.length||!text(state.design.panelReason))) pending.push('design needs a reviewer panel and reason');
+  }
   function inspect(item,required,label,isCode){
     const seen=new Set();
     const authors=item.authors;
