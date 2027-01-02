@@ -105,6 +105,7 @@ function pickTeam(q, platforms, installed) {
   const others = (b) => reviewers.filter((r) => r !== b);
   const paired = builders.filter((b) => others(b).length);
   const alone = !paired.length;
+  if (alone && team.length > 1) throw new Halt(`This queue leaves only ${NAMES[builders[0]]} to both build and review, although you have another AI tool. Add one to "builders" or "reviewers" in the queue, or leave them out`);
   const risky = builders.includes('codex') && reviewers.includes('claude');
   return {
     team, alone,
@@ -237,6 +238,7 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
   // Before it stages or checks out there, remove links that lead out, except those setup made. Their targets are not touched.
   let setupLinks = [];
   const trackedLinks = async (cwd) => (await git(cwd, 'ls-files', '-s')).split('\n').filter((l) => l.startsWith('120000 ')).map((l) => l.split('\t')[1]);
+  let identity = {}; // the name and email that preflight checked
   async function git(cwd, ...args) {
     if (cwd !== q.repo && ['add', 'checkout'].includes(args[0])) {
       const out = linksOut(cwd).filter((l) => !setupLinks.includes(l));
@@ -244,7 +246,7 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
       for (const l of out) if (!keep.includes(l)) rmSync(join(cwd, l), { force: true, recursive: true });
     }
     // Hooks stay off: they could run files the builder wrote, outside the sandbox.
-    const r = await exec(gitProgram, ['-c', `core.hooksPath=${noHooks.replaceAll('\\', '/')}`, ...[q.repo, cwd].flatMap((d) => ['-c', `safe.directory=${d.replaceAll('\\', '/')}`]), '-c', 'core.quotePath=false', ...args], { cwd });
+    const r = await exec(gitProgram, ['-c', `core.hooksPath=${noHooks.replaceAll('\\', '/')}`, ...[q.repo, cwd].flatMap((d) => ['-c', `safe.directory=${d.replaceAll('\\', '/')}`]), '-c', 'core.quotePath=false', ...args], { cwd, env: { ...process.env, NoDefaultCurrentDirectoryInExePath: '1', ...identity } });
     if (r.code !== 0) throw new Park(`git ${args[0]} failed: ${r.stderr.trim()}`, 'tool');
     return r.stdout.trim();
   }
@@ -282,6 +284,11 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
   // Returns the first platform below its limit, or waits for the earliest reset.
   async function available(hosts, task) {
     for (let unknown = 0, fresh = false; ; fresh = true) {
+      // A run can take hours, so a tool may have been turned off since it started.
+      let platforms;
+      try { ({ platforms } = deps.settings ?? readSettings()); } catch (e) { throw new Halt(e.message, 3); }
+      const off = hosts.find((h) => !platforms.includes(h));
+      if (off) throw new Halt(`${NAMES[off]} was turned off in your settings during the run. Run the queue again to go on with the tools you allow`, 3);
       const waits = [];
       for (const host of hosts) {
         const windows = await usage(host, fresh);
@@ -786,16 +793,18 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
     const email = await git(q.repo, 'config', '--default', '', '--get', 'user.email');
     if (!email) throw new Halt('Git has no email set for commits');
     // What Git will really write, which environment variables can change.
-    const real = [];
+    const real = [], checked = {};
     for (const role of ['AUTHOR', 'COMMITTER']) {
-      const used = (await git(q.repo, 'var', `GIT_${role}_IDENT`)).match(/<([^<>]*)> \d+ [-+]\d+$/)?.[1] ?? '';
+      const [, name = '', used = ''] = (await git(q.repo, 'var', `GIT_${role}_IDENT`)).match(/^(.*?) ?<([^<>]*)> \d+ [-+]\d+$/) ?? [];
+      if (name && used) Object.assign(checked, { [`GIT_${role}_NAME`]: name, [`GIT_${role}_EMAIL`]: used });
       if (!/^(\d+\+)?[\w-]+@users\.noreply\.github\.com$/i.test(used)) real.push(role);
     }
     const local = await git(q.repo, 'config', '--local', '--default', '', '--get', 'herdr.emailPolicy');
     const policy = local === 'noreply' || (settings.gitPrivacy !== 'noreply' && local === 'existing') ? local : settings.gitPrivacy;
     if (real.length && policy === 'noreply') throw new Halt('You chose to keep your email private, but Git would put a different address than your GitHub noreply one in these commits. Set user.email in this project to the noreply address from https://github.com/settings/emails, or change the choice with node configure.cjs --privacy in the Cletus checkout');
-    if (real.length && policy === 'ask') throw new Halt('You chose to be asked about your email for each project, and these commits would show your real address. If that is fine here, run git config --local herdr.emailPolicy existing in the project. Otherwise set user.email there to the noreply address from https://github.com/settings/emails');
+    if (real.length && policy === 'ask') throw new Halt('You are to be asked about your email for each project, and these commits would show your real address. If that is fine here, run git config --local herdr.emailPolicy existing in the project. Otherwise set user.email there to the noreply address from https://github.com/settings/emails');
     if (real.length && !policy) log('note', { detail: 'Commits will use your real Git email address' });
+    identity = checked; // Git settings can depend on the branch, so the run's own branches must not get another address
     const fresh = !await has(`refs/heads/${branch}`);
     await clearLocks();
     await queueBranchIsFree();

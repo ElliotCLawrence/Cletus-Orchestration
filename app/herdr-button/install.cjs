@@ -22,9 +22,11 @@ function install(home, chosen) {
   const layoutFile = (name) => path.join(home, 'layouts', `${name}.json`);
   const shown = json(path.join(home, 'shared.json')).layout ?? 'main';
   const from = chosen ?? shown;
-  if (!/^[\w.-]+$/.test(from) || !fs.existsSync(layoutFile(from))) throw Error(`There is no layout called "${from}".`);
+  if (!/^[\w.-]+$/.test(from) || !fs.readdirSync(path.join(home, 'layouts')).includes(`${from}.json`)) throw Error(`There is no layout called "${from}".`);
   // Updates put Herdr's own layouts back, so those are copied instead of changed.
-  const shipped = from === 'main' || Object.hasOwn(json(path.join(home, 'installed.json')), `layout:${from}`);
+  // Without Herdr's own list there is no way to tell, and a copy is always safe.
+  const list = json(path.join(home, 'installed.json'));
+  const shipped = from === 'main' || Object.hasOwn(list, `layout:${from}`) || (!Object.hasOwn(list, 'layout:main') && !/^cletus(-|$)/.test(from));
   const name = !shipped ? from : from === 'main' ? 'cletus' : `cletus-${from}`;
   const file = layoutFile(name);
   const exists = fs.existsSync(file);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
@@ -508,6 +508,30 @@ test('design review uses Codex read-only', async (t) => {
   assert.ok(s.calls()[0].args.includes('read-only'));
 });
 
+test('a tool turned off during a run gets no more work', async (t) => {
+  const settings = { platforms: ['codex', 'claude', 'agy'] };
+  const s = setup(t, { hosts: ['codex', 'claude', 'agy'], settings, script: { 'codex-build': [GOOD], 'agy-review': [{}] }, usage: (h) => { if (s?.calls().length) settings.platforms = ['codex', 'agy']; return CALM; } });
+  const { code, status } = await s.run();
+  assert.equal(code, 3);
+  assert.match(status.reason, /Claude Code was turned off/);
+  assert.equal((await s.run()).code, 0);
+  assert.deepEqual(s.calls().map((c) => c.host), ['codex', 'agy']);
+});
+
+test('a queue cannot make one tool review itself when another is allowed', async (t) => {
+  const s = setup(t, { queue: { builders: ['codex'], reviewers: ['codex'] } });
+  await assert.rejects(s.run(), /both build and review/);
+  assert.equal(s.calls().length, 0);
+});
+
+test('commits use the email that was checked, even if Git has another one for the branch of the run', async (t) => {
+  const s = setup(t, { script: { 'codex-build': [GOOD], 'claude-review': [{}] }, settings: { platforms: ['codex', 'claude'], gitPrivacy: 'noreply' } });
+  writeFileSync(join(s.root, 'other.cfg'), '[user]\n\temail = me@example.invalid\n');
+  s.git('config', 'includeIf.onbranch:autopilot/**.path', join(s.root, 'other.cfg').replaceAll('\\', '/'));
+  assert.equal((await s.run()).code, 0);
+  assert.deepEqual([...new Set(s.git('log', '--format=%ae %ce', 'autopilot/demo').split('\n'))], ['1+x@users.noreply.github.com 1+x@users.noreply.github.com']);
+});
+
 test('a tool turned off in setup gets no work', async (t) => {
   const near = (h, clock) => (h === 'claude' ? [{ name: 'weekly', used: 95, resetsAt: clock.t + 5 * 86_400_000 }] : CALM);
   const all = { hosts: ['codex', 'claude', 'agy'], usage: near, script: { 'codex-build': [GOOD], 'agy-review': [{}] } };
@@ -593,10 +617,23 @@ test('edits that cannot be written are refused or undone, and line endings stay 
     assert.equal(applyEdits(cwd, batch).length, 1, JSON.stringify(batch));
     assert.deepEqual(readdirSync(cwd), ['value.txt']);
   }
-  // A name that is too long passes the checks and fails only when it is written.
-  const r = applyEdits(cwd, [write('value.txt', 'new'), write('deep/er/b.txt'), write('n'.repeat(300))]);
-  assert.match(r.join(), /could not be written/);
-  assert.deepEqual([readdirSync(cwd), read('value.txt')], [['value.txt'], 'old']);
+  for (const name of ['.g\u200cit/config', 'a\u00ad.txt']) assert.equal(applyEdits(cwd, [write(name)]).length, 1);
+  assert.equal(applyEdits(cwd, [write('caf\u00e9.txt'), write('cafe\u0301.txt')]).length, 1);
+  assert.deepEqual(readdirSync(cwd), ['value.txt']);
+  // A hard link shares its contents with a file elsewhere, which must stay as it is.
+  const shared = join(realpathSync.native(tmpdir()), `shared-${process.pid}.txt`);
+  t.after(() => rmSync(shared, { force: true }));
+  writeFileSync(shared, 'mine');
+  linkSync(shared, join(cwd, 'linked.txt'));
+  assert.deepEqual(applyEdits(cwd, [write('linked.txt', 'new')]), []);
+  assert.deepEqual([read('linked.txt'), readFileSync(shared, 'utf8')], ['new', 'mine']);
+  rmSync(join(cwd, 'linked.txt'));
+  // Something else makes a folder where a new file should go, after that name was checked.
+  const late = { path: 'z.txt', action: 'write', get content() { mkdirSync(join(cwd, 'late.txt'), { recursive: true }); writeFileSync(join(cwd, 'late.txt/keep'), 'keep'); return 'z'; } };
+  const r = applyEdits(cwd, [write('value.txt', 'new'), write('deep/er/b.txt'), write('late.txt'), late]);
+  assert.match(r.join(), /late\.txt could not be written/);
+  assert.deepEqual([readdirSync(cwd), read('value.txt'), read('late.txt/keep')], [['late.txt', 'value.txt'], 'old', 'keep']);
+  rmSync(join(cwd, 'late.txt'), { recursive: true });
 
   const change = (find, replace) => applyEdits(cwd, [{ path: 'mixed.txt', action: 'change', changes: [{ find, replace }] }]);
   writeFileSync(join(cwd, 'mixed.txt'), 'a\nb\r\nc\nd\n');
@@ -656,6 +693,8 @@ test('saved settings are read strictly', (t) => {
   const write = (text) => writeFileSync(join(folder, 'preferences.json'), text);
   write('{"platforms":["codex","claude"],"gitPrivacy":"noreply","other":1}');
   assert.deepEqual(readSettings(home), { platforms: ['codex', 'claude'], gitPrivacy: 'noreply', saved: true });
+  write('{"platforms":["codex"]}');
+  assert.equal(readSettings(home).gitPrivacy, 'ask');
   for (const bad of ['{', '{}', '{"platforms":[]}', '{"platforms":["codex"],"gitPrivacy":"maybe"}']) { write(bad); assert.throws(() => readSettings(home), /not valid/); }
 });
 

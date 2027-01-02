@@ -17,8 +17,8 @@ export function readSettings(home = homedir()) {
   let saved;
   try { saved = JSON.parse(text); } catch { /* reported below */ }
   const platforms = saved?.platforms;
-  const gitPrivacy = saved?.gitPrivacy; // older settings have none
-  if (!Array.isArray(platforms) || !platforms.length || platforms.some((p) => !KNOWN.includes(p)) || (gitPrivacy !== undefined && !POLICIES.includes(gitPrivacy))) {
+  const gitPrivacy = saved?.gitPrivacy ?? 'ask'; // older settings have none, and configure.cjs treats that as ask
+  if (!Array.isArray(platforms) || !platforms.length || platforms.some((p) => !KNOWN.includes(p)) || !POLICIES.includes(gitPrivacy)) {
     throw Error(`Your saved settings are not valid, so the run cannot tell which AI tools you allow: ${file}`);
   }
   return { platforms, gitPrivacy, saved: true };

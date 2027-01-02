@@ -1,6 +1,6 @@
 // Antigravity's own sandbox and folder rules let it write anywhere, but its rules against all writing hold.
 // So it only reads, returns its edits, and this script writes them, never outside the given folder.
-import { lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 export const EDITS = {
@@ -19,8 +19,20 @@ export const HOW = `You can only read files here. Do not try to write any. Retur
 Leave "files" empty if nothing should change. Never shorten code with comments such as "rest unchanged".`;
 
 const stat = (p) => lstatSync(p, { throwIfNoEntry: false });
+// The same file can have several names, for example on a Mac, so files are also compared by their number on the disk.
+const idOf = (p) => { const s = lstatSync(p, { throwIfNoEntry: false, bigint: true }); return s?.ino ? `${s.dev}:${s.ino}` : undefined; };
+// Creates a file, and never follows or replaces something that appeared there in the meantime.
+function put(file, data, mode) {
+  try { writeFileSync(file, data, { flag: 'wx' }); } catch (e) {
+    if (e.code !== 'EEXIST') try { rmSync(file, { force: true }); } catch { /* not a file, so not from here */ } // half written, such as on a full disk
+    throw e;
+  }
+  if (mode !== undefined) chmodSync(file, mode);
+}
+const missing = (folder) => (stat(folder) ? [] : [...missing(dirname(folder)), folder]);
 // Windows treats some names as other files: streams (a:b), trailing dots, short names and devices.
-const ODD = /[:*?"<>|\0-\x1f]|[. ]$|^\.git$|^git~\d+$|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
+// A Mac ignores invisible characters, so ".git" could hide behind one.
+const ODD = /[:*?"<>|\0-\x1f]|\p{Default_Ignorable_Code_Point}|[. ]$|^\.git$|^git~\d+$|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/iu;
 
 function target(root, path) {
   const rel = relative(root, resolve(root, path));
@@ -29,10 +41,12 @@ function target(root, path) {
   if (parts.some((p) => ODD.test(p)) || path.split(/[\\/]/).some((p) => /^\.git[. ]*$/i.test(p))) throw Error('has a name that is not allowed');
   // No part may be a link, because it could lead anywhere.
   let at = root;
+  const git = idOf(join(root, '.git'));
   for (const p of parts) {
     at = join(at, p);
     const s = stat(at);
     if (!s) break;
+    if (git && idOf(at) === git) throw Error('has a name that is not allowed');
     if (s.isSymbolicLink()) throw Error('goes through a link');
     if (at !== join(root, rel) && !s.isDirectory()) throw Error('goes through a file as if it were a folder');
   }
@@ -64,14 +78,15 @@ const lf = (t) => t.replaceAll('\r\n', '\n');
 // Checks everything before it writes anything, and puts everything back if a write fails. Returns the problems, or an empty list once all edits are made.
 export function applyEdits(folder, files) {
   const root = realpathSync.native(folder);
-  const problems = [], work = [], seen = new Set();
+  const problems = [], work = [], seen = new Set(), ids = new Set();
   for (const f of files) {
     try {
       const { file, exists } = target(root, f.path);
-      const key = file.toLowerCase();
-      if (seen.has(key)) throw Error('is listed twice');
+      const key = file.normalize('NFC').toLowerCase(), id = idOf(file);
+      if (seen.has(key) || (id && ids.has(id))) throw Error('is listed twice');
       if ([...seen].some((k) => k.startsWith(key + sep) || key.startsWith(k + sep))) throw Error('is used both as a file and as a folder');
       seen.add(key);
+      if (id) ids.add(id);
       if (f.action === 'delete') {
         if (!exists) throw Error('does not exist');
         work.push({ path: f.path, file, exists });
@@ -102,18 +117,21 @@ export function applyEdits(folder, files) {
   const undo = [];
   for (const { path, file, exists, text } of work) {
     try {
+      const old = exists && { bytes: readFileSync(file), mode: stat(file).mode };
       if (exists) {
-        const was = readFileSync(file), { mode } = stat(file);
-        undo.push(() => { if (!stat(file) || !readFileSync(file).equals(was)) writeFileSync(file, was, { mode }); });
+        rmSync(file); // never written in place, because it may share its contents with a file outside (a hard link)
+        undo.push(() => put(file, old.bytes, old.mode));
       } else {
-        const made = mkdirSync(dirname(file), { recursive: true }); // the first folder it had to make
-        undo.push(() => rmSync(made ?? file, { recursive: true, force: true }));
+        for (const folder of missing(dirname(file))) { mkdirSync(folder); undo.push(() => rmdirSync(folder)); }
       }
-      if (text === undefined) rmSync(file);
-      else writeFileSync(file, text);
+      if (text === undefined) continue;
+      put(file, text, old?.mode);
+      undo.push(() => rmSync(file));
     } catch (e) {
-      for (const back of undo.reverse()) back();
-      return [`${path} could not be ${text === undefined ? 'deleted' : 'written'} (${e.code ?? e.message})`];
+      const left = undo.reverse().filter((back) => { try { back(); } catch { return true; } });
+      const what = `${path} could not be ${text === undefined ? 'deleted' : 'written'} (${e.code ?? e.message})`;
+      if (left.length) throw Error(`${what}, and some of the other edits could not be undone`);
+      return [what];
     }
   }
   return [];
