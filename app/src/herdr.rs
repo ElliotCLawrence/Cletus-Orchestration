@@ -156,6 +156,12 @@ pub fn agents(listing: &Value, others: bool, detail: impl Fn(&Value) -> Value) -
     let all: Vec<&Value> = listing["terminals"].as_array().into_iter().flatten().filter(|t| t["agent"].is_string() && t["status"].is_string() && t["state"] == "live").collect();
     let remote = |t: &Value| t["address"].as_str().is_some_and(|a| a.contains('/'));
     let hidden = all.iter().filter(|t| remote(t)).count();
+    let mut spaces = std::collections::BTreeMap::new();
+    let mut note = |t: &Value, more: &Value| {
+        if let (Some(id), Some((name, _))) = (more["space"].as_str(), t["where"].as_str().and_then(|w| w.split_once(" / "))) {
+            spaces.insert(id.to_owned(), name.to_owned());
+        }
+    };
     let shown: Vec<Value> = all.iter().filter(|t| others || !remote(t)).filter_map(|t| {
         let cwd = t["cwd"].as_str().unwrap_or("");
         let mut agent = json!({
@@ -167,6 +173,7 @@ pub fn agents(listing: &Value, others: bool, detail: impl Fn(&Value) -> Value) -
         // Asking another computer about each agent would be slow, so only this one's are looked at closely.
         if !remote(t) {
             let more = detail(t);
+            note(t, &more);
             if more["shell"] == true {
                 return None;
             }
@@ -178,7 +185,12 @@ pub fn agents(listing: &Value, others: bool, detail: impl Fn(&Value) -> Value) -
         }
         Some(agent)
     }).collect();
-    json!({ "state": "ready", "list": shown, "others": hidden, "showingOthers": others })
+    // A space can be open with no agent in it, so the plain terminals count too.
+    for t in listing["terminals"].as_array().into_iter().flatten().filter(|t| t["state"] == "live" && t["where"].as_str().is_some_and(|w| w.contains(" / ")) && !remote(t) && !all.iter().any(|a| a["address"] == t["address"])) {
+        note(t, &detail(t));
+    }
+    let spaces: Vec<Value> = spaces.into_iter().map(|(id, name)| json!({ "id": id, "name": name })).collect();
+    json!({ "state": "ready", "spaces": spaces, "list": shown, "others": hidden, "showingOthers": others })
 }
 
 /// Who started this agent, the model on its command line, and the helpers it reports. The rest of the command line,
@@ -279,7 +291,8 @@ pub fn read(cache: &Path, others: bool, models: &mut Models) -> Value {
         // The kind of agent is only in the list, not in the details.
         let (address, kind, cwd) = (listed["address"].as_str().unwrap_or(""), &listed["agent"], &listed["cwd"]);
         let Some(mut d) = ask(&hc, &["get", address, "--json"]).map(|t| detail(&t)) else { return Value::Null };
-        if d["model"].is_null() {
+        // A plain terminal is only asked for its space.
+        if kind.is_string() && listed["status"].is_string() && d["model"].is_null() {
             let mut known = known.borrow_mut();
             let fresh = known.0.get(address).filter(|(at, _)| at.elapsed() < Duration::from_secs(20)).map(|(_, m)| m.clone());
             let model = fresh.unwrap_or_else(|| {
