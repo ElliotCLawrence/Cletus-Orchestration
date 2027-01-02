@@ -178,6 +178,20 @@ fn the_tray_ignores_older_runs_of_a_project() {
 }
 
 #[test]
+fn a_terminal_whose_agent_quit_is_not_listed() {
+    let t = |address: &str, agent: &str, status: Value| json!({ "address": address, "agent": agent, "cwd": "C:\\git\\shop", "state": "live", "status": status, "where": "shop / 1" });
+    let listing = json!({ "terminals": [t("t1", "claude-code", "working".into()), t("t2", "powershell.exe", Value::Null), t("t3", "claude-code", "done".into()), t("t4", "codex", "working".into())] });
+    let front = |name: &str, pid: u64| herdr::detail(&json!({ "pid": 7, "foreground": { "name": name, "pid": pid } }));
+    let found = herdr::agents(&listing, false, |t| match t["address"].as_str() {
+        Some("t1") => front("claude.exe", 9),
+        Some("t3") => front("powershell.exe", 7),
+        _ => front("powershell.exe", 9), // a tool the agent is running
+    });
+    let left: Vec<&str> = found["list"].as_array().unwrap().iter().filter_map(|a| a["address"].as_str()).collect();
+    assert_eq!(left, ["t1", "t4"]);
+}
+
+#[test]
 fn agents_on_other_computers_stay_hidden_until_asked_for() {
     let listing = json!({ "terminals": [
         { "address": "t1", "agent": "codex", "cwd": "C:\\git\\shop", "state": "live", "status": "working", "where": "shop / 1", "argv": ["secret prompt"] },
@@ -186,6 +200,8 @@ fn agents_on_other_computers_stay_hidden_until_asked_for() {
     let here = herdr::agents(&listing, false, |_| Value::Null);
     assert_eq!(here["list"].as_array().unwrap().len(), 1);
     assert_eq!((&here["list"][0]["folder"], &here["others"]), (&json!("shop"), &json!(1)));
+    assert_eq!(here["list"][0]["space"], "shop");
+    assert_eq!(herdr::detail(&json!({ "labels": { "herdr.space": "sp1" } }))["space"], "sp1");
     assert_eq!(here["list"][0]["path"], "C:\\git\\shop", "two projects can share a name");
     assert!(!here.to_string().contains("private") && !here.to_string().contains("secret"));
     let all = herdr::agents(&listing, true, |t| { assert_eq!(t["address"], "t1", "other computers are not asked for details"); assert!(t["agent"].is_string() && t["cwd"].is_string(), "enough to look up the model"); Value::Null });

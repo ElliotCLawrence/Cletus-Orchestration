@@ -48,7 +48,8 @@ fn data(shared: State<'_, Shared>, others: bool) -> Value {
     // Read first: a platform leaves this list only after its new numbers are in place.
     let checking = shared.refresh.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let usage = shared.usage.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    json!({ "runs": shared.runs.read(), "agents": agents, "usage": usage, "checking": checking })
+    let projects = runs::read_json(&shared.cache.join("cletus-projects.json")).filter(Value::is_array).unwrap_or(json!([]));
+    json!({ "runs": shared.runs.read(), "projects": projects, "agents": agents, "usage": usage, "checking": checking })
 }
 /// The usage thread does the work, so that two looks never run at once.
 #[tauri::command]

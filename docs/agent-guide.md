@@ -2,11 +2,24 @@
 
 This checkout distributes reusable skills for Codex, Claude Code and Antigravity. It can also be an extracted offline package. Use the [README](../README.md) for the client paths, role index and installation details. Read only the instructions relevant to the request. Run the commands below from this checkout.
 
+## What this is
+
+Cletus Orchestration has several AI coding tools work on one project: one builds, a different one reviews, and the user decides.
+
+| Part | What it does | Needs |
+| --- | --- | --- |
+| Efficient | A script works through a list of clear tasks that the user approved. Lower cost | Git, Node.js 24, Codex and Claude Code, both signed in |
+| Heavy | A lead agent runs a team, for work that needs a deep design. Costs a lot more | The same, plus **Herdr** |
+| Companion app | Optional. Shows the runs and agents, and lets the user answer them | [A build](../app/README.md#build). Herdr, to show agents |
+
+**Tell the user about Herdr before setup.** [Herdr](https://herdr.dev/) is a separate program, and this suite does not install it. Say that Heavy does not work without it, that the app needs it to show agents and spaces, and that Efficient works without it. Check whether it is there with `node setup.cjs`, which looks for `hc` and `herdr-app`. If it is missing and the user wants Heavy or the agent view, point them to herdr.dev for the desktop app and [Core](https://herdr.dev/core/), and install it only if they ask.
+
 ## First use
 
 1. For setup, follow [agent-setup](../.agents/skills/agent-setup/SKILL.md). If a client cannot discover a skill yet, read the linked file directly. Use Node.js 24 or later for Efficient, or 18 for everything else. Run `node configure.cjs --show` and `node setup.cjs` for a read-only preview.
 2. For setup use `node setup.cjs --install`. Confirm the first-run wizard choices including Git privacy. Keep existing preferences unless asked to reconfigure. This installs missing skills. Keep existing edits.
 3. Verify with `node sync.cjs --check`. Start fresh client sessions and use the [readiness check](../.agents/skills/agent-setup/references/check.md) for discovery and access checks. Report untested capabilities separately. Never start live workers as a side effect of setup.
+4. Finish by telling the user what is installed, what is still missing (Herdr by name, if it is), and how to begin. They open their own project in a new chat, inside a Herdr terminal for Heavy, and say "Use efficient orchestration to ..." or "Use heavy orchestration to ...".
 
 ## Choosing a workflow
 
