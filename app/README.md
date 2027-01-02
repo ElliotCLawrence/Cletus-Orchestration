@@ -47,4 +47,6 @@ Open this app once first, so that the button can find it. Copy the folder to `~/
 { "id": "cletus", "type": "block", "size": { "px": 36 }, "content": { "mod": "cletus" } }
 ```
 
-Run `herdr-app check ~/.config/herdr-app/mods/cletus` afterwards. Herdr's own layouts are replaced by updates, so use a copy of one (`layout.clone`).
+Run `herdr-app check ~/.config/herdr-app/mods/cletus` afterwards. Herdr's own layouts are replaced by updates, so use a copy of one (`layout.clone`). If Herdr also adds a wide "cletus" panel at the side by itself, delete that block from the layout.
+
+Tried on Windows only. On macOS it uses `open`, and on Linux `setsid`.
