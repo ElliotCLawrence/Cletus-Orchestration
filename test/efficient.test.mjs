@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { addRequest } from '../.agents/skills/cletus-orchestration-efficient/scripts/requests.mjs';
+import { readSettings } from '../.agents/skills/cletus-orchestration-efficient/scripts/settings.mjs';
 import { loadQueue, runQueue } from '../.agents/skills/cletus-orchestration-efficient/scripts/run.mjs';
 import { activity, agyWindows, claudeText, claudeWindows, codexWindows } from '../.agents/skills/cletus-orchestration-efficient/scripts/usage.mjs';
 
@@ -34,7 +35,7 @@ else if (host === 'codex') {
 const GOOD = { files: { 'value.txt': 'good' } };
 const CALM = [{ name: 'five_hour', used: 10, resetsAt: null }];
 
-function setup(t, { tasks = [{ id: 'one' }], script = {}, queue = {}, usage, model, hosts = ['codex', 'claude'] } = {}) {
+function setup(t, { tasks = [{ id: 'one' }], script = {}, queue = {}, usage, model, hosts = ['codex', 'claude'], settings = { platforms: ['codex', 'claude', 'agy'], gitPrivacy: 'ask' } } = {}) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'autopilot-')));
   t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
   const repo = join(root, 'repo');
@@ -57,7 +58,7 @@ function setup(t, { tasks = [{ id: 'one' }], script = {}, queue = {}, usage, mod
   const clock = { t: 1_800_000_000_000, sleeps: [] };
   const deps = {
     bins: Object.fromEntries(hosts.map((h) => [h, [process.execPath, join(root, 'fake.cjs'), root, h]])),
-    model,
+    model, settings,
     usage: async (h) => (usage ? usage(h, clock) : CALM),
     now: () => (clock.t += 1), sleep: async (until) => { clock.sleeps.push(until); clock.t = until; }, log: () => {},
   };
@@ -486,6 +487,53 @@ test('design review uses Codex read-only', async (t) => {
   const s = setup(t, { script: { 'codex-review': [{ blockers: ['no backup'] }] } });
   assert.equal((await s.run({ design: join(s.root, 'brief.md') })).code, 2);
   assert.ok(s.calls()[0].args.includes('read-only'));
+});
+
+test('a tool turned off in setup gets no work', async (t) => {
+  const near = (h, clock) => (h === 'claude' ? [{ name: 'weekly', used: 95, resetsAt: clock.t + 5 * 86_400_000 }] : CALM);
+  const all = { hosts: ['codex', 'claude', 'agy'], usage: near, script: { 'codex-build': [GOOD], 'agy-review': [{}] } };
+  const on = setup(t, all);
+  assert.equal((await on.run()).code, 0);
+  assert.ok(on.calls().some((c) => c.host === 'agy'), 'the backup reviewer is used when it is allowed');
+  const off = setup(t, { ...all, settings: { platforms: ['codex', 'claude'], gitPrivacy: 'ask' } });
+  assert.equal((await off.run()).code, 3, 'it pauses instead of using the tool');
+  assert.ok(!off.calls().some((c) => c.host === 'agy'));
+  const asked = setup(t, { ...all, queue: { reviewers: ['claude', 'agy'] }, settings: { platforms: ['codex', 'claude'], gitPrivacy: 'ask' } });
+  await assert.rejects(asked.run(), /settings turn it off/);
+  const one = setup(t, { settings: { platforms: ['claude', 'agy'], gitPrivacy: 'ask' } });
+  await assert.rejects(one.run(), /needs both Codex and Claude Code.*turn off Codex/);
+  assert.equal(asked.calls().length + one.calls().length, 0);
+});
+
+test('a private email choice stops the run before any commit', async (t) => {
+  const run = async (gitPrivacy, email, local) => {
+    const s = setup(t, { script: { 'codex-build': [GOOD], 'claude-review': [{}] }, settings: { platforms: ['codex', 'claude'], gitPrivacy } });
+    s.git('config', 'user.email', email);
+    if (local) s.git('config', 'herdr.emailPolicy', local);
+    const { code, status } = await s.run();
+    return { code, reason: status.reason, calls: s.calls().length };
+  };
+  const real = 'me@example.invalid', hidden = '1+x@users.noreply.github.com';
+  for (const args of [['noreply', real], ['ask', real, 'noreply'], ['existing', real, 'noreply']]) {
+    const r = await run(...args);
+    assert.equal(r.code, 2);
+    assert.match(r.reason, /keep your email private/);
+    assert.ok(!r.reason.includes(real));
+    assert.equal(r.calls, 0);
+  }
+  for (const args of [['noreply', hidden], ['existing', real], ['ask', real]]) assert.equal((await run(...args)).code, 0, args.join());
+});
+
+test('saved settings are read strictly', (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'settings-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  assert.deepEqual(readSettings(home), { platforms: ['codex', 'claude', 'agy'], gitPrivacy: 'ask' });
+  const folder = join(home, '.config', 'herdr-orchestration');
+  mkdirSync(folder, { recursive: true });
+  const write = (text) => writeFileSync(join(folder, 'preferences.json'), text);
+  write('{"platforms":["codex","claude"],"gitPrivacy":"noreply","other":1}');
+  assert.deepEqual(readSettings(home), { platforms: ['codex', 'claude'], gitPrivacy: 'noreply' });
+  for (const bad of ['{', '{}', '{"platforms":[]}', '{"platforms":["codex"],"gitPrivacy":"maybe"}']) { write(bad); assert.throws(() => readSettings(home), /not valid/); }
 });
 
 test('bad queues are refused', (t) => {

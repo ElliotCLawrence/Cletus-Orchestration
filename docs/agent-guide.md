@@ -1,6 +1,6 @@
 # Working in Cletus Orchestration
 
-This checkout distributes reusable skills for Codex, Claude Code and Antigravity. It can also be an extracted offline package. Use the [README](../README.md) for the client paths, role index and installation details. Read only the instructions relevant to the request. Run the commands below from this checkout.
+This checkout distributes reusable skills for Codex, Claude Code and Antigravity. It can also be an extracted offline package. The [README](../README.md) introduces it to people. The [reference](reference.md) has the skill list, roles and the folders each client reads. Read only the instructions relevant to the request. Run the commands below from this checkout.
 
 ## What this is
 
@@ -8,16 +8,22 @@ Cletus Orchestration has several AI coding tools work on one project: one builds
 
 | Part | What it does | Needs |
 | --- | --- | --- |
-| Efficient | A script works through a list of clear tasks that the user approved. Lower cost | Git, Node.js 24, Codex and Claude Code, both signed in |
-| Heavy | A lead agent runs a team, for work that needs a deep design. Costs a lot more | The same, plus **Herdr** |
+| Efficient | A script works through a list of clear tasks that the user approved. Lower cost | Git, Node.js 24, and both Codex and Claude Code, signed in |
+| Heavy | A lead agent runs a team, for work that needs a deep design. Costs a lot more | Git, Node.js 18, **Herdr**, and at least one AI tool, signed in. Two or more let a different one review |
 | Companion app | Optional. Shows the runs and agents, and lets the user answer them | [A build](../app/README.md#build). Herdr, to show agents |
 
-**Tell the user about Herdr before setup.** [Herdr](https://herdr.dev/) is a separate program, and this suite does not install it. Say that Heavy does not work without it, that the app needs it to show agents and spaces, and that Efficient works without it. Check whether it is there with `node setup.cjs`, which looks for `hc` and `herdr-app`. If it is missing and the user wants Heavy or the agent view, point them to herdr.dev for the desktop app and [Core](https://herdr.dev/core/), and install it only if they ask.
+**Tell the user about Herdr before setup.** [Herdr](https://herdr.dev/) is a separate program, and this suite does not install it. Say that Heavy does not work without it, that the app needs it to show agents and spaces, and that Efficient works without it. `node setup.cjs` says whether it was found. If it is missing and the user wants Heavy or the agent view, point them to the desktop app at herdr.dev, whose installer also adds Herdr Core. Install it only if they ask.
+
+Antigravity is an optional third AI tool: an extra reviewer in Efficient, and a full team member in Heavy. On Windows, Efficient needs Codex and Claude Code as `.exe` programs, not the `.cmd` wrappers that npm installs.
 
 ## First use
 
-1. For setup, follow [agent-setup](../.agents/skills/agent-setup/SKILL.md). If a client cannot discover a skill yet, read the linked file directly. Use Node.js 24 or later for Efficient, or 18 for everything else. Run `node configure.cjs --show` and `node setup.cjs` for a read-only preview.
-2. For setup use `node setup.cjs --install`. Confirm the first-run wizard choices including Git privacy. Keep existing preferences unless asked to reconfigure. This installs missing skills. Keep existing edits.
+1. Run `node setup.cjs`. It changes nothing, and ends with what each flow still needs. For a repair or an unusual computer, follow [agent-setup](../.agents/skills/agent-setup/SKILL.md), reading the file directly if your client cannot find the skill yet.
+2. Install the skills once the user agrees. The first install asks questions, which an agent's shell usually cannot answer. Choose one way:
+   - **The user runs it** in their own terminal: `node setup.cjs --install`. It asks which AI tools to allow, how to treat their email, and whether to use the recommended settings.
+   - **You run it.** Ask the user which AI tools may read their projects, and whether commits should use their private GitHub address (`noreply`), their real one (`existing`) or ask each time (`ask`). Then run `node configure.cjs --recommended codex,claude noreply` with their answers, and `node setup.cjs --install`. Never pick these for them.
+
+   Saved settings and edited skills are kept.
 3. Verify with `node sync.cjs --check`. Start fresh client sessions and use the [readiness check](../.agents/skills/agent-setup/references/check.md) for discovery and access checks. Report untested capabilities separately. Never start live workers as a side effect of setup.
 4. Finish by telling the user what is installed, what is still missing (Herdr by name, if it is), and how to begin. They open their own project in a new chat, inside a Herdr terminal for Heavy, and say "Use efficient orchestration to ..." or "Use heavy orchestration to ...".
 

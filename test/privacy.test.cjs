@@ -39,7 +39,7 @@ function repo(t){
 test('first install cancels or saves selected platforms and email policy, existing config stays unchanged',t=>{
   const {launch,home}=fixture(t);
   const install=input=>launch(process.execPath,[path.resolve(__dirname,'../setup.cjs'),'--install'],{},input);
-  const answers='claude\nask\npair\nadaptive\nall\nindependent\ntabs\n1\n30\n20\n10\nautomatic\nask\nmilestones\nexisting\n';
+  const answers='claude\nexisting\nno\nask\npair\nadaptive\nall\nindependent\ntabs\n1\n30\n20\n10\nautomatic\nask\nmilestones\n';
   assert.equal(install('').status,2);
   assert.equal(install(answers+'no\n').status,1);
   assert.deepEqual(fs.readdirSync(home),[]);

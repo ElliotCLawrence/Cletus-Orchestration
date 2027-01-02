@@ -10,6 +10,7 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { listRequests, removeRequest } from './requests.mjs';
 import { register } from './hello.mjs';
+import { readSettings } from './settings.mjs';
 import { activity, claudeWindows, defaultModel, events, killTree, program, readUsage, shell } from './usage.mjs';
 import { showView } from './view.mjs';
 
@@ -84,13 +85,26 @@ export function loadQueue(file) {
   return {
     maxReviewFixes: 2, maxTestFixes: 3, maxWaitHours: 6, sandbox: 'codex', env: {}, models: {}, checklist: '', ...q,
     pauseAt: { codex: 80, claude: 80, agy: 80, ...q.pauseAt },
-    repo: resolve(dir, q.repo), dir, builders, reviewers, tasks, tests: q.tests.map(command), proof: (q.proof ?? []).map(command),
+    repo: resolve(dir, q.repo), dir, builders, reviewers, choseAgy: Boolean(q.reviewers?.includes('agy')), tasks, tests: q.tests.map(command), proof: (q.proof ?? []).map(command),
   };
 }
 
-// deps replaces the outside world in tests: bins, usage, sleep, now, log.
+// The tools the user turned off in setup get no work, and so see none of the project.
+function onlyAllowed(q, platforms, chosen) {
+  const off = (h) => !platforms.includes(h);
+  const names = { codex: 'Codex', claude: 'Claude Code' };
+  const missing = HOSTS.filter(off).map((h) => names[h]);
+  if (missing.length) throw new Halt(`Efficient needs both Codex and Claude Code, but your settings turn off ${missing.join(' and ')}. To change that, run node configure.cjs in the Cletus checkout`);
+  if (!off('agy')) return;
+  if (chosen) throw new Halt('This queue asks Antigravity to review, but your settings turn it off. Take "agy" out of "reviewers", or run node configure.cjs in the Cletus checkout');
+  q.reviewers = q.reviewers.filter((r) => r !== 'agy');
+}
+
+// deps replaces the outside world in tests: settings, bins, usage, sleep, now, log.
 export async function runQueue(file, { mode = 'run', retry, design, deps = {} } = {}) {
   const q = loadQueue(file);
+  const settings = deps.settings ?? readSettings();
+  onlyAllowed(q, settings.platforms, q.choseAgy);
   const bins = deps.bins ?? Object.fromEntries(HOSTS.map((h) => [h, [program(h)]]));
   if (!deps.bins && q.reviewers.includes('agy')) try { bins.agy = [program('agy')]; } catch { /* not installed */ }
   if (!bins.agy) q.reviewers = q.reviewers.filter((r) => r !== 'agy');
@@ -743,7 +757,16 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
     if (await git(q.repo, 'rev-parse', '--show-toplevel').then((p) => resolve(p).toLowerCase()) !== q.repo.toLowerCase()) throw new Halt('"repo" must be the top folder of a Git repository');
     const email = await git(q.repo, 'config', '--default', '', '--get', 'user.email');
     if (!email) throw new Halt('Git has no email set for commits');
-    if (!/@users\.noreply\.github\.com$/.test(email)) log('note', { detail: 'Commits will use your real Git email address' });
+    // What Git will really write, which environment variables can change.
+    const real = [];
+    for (const role of ['AUTHOR', 'COMMITTER']) {
+      const used = (await git(q.repo, 'var', `GIT_${role}_IDENT`)).match(/<([^<>]*)> \d+ [-+]\d+$/)?.[1] ?? '';
+      if (!/^(\d+\+)?[a-z0-9-]+@users\.noreply\.github\.com$/i.test(used)) real.push(role);
+    }
+    const local = await git(q.repo, 'config', '--local', '--default', '', '--get', 'herdr.emailPolicy');
+    const policy = local === 'noreply' || (settings.gitPrivacy === 'ask' && local === 'existing') ? local : settings.gitPrivacy;
+    if (real.length && policy === 'noreply') throw new Halt('You chose to keep your email private, but Git would put a different address than your GitHub noreply one in these commits. Set user.email in this project to the noreply address from https://github.com/settings/emails, or change the choice with node configure.cjs --privacy in the Cletus checkout');
+    if (real.length && policy === 'ask') log('note', { detail: 'Commits will use your real Git email address' });
     const fresh = !await has(`refs/heads/${branch}`);
     await clearLocks();
     await queueBranchIsFree();

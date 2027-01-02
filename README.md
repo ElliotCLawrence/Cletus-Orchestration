@@ -74,14 +74,20 @@ The app is optional. Without it, Efficient runs open the same page in your brows
 
 ## Get started
 
-You need Git, [Node.js 24](https://nodejs.org/), and Codex and Claude Code, both signed in. Heavy also needs [Herdr](https://herdr.dev/). It can run with one AI tool, but then no different AI can review the work.
+Install these first. Setup does not install them for you.
+
+- **For Efficient:** Git, [Node.js 24](https://nodejs.org/), [Codex](https://developers.openai.com/codex/cli/) and [Claude Code](https://code.claude.com/docs/en/setup). Sign in to both. On Windows, use their own installers, because Efficient cannot start the versions npm installs.
+- **For Heavy:** Git, Node.js and [Herdr](https://herdr.dev/), a separate program that the AI agents run in. Heavy can work with one AI tool, but then no different AI can review the work.
+- **Optional:** Antigravity as an extra reviewer, and GitHub CLI for pull requests.
 
 ```sh
 git clone https://github.com/ElliotCLawrence/Cletus-Orchestration-Suite.git
 cd Cletus-Orchestration-Suite
-node setup.cjs           # Shows what is missing. Changes nothing.
-node setup.cjs --install # Asks a few questions, then installs the skills.
+node setup.cjs           # Shows what each flow still needs. Changes nothing.
+node setup.cjs --install # Asks three questions and to save, then installs the skills.
 ```
+
+The questions are which AI tools may read your projects, how to treat your email in commits, and whether to use the recommended settings. Run it in your own terminal so that you can answer.
 
 Then open your project in a new chat and ask in your own words:
 

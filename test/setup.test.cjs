@@ -10,7 +10,7 @@ function envForTest(t) {
   const home = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'new workstation '));
   t.after(()=>fs.rmSync(home,{recursive:true,force:true}));
   const env = {...process.env, HOME:home, USERPROFILE:home, HC_TERMINAL_ID:'', HERDR_ENV:''};
-  const run = (...args) => spawnSync(process.execPath,args,{cwd:path.join(__dirname,'..'),env,input:args.includes('--install')?'codex,claude,agy\n'+ '\n'.repeat(14)+'yes\n':'',encoding:'utf8'});
+  const run = (...args) => spawnSync(process.execPath,args,{cwd:path.join(__dirname,'..'),env,input:args.includes('--install')?'codex,claude,agy\n\n\n\n':'',encoding:'utf8'});
   assert.equal(run('-p','require("os").homedir()').stdout.trim(),home);
   return {home,run};
 }
@@ -42,6 +42,47 @@ test('preview, fresh install and re-run from a home with spaces',t=>{
   fs.writeFileSync(target,'custom');
   assert.equal(run('setup.cjs','--install').status,2);
   assert.equal(fs.readFileSync(target,'utf8'),'custom');
+});
+
+test('an agent can save the recommended settings once, without questions',t=>{
+  const {home,run}=envForTest(t);
+  const prefs=require('../.agents/skills/cletus-orchestration-heavy/scripts/preferences.cjs');
+  assert.equal(run('configure.cjs','--recommended').status,2);
+  assert.equal(run('configure.cjs','--recommended','codex,claude','maybe').status,2);
+  assert.equal(run('configure.cjs','--recommended','codex,other','ask').status,2);
+  assert.deepEqual(fs.readdirSync(home),[]);
+  const r=run('configure.cjs','--recommended','codex,claude','noreply');
+  assert.equal(r.status,0,r.stderr);
+  const saved=prefs.read(home);
+  assert.deepEqual([saved.platforms,saved.gitPrivacy,saved.maxWorkers],[['codex','claude'],'noreply',prefs.defaults.maxWorkers]);
+  const again=run('configure.cjs','--recommended','agy','ask');
+  assert.equal(again.status,2);
+  assert.match(again.stderr,/nothing was changed/);
+  assert.deepEqual(prefs.read(home),saved);
+  const install=spawnSync(process.execPath,['setup.cjs','--install'],{cwd:path.join(__dirname,'..'),input:'',encoding:'utf8',env:{...process.env,HOME:home,USERPROFILE:home}});
+  assert.equal(install.status,0,install.stderr);
+  assert(!fs.existsSync(path.join(home,'.gemini')));
+});
+
+test('setup sorts what is missing by flow and spots npm wrappers',t=>{
+  const {home}=envForTest(t);
+  const bin=path.join(home,'bin');
+  fs.mkdirSync(bin);
+  const win=process.platform==='win32';
+  const put=(name,ext='')=>fs.writeFileSync(path.join(bin,name+ext),'',{mode:0o755});
+  const preview=()=>spawnSync(process.execPath,['setup.cjs'],{cwd:path.join(__dirname,'..'),encoding:'utf8',
+    env:{...Object.fromEntries(Object.entries(process.env).filter(([k])=>k.toUpperCase()!=='PATH')),PATH:bin,HOME:home,USERPROFILE:home}}).stdout;
+  const lineOf=(text,start)=>text.split('\n').find(l=>l.startsWith(start))||'';
+  let out=preview();
+  assert.match(lineOf(out,'Efficient:'),/Git; Codex; Claude Code/);
+  assert.doesNotMatch(lineOf(out,'Efficient:'),/Herdr|Antigravity|GitHub/);
+  assert.match(lineOf(out,'Heavy:'),/Herdr, from https:\/\/herdr\.dev/);
+  assert.match(lineOf(out,'Optional, not found:'),/Antigravity.*GitHub CLI/);
+  for(const n of ['git','claude','hc']) put(n,win?'.exe':'');
+  put('codex',win?'.cmd':'');
+  out=preview();
+  assert.match(lineOf(out,'Heavy:'),/were found/);
+  assert.match(lineOf(out,'Efficient:'),win?/Codex as an \.exe/:/were found/);
 });
 
 test('setup restricts the diagnostic checklist to selected clients',t=>{
