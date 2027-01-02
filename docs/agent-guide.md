@@ -4,24 +4,24 @@ This checkout distributes reusable skills for Codex, Claude Code and Antigravity
 
 ## What this is
 
-Cletus Orchestration has several AI coding tools work on one project: one builds, a different one reviews, and the user decides.
+Cletus Orchestration has several AI coding tools work on one project: one builds, another reviews, and the user decides. Both flows work with any one, two or all three of Codex, Claude Code and Antigravity. With only one, a fresh session of it reviews. That is weaker than a different AI, so say so.
 
 | Part | What it does | Needs |
 | --- | --- | --- |
-| Efficient | A script works through a list of clear tasks that the user approved. Lower cost | Git, Node.js 24, and both Codex and Claude Code, signed in |
-| Heavy | A lead agent runs a team, for work that needs a deep design. Costs a lot more | Git, Node.js 18, **Herdr**, and at least one AI tool, signed in. Two or more let a different one review |
+| Efficient | A script works through a list of clear tasks that the user approved. Lower cost | Git, Node.js 24, and at least one AI tool, signed in. Also the Codex CLI for its test sandbox, even if Codex gets no work |
+| Heavy | A lead agent runs a team, for work that needs a deep design. Costs a lot more | Git, Node.js 18, **Herdr**, and at least one AI tool, signed in |
 | Companion app | Optional. Shows the runs and agents, and lets the user answer them | [A build](../app/README.md#build). Herdr, to show agents |
 
 **Tell the user about Herdr before setup.** [Herdr](https://herdr.dev/) is a separate program, and this suite does not install it. Say that Heavy does not work without it, that the app needs it to show agents and spaces, and that Efficient works without it. `node setup.cjs` says whether it was found. If it is missing and the user wants Heavy or the agent view, point them to the desktop app at herdr.dev, whose installer also adds Herdr Core. Install it only if they ask.
 
-Antigravity is an optional third AI tool: an extra reviewer in Efficient, and a full team member in Heavy. On Windows, Efficient needs Codex and Claude Code as `.exe` programs, not the `.cmd` wrappers that npm installs.
+On Windows, Efficient needs each AI tool as an `.exe` program, not the `.cmd` wrappers that npm installs.
 
 ## First use
 
 1. If `node` is missing, start with the [bootstrap steps](../.agents/skills/agent-setup/references/bootstrap.md). Run `node setup.cjs`. It changes nothing, and ends with what each flow still needs. For a repair or an unusual computer, follow [agent-setup](../.agents/skills/agent-setup/SKILL.md), reading the file directly if your client cannot find the skill yet.
 2. Install the skills once the user agrees. The first install asks questions, which an agent's shell usually cannot answer. Choose one way:
    - **The user runs it** in their own terminal: `node setup.cjs --install`. It asks which AI tools to allow, how to treat their email, and whether to use the recommended settings.
-   - **You run it.** Ask the user which AI tools may read their projects, and whether commits should use their private GitHub address (`noreply`), their real one (`existing`) or ask each time (`ask`). Then run `node configure.cjs --recommended codex,claude noreply` with their answers, and `node setup.cjs --install`. The tool names are `codex`, `claude` and `agy` (Antigravity). Both commands write to the home folder, so a sandboxed agent needs approval. Never pick the answers for them.
+   - **You run it.** Ask the user which AI tools may read their projects, and whether commits should use their private GitHub address (`noreply`), their real one (`existing`) or ask each time (`ask`). Then run `node configure.cjs --recommended codex,claude noreply` with their answers, and `node setup.cjs --install`. List any one, two or three tools. Their names are `codex`, `claude` and `agy` (Antigravity). Both commands write to the home folder, so a sandboxed agent needs approval. Never pick the answers for them.
 
    Saved settings and edited skills are kept.
 3. Verify with `node sync.cjs --check`. Start fresh client sessions and use the [readiness check](../.agents/skills/agent-setup/references/check.md) for discovery and access checks. Report untested capabilities separately. Never start live workers as a side effect of setup.

@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { listRequests, removeRequest } from './requests.mjs';
+import { applyEdits, EDITS, HOW } from './edits.mjs';
 import { register } from './hello.mjs';
 import { readSettings } from './settings.mjs';
 import { activity, claudeWindows, defaultModel, events, killTree, program, readUsage, shell } from './usage.mjs';
@@ -17,11 +18,14 @@ import { showView } from './view.mjs';
 class Park extends Error { constructor(message, kind = 'decision') { super(message); this.kind = kind; } } // this task needs the user
 class Halt extends Error { constructor(message, code = 2) { super(message); this.code = code; } } // the whole run stops
 
-const HOSTS = ['codex', 'claude'];
-const REVIEW_HOSTS = [...HOSTS, 'agy']; // Gemini, through Antigravity: only reviews, and only if installed
+const HOSTS = ['codex', 'claude', 'agy'];
+const NAMES = { codex: 'Codex', claude: 'Claude Code', agy: 'Antigravity' };
 // Easier work starts on a cheaper builder and moves to the usual one if that does not work out.
-const EASY = { codex: () => 'gpt-6.2-sol', claude: (risk) => (risk === 'low' ? 'sonnet' : undefined) };
+const EASY = { codex: () => 'gpt-6.2-sol', claude: (risk) => (risk === 'low' ? 'sonnet' : undefined), agy: () => undefined };
+// What the queue's "models" calls each role.
+const MODEL_KEYS = { codex: { build: 'codex', easy: 'easyCodex', test: 'testCodex', review: 'reviewCodex' }, claude: { build: 'claude', easy: 'easyClaude', test: 'testClaude', review: 'reviewClaude' }, agy: { build: 'gemini', easy: 'easyGemini', test: 'testGemini', review: 'reviewGemini' } };
 const NO_MODEL = /model\b.{0,80}(not (found|supported|available|exist)|does not exist|unsupported|unknown|invalid|no access)|(unsupported|unknown|invalid) model/i;
+const SAME = 'The same AI tool builds and reviews this queue. Each review is a fresh session that did not see the work being done, but it can share the blind spots of the builder.';
 const LIMIT_TEXT = /usage limit|rate.?limit|quota (exceeded|reached)|too many requests/i;
 const LOCKFILES = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|Cargo\.lock|poetry\.lock|uv\.lock|go\.sum)$/;
 const VERDICT = {
@@ -65,50 +69,60 @@ export function loadQueue(file) {
     ids.add(t.id);
     if (!t.title || !t.brief) bad(`"${t.id}" needs a title and a brief`);
     if (!['low', 'normal', 'high', undefined].includes(t.risk)) bad(`"${t.id}" has an unknown risk`);
-    if (t.risk === 'high' && !(q.builders ?? HOSTS).includes('codex')) bad(`"${t.id}" is high risk, which needs Codex as a builder and Claude as the reviewer`);
     if (t.testsFirst && !q.proof?.length) bad(`"${t.id}" has "testsFirst", which needs "proof" to say how to run the tests`);
     return { risk: 'normal', after: [], ...t, briefText: readFileSync(resolve(dir, t.brief), 'utf8') };
   });
-  const builders = q.builders ?? ['codex', 'claude'];
-  const reviewers = q.reviewers ?? ['claude', 'codex', 'agy'];
-  if (builders.includes('agy')) bad('Antigravity can review but not build: its sandbox did not keep it inside the project folder');
-  for (const h of [...builders, ...reviewers]) {
-    if (!REVIEW_HOSTS.includes(h)) bad(`unknown platform "${h}"`);
+  for (const key of ['builders', 'reviewers']) {
+    if (q[key] !== undefined && (!Array.isArray(q[key]) || !q[key].length)) bad(`"${key}" needs at least one platform`);
+    for (const h of q[key] ?? []) if (!HOSTS.includes(h)) bad(`unknown platform "${h}"`);
   }
-  for (const [h, n] of Object.entries(q.pauseAt ?? {})) if (!REVIEW_HOSTS.includes(h) || !(n > 0 && n <= 100)) bad('"pauseAt" needs codex or claude with a percentage from 1 to 100');
+  for (const [h, n] of Object.entries(q.pauseAt ?? {})) if (!HOSTS.includes(h) || !(n > 0 && n <= 100)) bad('"pauseAt" needs codex, claude or agy with a percentage from 1 to 100');
   for (const c of [...q.tests, ...(q.proof ?? [])].map(command)) {
     if (!c.run) bad('every test command needs "run"');
     // cmd.exe, Node and the sandbox disagree about nested quotes.
     if (process.platform === 'win32' && c.run.includes('"')) bad(`put this command in a package script, because it contains double quotes: ${c.run}`);
   }
-  if (!builders.some((b) => reviewers.some((r) => r !== b))) bad('the reviewer must be a different platform from the builder');
   return {
     maxReviewFixes: 2, maxTestFixes: 3, maxWaitHours: 6, sandbox: 'codex', env: {}, models: {}, checklist: '', ...q,
     pauseAt: { codex: 80, claude: 80, agy: 80, ...q.pauseAt },
-    repo: resolve(dir, q.repo), dir, builders, reviewers, choseAgy: Boolean(q.reviewers?.includes('agy')), tasks, tests: q.tests.map(command), proof: (q.proof ?? []).map(command),
+    repo: resolve(dir, q.repo), dir, chosen: { builders: q.builders, reviewers: q.reviewers }, tasks, tests: q.tests.map(command), proof: (q.proof ?? []).map(command),
   };
 }
 
-// The tools the user turned off in setup get no work, and so see none of the project.
-function onlyAllowed(q, platforms, chosen) {
-  const off = (h) => !platforms.includes(h);
-  const names = { codex: 'Codex', claude: 'Claude Code' };
-  const missing = HOSTS.filter(off).map((h) => names[h]);
-  if (missing.length) throw new Halt(`Efficient needs both Codex and Claude Code, but your settings turn off ${missing.join(' and ')}. To change that, run node configure.cjs in the Cletus checkout`);
-  if (!off('agy')) return;
-  if (chosen) throw new Halt('This queue asks Antigravity to review, but your settings turn it off. Take "agy" out of "reviewers", or run node configure.cjs in the Cletus checkout');
-  q.reviewers = q.reviewers.filter((r) => r !== 'agy');
+// Chooses who works, from the tools the user allows and has. A different tool reviews whenever there is one.
+// Turned-off tools get no work, and so see none of the project.
+function pickTeam(q, platforms, installed) {
+  for (const h of [...q.chosen.builders ?? [], ...q.chosen.reviewers ?? []]) {
+    if (!platforms.includes(h)) throw new Halt(`This queue asks for ${NAMES[h]}, but your settings turn it off. Take "${h}" out of the queue, or run node configure.cjs in the Cletus checkout`);
+  }
+  const team = HOSTS.filter((h) => platforms.includes(h) && installed.includes(h));
+  if (!team.length) throw new Halt(`None of the AI tools you allow was found on PATH: ${platforms.map((h) => NAMES[h]).join(', ')}`);
+  const here = (list) => list.filter((h) => team.includes(h));
+  // Antigravity returns its edits instead of making them, so it builds only when asked to or when it is the only tool.
+  const builders = here(q.chosen.builders ?? (team.length > 1 ? ['codex', 'claude'] : team));
+  const reviewers = here(q.chosen.reviewers ?? ['claude', 'codex', 'agy']);
+  for (const [what, list] of [['build', builders], ['review', reviewers]]) if (!list.length) throw new Halt(`None of the tools this queue chose to ${what} was found on PATH`);
+  const others = (b) => reviewers.filter((r) => r !== b);
+  const paired = builders.filter((b) => others(b).length);
+  const alone = !paired.length;
+  const risky = builders.includes('codex') && reviewers.includes('claude');
+  return {
+    team, alone,
+    builders: (task) => (alone ? builders : task.risk === 'high' && risky ? ['codex'] : paired),
+    reviewers: (task, b) => (alone ? [b] : task.risk === 'high' && risky ? ['claude'] : others(b)),
+    // Prefers another tool than the builder's. Only risky work waits for one.
+    testers: (task, b) => { const rest = ['claude', 'codex', 'agy'].filter((h) => h !== b && (builders.includes(h) || reviewers.includes(h))); return !rest.length ? [b] : task.risk !== 'high' ? [...rest, b] : risky && b === 'codex' ? ['claude'] : rest; },
+  };
 }
 
 // deps replaces the outside world in tests: settings, bins, usage, sleep, now, log.
 export async function runQueue(file, { mode = 'run', retry, design, deps = {} } = {}) {
   const q = loadQueue(file);
   const settings = deps.settings ?? readSettings();
-  onlyAllowed(q, settings.platforms, q.choseAgy);
-  const bins = deps.bins ?? Object.fromEntries(HOSTS.map((h) => [h, [program(h)]]));
-  if (!deps.bins && q.reviewers.includes('agy')) try { bins.agy = [program('agy')]; } catch { /* not installed */ }
-  if (!bins.agy) q.reviewers = q.reviewers.filter((r) => r !== 'agy');
-  if (!q.builders.some((b) => q.reviewers.some((r) => r !== b))) throw new Halt('Antigravity is the only reviewer in this queue, and it is not installed');
+  const bins = deps.bins ?? Object.fromEntries(HOSTS.flatMap((h) => { try { return [[h, [program(h)]]]; } catch { return []; } }));
+  const people = pickTeam(q, settings.platforms, Object.keys(bins));
+  // Codex's sandbox runs the tests on this computer without a model, so it is used even if Codex gets no work.
+  if (q.sandbox !== 'none' && !bins.codex) throw new Halt('The tests run in the sandbox that comes with Codex, and Codex was not found on PATH. Install the Codex CLI, which then only runs the sandbox if it is turned off in your settings. Or, if the user accepts that tests run without a sandbox and can change files anywhere, set "sandbox": "none" in the queue');
   const gitProgram = program('git');
   const now = deps.now ?? Date.now;
   const print = deps.log ?? console.log;
@@ -327,21 +341,30 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
       return { ok: true, value: { text: existsSync(last) ? readFileSync(last, 'utf8').trim() : '', usage: done.usage } };
     }
     if (host === 'agy') {
-      if (edit) throw new Halt('Antigravity cannot build');
       // Its plan mode and sandbox flag still allowed writes elsewhere, but these rules were enforced, also for its subagents.
       // It starts in an empty folder so that it loads no hooks or settings from the project.
       const settings = { permissions: { allow: [`read_file(${cwd})`], deny: ['write_file(*)', 'command(*)', 'mcp(*)', 'execute_url(*)', 'read_url(*)'] } };
       const empty = mkdtempSync(join(tmpdir(), 'autopilot-review-'));
-      try {
-        const r = await exec(cmd, [...pre, '-p=', '--mode', 'accept-edits', '--sandbox', '--disable-slash-commands', '--settings', JSON.stringify(settings), '--json-schema', JSON.stringify(VERDICT),
+      const before = await git(cwd, 'status', '--porcelain');
+      const total = {};
+      let problems = [];
+      // Edits that do not fit are sent back. Nothing is written until all of them do.
+      try { for (let n = 0; n < (edit ? 3 : 1); n++) {
+        const r = await exec(cmd, [...pre, '-p=', '--mode', 'accept-edits', '--sandbox', '--disable-slash-commands', '--settings', JSON.stringify(settings), '--json-schema', JSON.stringify(edit ? EDITS : VERDICT),
           '--input-format', 'stream-json', '--output-format', 'stream-json', ...(model ? ['--model', model] : [])],
-        { cwd: empty, input: JSON.stringify({ event: 'user', message: { role: 'user', content: `The project is in ${cwd}. Use full paths to read its files.\n\n${prompt}` } }) + '\n', minutes: 60, onEvent });
-        writeFileSync(join(folder, `${name}.jsonl`), r.stdout + r.stderr);
+        { cwd: empty, input: JSON.stringify({ event: 'user', message: { role: 'user', content: `The project is in ${cwd}. Use full paths to read its files.\n\n${edit ? `${HOW}\n\n` : ''}${prompt}${problems.length ? `\n\nYou already returned edits for this, but none were made, because of these problems. Return all of them again, corrected:\n${problems.join('\n')}` : ''}` } }) + '\n', minutes: 60, onEvent });
+        writeFileSync(join(folder, `${name}${n ? `-${n}` : ''}.jsonl`), r.stdout + r.stderr);
         const done = events(r.stdout).filter((e) => e.event === 'result').pop()?.result;
         if (r.code !== 0 || done?.status !== 'SUCCESS' || !done.structured_output) return { ok: false, error: `exit ${r.code} ${done?.error ?? ''} ${r.stderr.slice(-500)}` };
-        if (await git(cwd, 'status', '--porcelain')) throw new Park('Files changed while Gemini was reviewing, although it may only read');
-        const u = done.usage ?? {};
-        return { ok: true, value: { text: JSON.stringify(done.structured_output), usage: { input_tokens: u.input_tokens, cache_read_input_tokens: u.cache_read_tokens, output_tokens: u.output_tokens } } };
+        if (await git(cwd, 'status', '--porcelain') !== before) throw new Park('Files changed while Gemini was working, although it may only read');
+        for (const [to, from] of [['input_tokens', 'input_tokens'], ['cache_read_input_tokens', 'cache_read_tokens'], ['output_tokens', 'output_tokens']]) total[to] = (total[to] ?? 0) + (done.usage?.[from] ?? 0);
+        const out = done.structured_output;
+        if (!edit) return { ok: true, value: { text: JSON.stringify(out), usage: total } };
+        if (typeof out.reply !== 'string' || !Array.isArray(out.files)) return { ok: false, error: 'the reply had no readable edits' };
+        problems = applyEdits(cwd, out.files);
+        if (!problems.length) return { ok: true, value: { text: out.reply.trim(), usage: total } };
+      }
+      return { ok: false, error: `Its edits could not be made: ${problems.join('; ')}` };
       } finally { rmSync(empty, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
     }
     const r = await exec(cmd, [...pre, '-p', '--restricted', '--permission-prompts', 'none', '--strict-mcp-config', '--no-session-persistence', '--output-format', 'stream-json', '--verbose',
@@ -387,9 +410,9 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
   // The user's own choice of model always wins.
   const unavailable = new Set();
   function buildModel(host, task, t) {
-    const usual = q.models[host];
+    const usual = q.models[MODEL_KEYS[host].build];
     if (task.risk === 'high' || t.reviewFixes > 0 || t.testFixes > 1) return usual;
-    const easy = q.models[host === 'codex' ? 'easyCodex' : 'easyClaude'] ?? usual ?? EASY[host](task.risk);
+    const easy = q.models[MODEL_KEYS[host].easy] ?? usual ?? EASY[host](task.risk);
     return unavailable.has(easy) ? usual : easy;
   }
 
@@ -481,14 +504,15 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
   // the script shows it once how they fail on the old code. With "wrong" it looks again at tests the builder
   // disputes. Commits the tests and returns their paths, or its reason if it changed nothing.
   async function writeTests(task, t, cwd, folder, { links, known, note, step, wrong }) {
-    const model = q.models.testClaude ?? 'opus';
+    const host = t.tester;
+    const model = q.models[MODEL_KEYS[host].test] ?? (host === 'claude' ? 'opus' : undefined);
     const head = await git(cwd, 'rev-parse', 'HEAD');
     let feedback = wrong && `Your tests are already in this folder. The builder says one is wrong. Judge that only against the requirements. If it is right, correct the tests. If not, change nothing and say why.\n${wrong}`;
     let shown = false;
     for (let n = 0; n < 4; n++) {
-      step('writing tests', 'claude');
-      const onEvent = await follow(t, 'tester', 'claude', model);
-      const r = await call('claude', task, () => ask('claude', {
+      step('writing tests', host);
+      const onEvent = await follow(t, 'tester', host, model);
+      const r = await call(host, task, () => ask(host, {
         cwd, edit: true, onEvent, model, name: `tests-${wrong ? 'again-' : ''}${n}`, folder,
         prompt: [
           'Write the tests for the change described below, before anyone builds it. Another session builds it and never sees your reasoning. Do not build any of it yourself.',
@@ -501,7 +525,7 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
           feedback,
         ].filter(Boolean).join('\n\n'),
       }));
-      spend(t, 'tester', 'claude', r.usage);
+      spend(t, 'tester', host, r.usage);
       if (/^\W*BLOCKED/.test(r.text)) throw new Park(r.text.slice(0, 1000));
       if (await git(cwd, 'rev-parse', 'HEAD') !== head) throw new Park('The tester moved the branch');
       refuseLinks(cwd, links, 'tester');
@@ -575,7 +599,7 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
     const base = await git(q.repo, 'rev-parse', branch);
     // Continue from the last commit or review if the earlier run stopped after it.
     const saved = t.saved?.base === base && existsSync(join(cwd, '.git')) && await git(q.repo, 'rev-parse', taskBranch(task.id)).then((s) => s === t.saved.sha, () => false)
-      && (task.risk !== 'high' || t.saved.builder === 'codex') && existsSync(join(runDir, task.id, 'before.json')) ? t.saved : undefined;
+      && people.builders(task).includes(t.saved.builder) && existsSync(join(runDir, task.id, 'before.json')) ? t.saved : undefined;
     if (saved) {
       setupLinks = JSON.parse(readFileSync(join(runDir, task.id, 'before.json'), 'utf8')).links;
       if (!await onTaskBranch(task.id)) await git(cwd, 'checkout', '-q', '-f', taskBranch(task.id));
@@ -588,14 +612,12 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
     if (!saved) setupLinks = await prepare(cwd);
     const step = (name, detail) => { t.step = name; delete t.doing; t.stepSince = new Date(now()).toISOString(); saveStatus(); log(name, { task: task.id, detail }); };
 
-    // High-risk work always gets a Claude review. Otherwise the platforms can swap when one is near its limit.
-    const reviewersFor = (b) => (task.risk === 'high' ? ['claude'] : q.reviewers).filter((r) => r !== b);
     // Taken before the builder runs, and again after each review. Kept on disk so that a resumed run compares with the same list.
     const before = join(runDir, task.id, 'before.json');
     const links = setupLinks;
     const note = async () => writeFileSync(before, JSON.stringify({ links, ignored: [...await ignoredFiles(cwd)] }));
     if (!saved) await note();
-    const builder = saved?.builder ?? await available(q.builders.filter((b) => reviewersFor(b).length), task);
+    const builder = saved?.builder ?? await available(people.builders(task), task);
     t.builder = builder;
     let { feedback, reviewed, findings, proved = task.proof === false || !q.proof.length } = saved ?? {};
     let toReview = saved?.toReview;
@@ -603,8 +625,8 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
     const save = (sha, n, next) => { t.saved = { base, sha, n, builder, reviewed, findings, feedback, proved, tests, toReview: next }; saveStatus(); };
     const known = () => new Set(JSON.parse(readFileSync(before, 'utf8')).ignored);
     const testing = { links, known, note, step };
-    // The tester is always Claude, so that it and the builder are different platforms.
-    if (!saved && builder !== 'claude' && q.proof.length && task.proof !== false && (task.testsFirst ?? task.risk === 'high')) {
+    if (!saved && q.proof.length && task.proof !== false && (task.testsFirst ?? task.risk === 'high')) {
+      t.tester = await available(people.testers(task, builder), task);
       const { files } = await writeTests(task, t, cwd, folder, testing);
       tests = { sha: await git(cwd, 'rev-parse', 'HEAD'), files };
       proved = true;
@@ -632,10 +654,10 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
         ].filter(Boolean).join('\n\n'),
         });
         // Not every account has the cheaper model. Its retry uses the usual one.
-        if (!r.ok && model !== q.models[builder] && NO_MODEL.test(r.error)) {
+        if (!r.ok && model !== q.models[MODEL_KEYS[builder].build] && NO_MODEL.test(r.error)) {
           unavailable.add(model);
           log('model not available', { task: task.id, detail: model });
-          model = q.models[builder];
+          model = q.models[MODEL_KEYS[builder].build];
           await follow(t, 'builder', builder, model);
         }
         return r;
@@ -660,6 +682,7 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
           // The tester must not see the builder's work, so set that aside while it looks.
           await git(cwd, 'commit', '-q', '--allow-empty', '-m', 'Unfinished work');
           await git(cwd, 'checkout', '-q', '--detach', tests.sha);
+          t.tester ??= 'claude'; // runs from before other tools could write tests
           const again = await writeTests(task, t, cwd, folder, { ...testing, wrong: built.text.slice(0, 2000) });
           const corrected = await git(cwd, 'rev-parse', 'HEAD');
           await git(cwd, 'checkout', '-q', '-f', taskBranch(task.id));
@@ -705,11 +728,11 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
       toReview = false;
 
       const sha = await git(cwd, 'rev-parse', 'HEAD');
-      const reviewer = await available(reviewersFor(builder), task);
+      const reviewer = await available(people.reviewers(task, builder), task);
       t.reviewer = reviewer;
       step('reviewing', reviewer);
       const from = reviewed ?? base;
-      const model = { claude: q.models.reviewClaude ?? (task.risk === 'low' ? 'sonnet' : 'opus'), codex: q.models.reviewCodex, agy: q.models.reviewGemini }[reviewer];
+      const model = q.models[MODEL_KEYS[reviewer].review] ?? (reviewer !== 'claude' ? undefined : task.risk === 'low' ? 'sonnet' : 'opus');
       const v = await verdict(reviewer, task, {
         cwd, name: `review-${n}`, folder, model, onEvent: await follow(t, 'reviewer', reviewer, model),
         prompt: [
@@ -754,6 +777,8 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
 
   // ---- the run ----
   async function preflight() {
+    for (const h of settings.platforms) if (!bins[h] && settings.saved) log('note', { detail: `${NAMES[h]} is turned on in your settings but was not found, so it gets no work` });
+    if (people.alone) log('note', { detail: SAME });
     if (await git(q.repo, 'rev-parse', '--show-toplevel').then((p) => resolve(p).toLowerCase()) !== q.repo.toLowerCase()) throw new Halt('"repo" must be the top folder of a Git repository');
     const email = await git(q.repo, 'config', '--default', '', '--get', 'user.email');
     if (!email) throw new Halt('Git has no email set for commits');
@@ -816,6 +841,7 @@ try { fs.writeFileSync(${JSON.stringify(outside)}, 'escaped'); console.log('PROB
       for (const key in sum) sum[key] += u[key] ?? 0;
     }
     const lines = [`# ${q.name}`, '', `${by('passed').length} of ${status.tasks.length} tasks passed. ${status.reason ?? ''}`.trim(), ''];
+    if (people.alone) lines.push(SAME, '');
     if (Object.keys(all).length) lines.push(`Tokens in total: ${tokens({ tokens: all })}`, '');
     if (by('passed').length) {
       lines.push(`Finished work is on the local branch \`${branch}\`. Nothing was pushed or merged.`, '', '## Passed');
@@ -871,9 +897,10 @@ try { fs.writeFileSync(${JSON.stringify(outside)}, 'escaped'); console.log('PROB
     if (!design && mode !== 'check') applyRequests();
 
     if (design) {
-      const host = await available(['codex']);
+      const host = people.team[0];
+      await available([host]);
       const text = readFileSync(resolve(design), 'utf8');
-      const v = await verdict(host, null, { cwd: q.repo, name: 'design-review', folder: runDir, model: q.models.reviewCodex,
+      const v = await verdict(host, null, { cwd: q.repo, name: 'design-review', folder: runDir, model: q.models[MODEL_KEYS[host].review],
         prompt: `Independently review this technical design before anything is built. Read the repository as needed. Do not edit anything.\nBlockers are requirements it cannot meet, security or privacy faults, unsafe data changes, or choices that would be expensive to undo. Put anything smaller in notes.\n\n${text}` });
       saveStatus({ state: 'finished' });
       print([`Verdict: ${v.verdict}`, ...v.blockers.map((b) => `- ${b}`), v.notes].join('\n'));

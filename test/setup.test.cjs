@@ -74,15 +74,19 @@ test('setup sorts what is missing by flow and spots npm wrappers',t=>{
     env:{...Object.fromEntries(Object.entries(process.env).filter(([k])=>k.toUpperCase()!=='PATH')),PATH:bin,HOME:home,USERPROFILE:home}}).stdout;
   const lineOf=(text,start)=>text.split('\n').find(l=>l.startsWith(start))||'';
   let out=preview();
-  assert.match(lineOf(out,'Efficient:'),/Git; Codex; Claude Code/);
-  assert.doesNotMatch(lineOf(out,'Efficient:'),/Herdr|Antigravity|GitHub/);
+  assert.match(lineOf(out,'Efficient:'),/Git; an AI tool: Codex or Claude Code or Antigravity; the Codex CLI/);
+  assert.doesNotMatch(lineOf(out,'Efficient:'),/Herdr|GitHub/);
   assert.match(lineOf(out,'Heavy:'),/Herdr, from https:\/\/herdr\.dev/);
-  assert.match(lineOf(out,'Optional, not found:'),/Antigravity.*GitHub CLI/);
+  assert.match(lineOf(out,'Optional, not found:'),/GitHub CLI/);
   for(const n of ['git','claude','hc']) put(n,win?'.exe':'');
   put('codex',win?'.cmd':'');
   out=preview();
   assert.match(lineOf(out,'Heavy:'),/were found/);
-  assert.match(lineOf(out,'Efficient:'),win?/Codex as an \.exe/:/were found/);
+  assert.match(lineOf(out,'Efficient:'),win?/still needs the Codex CLI/:/were found/);
+  assert.match(out,win?/AI tools that can work: Claude Code\. With a second/:/AI tools that can work: Codex, Claude Code/);
+  if(win) assert.match(out,/Codex was found only as a script wrapper/);
+  put('codex',win?'.exe':'');
+  assert.match(lineOf(preview(),'Efficient:'),/were found/);
 });
 
 test('setup restricts the diagnostic checklist to selected clients',t=>{

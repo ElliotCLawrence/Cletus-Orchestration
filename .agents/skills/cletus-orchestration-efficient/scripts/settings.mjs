@@ -21,5 +21,5 @@ export function readSettings(home = homedir()) {
   if (!Array.isArray(platforms) || !platforms.length || platforms.some((p) => !KNOWN.includes(p)) || (gitPrivacy !== undefined && !POLICIES.includes(gitPrivacy))) {
     throw Error(`Your saved settings are not valid, so the run cannot tell which AI tools you allow: ${file}`);
   }
-  return { platforms, gitPrivacy };
+  return { platforms, gitPrivacy, saved: true };
 }

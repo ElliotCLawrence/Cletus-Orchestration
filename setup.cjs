@@ -12,23 +12,25 @@ function readiness({node,tools,wrappers,profile,saved}){
   const major=Number(node.slice(1).split('.')[0]);
   const efficient=[];
   if(major<24) efficient.push('Node.js 24 or later (this is '+node+')');
-  for(const n of ['git','codex','claude']){
-    if(n!=='git' && !on(n)) efficient.push(names[n]+' turned on (run node configure.cjs)');
-    else if(!tools[n]) efficient.push(names[n]);
-    else if(wrappers.includes(n)) efficient.push(names[n]+' as an .exe. The one found is a script wrapper, often from npm, which Efficient cannot start. Use the vendor\'s own Windows installer');
-  }
+  const usable=n=>tools[n] && !wrappers.includes(n);
+  const ai=Object.keys(names).filter(n=>n!=='git' && on(n));
+  if(!usable('git')) efficient.push('Git');
+  if(!ai.some(usable)) efficient.push('an AI tool: '+ai.map(n=>names[n]).join(' or '));
+  if(!usable('codex')) efficient.push('the Codex CLI, whose sandbox runs the tests even if Codex gets no work (or your agreement to run tests without a sandbox)');
   const heavy=[];
   if(!tools.git) heavy.push('Git');
   if(!profile.platforms.some(h=>tools[h])) heavy.push('an AI tool: Codex, Claude Code or Antigravity');
   if(!tools.hc && !tools.herdr) heavy.push('Herdr, from https://herdr.dev/ (the desktop app, which also installs Core)');
   const optional=[];
-  if(!tools.agy && (on('agy')||!saved)) optional.push('Antigravity (agy), an extra reviewer');
-  else if(wrappers.includes('agy') && on('agy')) optional.push('Antigravity as an .exe. Efficient cannot start the script wrapper it found');
   if(!tools.gh) optional.push('GitHub CLI (gh), for pull requests');
   if(!tools['herdr-app']) optional.push('the Herdr desktop app, to see agents in tabs and spaces');
   const lines=['Found on this computer does not mean signed in. Sign in to each AI tool yourself.',
     'Efficient: '+(efficient.length?'still needs '+efficient.join('; '):'the programs it needs were found'),
     'Heavy: '+(heavy.length?'still needs '+heavy.join('; '):'the programs it needs were found')];
+  const ready=ai.filter(usable);
+  if(ready.length) lines.push('AI tools that can work: '+ready.map(n=>names[n]).join(', ')+(ready.length===1?'. With a second one, a different AI could review the work':''));
+  for(const n of ai) if(wrappers.includes(n)) lines.push(names[n]+' was found only as a script wrapper, often from npm, which Efficient cannot start. Use the vendor\'s own Windows installer');
+  if(saved && ai.some(n=>!tools[n])) lines.push('Turned on but not found: '+ai.filter(n=>!tools[n]).map(n=>names[n]).join(', '));
   if(optional.length) lines.push('Optional, not found: '+optional.join('; '));
   if(saved && profile.gitPrivacy==='noreply' && tools.git){
     let email='';

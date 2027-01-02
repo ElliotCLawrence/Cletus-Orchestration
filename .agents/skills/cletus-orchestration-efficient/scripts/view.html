@@ -314,7 +314,7 @@ const total = (tasks) => { const sum = { input: 0, cached: 0, output: 0 }; for (
 function taskRow(run, t) {
   const live = t.status === 'running' && !run.interrupted;
   const facts = [], add = (k, v) => v && facts.push(el('dt', {}, k), el('dd', {}, v));
-  add('Tests by', t.models?.tester && who('Claude', t.models.tester));
+  add('Tests by', t.models?.tester && who(HOST[t.tester] ?? 'Claude', t.models.tester));
   add('Built by', who(HOST[t.builder], t.models?.builder));
   add('Reviewed by', who(HOST[t.reviewer], t.models?.reviewer));
   if (t.testFixes || t.reviewFixes) add('Fixes', [t.testFixes && t.testFixes + ' after tests', t.reviewFixes && t.reviewFixes + ' after review'].filter(Boolean).join(', '));
@@ -421,7 +421,7 @@ function runTree(run) {
     const at = STEP[t.step] ?? -1, side = (i) => i === at ? 'running' : i < at ? 'passed' : 'pending';
     const says = (i, now, before, after) => i === at ? t.doing ?? now : i < at ? before : after;
     return [
-      ...(t.models?.tester ? [node(side(0), 'Tester', who('Claude', t.models.tester), says(0, 'Writing tests from the brief', 'Tests written and locked', 'Not started'))] : []),
+      ...(t.models?.tester ? [node(side(0), 'Tester', who(HOST[t.tester] ?? 'Claude', t.models.tester), says(0, 'Writing tests from the brief', 'Tests written and locked', 'Not started'))] : []),
       node(side(1), 'Builder', at === 0 ? 'Starts when the tests are written' : who(HOST[t.builder], t.models?.builder), says(1, t.step === 'fixing' ? 'Fixing problems' : 'Working', 'Done for now', 'Not started')),
       node(side(2), 'Tests', 'No model', says(2, 'Running', 'Passed', 'Waiting for the builder')),
       node(side(3), 'Reviewer', at === 3 ? who(HOST[t.reviewer], t.models?.reviewer) : 'Chosen when the tests pass', says(3, 'Reading the change', 'Done', 'Waiting for the tests')),

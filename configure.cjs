@@ -54,7 +54,7 @@ async function main(args){
     };
     let detailed=!first;
     if(first || !args.length){
-      console.log('Choose only the AI tools you allow to read your projects: codex, claude, and agy for Antigravity. Efficient needs both codex and claude.');
+      console.log('Choose only the AI tools you allow to read your projects: codex, claude, and agy for Antigravity. One is enough. With two or more, a different AI reviews the work.');
       p.platforms=list(await ask('AI tools, separated by commas',p.platforms.join(',')));
       if(p.platforms.length===1 && p.codeReview==='platform'){
         console.log('One host cannot cross-review. Independent uses a fresh non-author session.');

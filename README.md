@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/ElliotCLawrence/Cletus-Orchestration-Suite/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ElliotCLawrence/Cletus-Orchestration-Suite/actions/workflows/ci.yml)
 
-An orchestration layer for AI coding agents that is easy to set up, with a companion app that tracks what is getting done. **Codex, Claude Code and Google Antigravity (Gemini)** work on one software project together. One AI builds, a different one reviews, and you make the decisions.
+An orchestration layer for AI coding agents that is easy to set up, with a companion app that tracks what is getting done. **Codex, Claude Code and Google Antigravity (Gemini)** work on one software project together. One AI builds, another reviews, and you make the decisions. Use any one, two or all three.
 
 Depending on the work, either **a script** or **an agent** runs the show:
 
@@ -19,9 +19,9 @@ Depending on the work, either **a script** or **an agent** runs the show:
 
 ## What it's for
 
-Use it when you have subscriptions to both Codex and Claude Code, and a job that is too big for one chat. Antigravity is optional. It aims to:
+Use it when you have a job that is too big for one chat, and a subscription to at least one of Codex, Claude Code and Antigravity. Two or more work best, because each can catch what another misses. It aims to:
 
-- **Catch more mistakes.** Work is reviewed by a different AI from the one that wrote it.
+- **Catch more mistakes.** Work is reviewed by a different AI from the one that wrote it. With only one AI tool, a fresh session of it reviews, which can share the same blind spots.
 - **Work within your usage limits.** Work can move to another platform, or pause, as a limit gets close.
 - **Need less of your time.** You approve a plan, then answer only the questions that need you.
 - **Keep you in control.** The agents are told to ask before they merge, push or publish.
@@ -40,7 +40,7 @@ It isn't meant for quick edits, where one agent is faster and cheaper. It also d
 | **What you say** | "Use efficient orchestration to fix these four bugs." | "Use heavy orchestration to start a recipe app." |
 | **Skill** | [`cletus-orchestration-efficient`](.agents/skills/cletus-orchestration-efficient/SKILL.md) | [`cletus-orchestration-heavy`](.agents/skills/cletus-orchestration-heavy/SKILL.md) |
 
-**Heavy is not the better version of Efficient.** Both have a different AI review the work. Heavy adds design and coordination, and uses a lot more tokens to do it. On clear tasks, that is mostly wasted.
+**Heavy is not the better version of Efficient.** Both have a different AI review the work if you use more than one. Heavy adds design and coordination, and uses a lot more tokens to do it. On clear tasks, that is mostly wasted.
 
 **Not sure? Start with Efficient** if you can write down what "done" looks like for each task. If you can't yet, use Heavy to work that out. Once the work is a list of clear tasks, ask to continue with Efficient.
 
@@ -48,7 +48,7 @@ It isn't meant for quick edits, where one agent is faster and cheaper. It also d
 flowchart TD
     You([You]) -->|"clear, everyday tasks"| Eff["Efficient<br/>a script runs a queue of tasks"]
     You -->|"unknowns, deep design"| Heavy["Heavy<br/>a lead agent runs a team in Herdr"]
-    Eff --> Work["One AI builds, tests run,<br/>a different AI reviews"]
+    Eff --> Work["One AI builds, tests run,<br/>another reviews"]
     Heavy --> Work
     Work --> Local["Finished work stays on your computer<br/>until you approve merging or pushing"]
     App["Companion app"] -.->|"shows runs, sends your answers"| Eff
@@ -76,9 +76,10 @@ The app is optional. Without it, Efficient runs open the same page in your brows
 
 Install these first. Setup does not install them for you.
 
-- **For Efficient:** Git, [Node.js 24](https://nodejs.org/), [Codex](https://developers.openai.com/codex/cli/) and [Claude Code](https://code.claude.com/docs/en/setup). Sign in to both. On Windows, use their own installers, because Efficient cannot start the versions npm installs.
-- **For Heavy:** Git, Node.js 18 or later and the [Herdr desktop app](https://herdr.dev/), a separate program that the AI agents run in. Heavy can work with one AI tool, but then no different AI can review the work.
-- **Optional:** Antigravity as an extra reviewer, and GitHub CLI for pull requests.
+- **At least one AI tool, signed in:** [Codex](https://developers.openai.com/codex/cli/), [Claude Code](https://code.claude.com/docs/en/setup) or [Antigravity](https://antigravity.google/docs/getting-started/?tab=cli). With two or more, a different AI reviews the work. On Windows, use their own installers, because Efficient cannot start the versions npm installs.
+- **For Efficient:** Git and [Node.js 24](https://nodejs.org/). Your tests run inside the sandbox that comes with Codex, so install the Codex CLI even if you don't want Codex to do any work. Without it, you have to agree to run tests with no sandbox.
+- **For Heavy:** Git, Node.js 18 or later and the [Herdr desktop app](https://herdr.dev/), a separate program that the AI agents run in.
+- **Optional:** GitHub CLI for pull requests.
 
 ```sh
 git clone https://github.com/ElliotCLawrence/Cletus-Orchestration-Suite.git
@@ -111,11 +112,11 @@ Your agent reads the code and proposes a list of small tasks, each with what mus
 1. Has one AI build it in a separate copy of the project.
 2. Runs your tests in a sandbox and saves a local commit.
 3. Runs the new tests on the old code. At least one should fail there, or the tests don't show that the change works. This is skipped for tasks that don't change behavior.
-4. Has a different AI review it, and sends any problems back to be fixed.
+4. Has a different AI review it (or a fresh session, if you use only one), and sends any problems back to be fixed.
 
 Riskier tasks get more care. For sign-in, privacy, money or data changes, a separate session first writes the tests from the requirements alone, and the builder cannot change them. This and step 3 need a command that runs single test files, which the agent adds to the plan if your project has one. Easier work starts on a cheaper model and moves to a stronger one if the review finds problems.
 
-Usually Codex builds and Claude reviews. By default, a tool gets no new work once it reaches 80% of a usage limit. The others cover for it if they can, and Gemini can step in as a reviewer. Otherwise the run waits for the limit to reset, or pauses so you can resume later.
+With all three, Codex usually builds and Claude reviews. By default, a tool gets no new work once it reaches 80% of a usage limit. The others cover for it if they can, and Gemini can step in as a reviewer. Otherwise the run waits for the limit to reset, or pauses so you can resume later.
 
 A task that needs a decision is set aside for you while the others carry on, unless they depend on it. Finished work waits on a local branch. Look it over, then ask your agent to merge it.
 
@@ -150,7 +151,8 @@ The lead keeps reading and coordinating for as long as the project runs, so this
 | Skills and setup | In use on Windows. Automated tests also run on macOS and Linux. |
 | Efficient | Used on a real project, up to six tasks in a row over about an hour. Not yet proven on large codebases. The separate tester is new and has only been tried on a tiny project. |
 | Heavy | Used on a real project. Its cost depends a lot on the length of the project and has not been measured. |
-| Gemini in Efficient | Can start a run and review. It never builds, and never reviews high-risk tasks. |
+| Gemini in Efficient | Can start a run, build and review. It gets no permission to write files: it returns its edits, and the script makes them only inside the project. With other tools available it builds only if you ask for it. |
+| Using only one AI tool | New. Tried on a tiny project with Claude alone and with Antigravity alone. |
 | Companion app | Tried by hand on Windows only. It builds on macOS and Linux. There are no downloads yet, so you build it yourself, and the installers are not signed. |
 | Answering agents from the app | New. Tried with a stand-in agent, not yet with a real Codex or Claude question. Agents on other computers are view only. |
 

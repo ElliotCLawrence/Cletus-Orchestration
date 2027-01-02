@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { addRequest } from '../.agents/skills/cletus-orchestration-efficient/scripts/requests.mjs';
+import { applyEdits } from '../.agents/skills/cletus-orchestration-efficient/scripts/edits.mjs';
 import { readSettings } from '../.agents/skills/cletus-orchestration-efficient/scripts/settings.mjs';
 import { loadQueue, runQueue } from '../.agents/skills/cletus-orchestration-efficient/scripts/run.mjs';
 import { activity, agyWindows, claudeText, claudeWindows, codexWindows } from '../.agents/skills/cletus-orchestration-efficient/scripts/usage.mjs';
@@ -16,7 +17,7 @@ const [root, host, ...args] = process.argv.slice(2);
 if (args[0] === 'sandbox') { const [c, ...a] = args.slice(args.indexOf('--') + 1); process.exit(cp.spawnSync(c, a, { stdio: 'inherit' }).status); }
 const input = fs.readFileSync(0, 'utf8');
 const prompt = host === 'agy' ? JSON.parse(input).message.content : input;
-const edit = host === 'codex' ? args.includes('workspace-write') : args.includes('acceptEdits');
+const edit = host === 'codex' ? args.includes('workspace-write') : host === 'agy' ? args.some((a) => a.includes('"files"')) : args.includes('acceptEdits');
 const file = path.join(root, host + (edit ? '-build' : '-review') + '.json');
 const queue = JSON.parse(fs.readFileSync(file, 'utf8'));
 const r = queue.shift() ?? { fail: 'no scripted reply left' };
@@ -24,9 +25,10 @@ fs.writeFileSync(file, JSON.stringify(queue));
 fs.appendFileSync(path.join(root, 'calls.jsonl'), JSON.stringify({ host, edit, prompt, args, cwd: process.cwd(), value: fs.existsSync('value.txt') ? fs.readFileSync('value.txt', 'utf8') : null }) + '\\n');
 if (r.fail) { console.error(r.fail); process.exit(1); }
 for (const [l, to] of Object.entries(r.links ?? {})) fs.symlinkSync(to, l, 'junction');
-for (const [f, text] of Object.entries(r.files ?? {})) text === null ? fs.rmSync(f) : fs.writeFileSync(f, text);
+if (host !== 'agy' || !edit) for (const [f, text] of Object.entries(r.files ?? {})) text === null ? fs.rmSync(f) : fs.writeFileSync(f, text);
 const text = edit ? r.say ?? 'done' : JSON.stringify({ verdict: r.blockers ? 'changes' : 'pass', blockers: r.blockers ?? [], notes: r.notes ?? '' });
-if (host === 'agy') console.log(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', structured_output: JSON.parse(text), usage: { input_tokens: 10, cache_read_tokens: 30, output_tokens: 5 } } }));
+const edits = r.edits ?? Object.entries(r.files ?? {}).map(([f, t]) => (t === null ? { path: f, action: 'delete' } : { path: f, action: 'write', content: t }));
+if (host === 'agy') console.log(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', structured_output: edit ? { reply: text, files: edits } : JSON.parse(text), usage: { input_tokens: 10, cache_read_tokens: 30, output_tokens: 5 } } }));
 else if (host === 'codex') {
   fs.writeFileSync(args[args.indexOf('-o') + 1], text);
   console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 100, cached_input_tokens: 80, output_tokens: 5 } }));
@@ -52,7 +54,7 @@ function setup(t, { tasks = [{ id: 'one' }], script = {}, queue = {}, usage, mod
   git('commit', '-qm', 'start');
   writeFileSync(join(root, 'brief.md'), 'Make the value good.');
   writeFileSync(join(root, 'fake.cjs'), FAKE);
-  for (const f of ['codex-build', 'codex-review', 'claude-build', 'claude-review', 'agy-review']) writeFileSync(join(root, f + '.json'), JSON.stringify(script[f] ?? []));
+  for (const f of ['codex-build', 'codex-review', 'claude-build', 'claude-review', 'agy-build', 'agy-review']) writeFileSync(join(root, f + '.json'), JSON.stringify(script[f] ?? []));
   const file = join(root, 'queue.json');
   writeFileSync(file, JSON.stringify({ name: 'demo', repo, sandbox: 'none', tests: ['node check.cjs'], tasks: tasks.map((x) => ({ title: `Task ${x.id}`, brief: 'brief.md', ...x })), ...queue }));
   const clock = { t: 1_800_000_000_000, sleeps: [] };
@@ -500,9 +502,83 @@ test('a tool turned off in setup gets no work', async (t) => {
   assert.ok(!off.calls().some((c) => c.host === 'agy'));
   const asked = setup(t, { ...all, queue: { reviewers: ['claude', 'agy'] }, settings: { platforms: ['codex', 'claude'], gitPrivacy: 'ask' } });
   await assert.rejects(asked.run(), /settings turn it off/);
-  const one = setup(t, { settings: { platforms: ['claude', 'agy'], gitPrivacy: 'ask' } });
-  await assert.rejects(one.run(), /needs both Codex and Claude Code.*turn off Codex/);
+  const one = setup(t, { hosts: ['codex'], settings: { platforms: ['claude', 'agy'] } });
+  await assert.rejects(one.run(), /None of the AI tools you allow was found/);
   assert.equal(asked.calls().length + one.calls().length, 0);
+});
+
+test('every combination of tools builds, tests first and reviews, with another tool reviewing when there is one', async (t) => {
+  const combos = [['codex'], ['claude'], ['agy'], ['codex', 'claude'], ['codex', 'agy'], ['claude', 'agy'], ['codex', 'claude', 'agy']];
+  const made = { files: { 'a.test.cjs': "require('node:assert').equal(require('node:fs').readFileSync('value.txt', 'utf8'), 'good')" } };
+  await Promise.all(combos.flatMap((platforms) => ['normal', 'high'].map(async (risk) => {
+    const label = `${platforms.join('+')} ${risk}`;
+    const builder = platforms.includes('codex') ? 'codex' : platforms[0];
+    const other = ['claude', 'codex', 'agy'].find((h) => h !== builder && platforms.includes(h)) ?? builder;
+    const script = { [`${other}-review`]: [{}] };
+    const tests = risk === 'high' ? [made, { say: 'OK' }] : [];
+    script[`${builder}-build`] = other === builder ? [...tests, GOOD] : [GOOD];
+    if (other !== builder) script[`${other}-build`] = tests;
+    // All three are installed, so this also shows that the ones turned off get nothing.
+    const s = setup(t, { hosts: ['codex', 'claude', 'agy'], settings: { platforms }, script, tasks: [{ id: 'one', risk }], ...(risk === 'high' && { queue: { proof: [{ match: '\\.test\\.cjs$', run: 'node {files}' }] } }) });
+    const { code, status } = await s.run();
+    const task = status.tasks[0];
+    assert.equal(code, 0, `${label}: ${task.reason ?? status.reason}`);
+    assert.deepEqual([task.builder, task.reviewer, task.tester], [builder, other, risk === 'high' ? other : undefined], label);
+    assert.ok(s.calls().every((c) => platforms.includes(c.host)), label);
+    assert.equal(s.show('value.txt'), 'good');
+    assert.equal(/same AI tool builds and reviews/.test(readFileSync(join(s.repo, '.orchestration/autopilot/demo/summary.md'), 'utf8')), platforms.length === 1, label);
+  })));
+});
+
+test('a tool never reviews its own work just because the other one is near its limit', async (t) => {
+  const s = setup(t, { usage: (h, clock) => (h === 'claude' ? [{ name: 'weekly', used: 95, resetsAt: clock.t + 5 * 86_400_000 }] : CALM), script: { 'codex-build': [GOOD], 'codex-review': [{}] } });
+  assert.equal((await s.run()).code, 3);
+  assert.ok(!s.calls().some((c) => !c.edit));
+});
+
+test('without Codex the sandbox is never dropped silently', async (t) => {
+  const s = setup(t, { hosts: ['claude'], settings: { platforms: ['claude'] }, queue: { sandbox: 'codex' } });
+  await assert.rejects(s.run(), /sandbox that comes with Codex/);
+  assert.equal(s.calls().length, 0);
+});
+
+test('edits that Antigravity returns stay inside the folder, and do not half happen', (t) => {
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'edits-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const cwd = join(root, 'project'), other = join(root, 'other');
+  mkdirSync(join(cwd, 'src'), { recursive: true }); mkdirSync(other); mkdirSync(join(cwd, '.git'));
+  writeFileSync(join(cwd, 'src/a.txt'), 'one\r\ntwo\r\ntwo\r\n');
+  writeFileSync(join(cwd, 'bin.dat'), Buffer.from([1, 0, 255]));
+  symlinkSync(other, join(cwd, 'link'), 'junction');
+  const fine = { path: 'src/new.txt', action: 'write', content: 'hi' };
+  const bad = ['../other/x.txt', 'src/../../other/x.txt', join(other, 'x.txt'), 'link/x.txt', '.git/config', '.GIT/config', '.git./config', 'git~1/config', 'src/a.txt:stream', 'nul', 'src', '', '.'];
+  for (const path of bad) {
+    assert.equal(applyEdits(cwd, [fine, { path, action: 'write', content: 'x' }]).length, 1, path);
+    assert.ok(!existsSync(join(cwd, 'src/new.txt')), path);
+  }
+  for (const f of [{ path: 'src/a.txt', action: 'change', changes: [{ find: 'two', replace: 'x' }] }, { path: 'src/a.txt', action: 'change', changes: [{ find: 'zero', replace: 'x' }] }, { path: 'src/none.txt', action: 'change', changes: [{ find: 'a', replace: 'b' }] },
+    { path: 'src/none.txt', action: 'delete' }, { path: 'bin.dat', action: 'write', content: 'x' }, { path: 'src/new.txt', action: 'write' }]) assert.equal(applyEdits(cwd, [f]).length, 1, JSON.stringify(f));
+  assert.equal(applyEdits(cwd, [fine, { ...fine, path: 'src/NEW.txt' }]).length, 1);
+  assert.deepEqual(readdirSync(other), []);
+  assert.deepEqual(applyEdits(cwd, [fine, { path: join(cwd, 'src/a.txt'), action: 'change', changes: [{ find: 'one\ntwo\n', replace: '$& 1\n' }] }, { path: 'deep/er/b.txt', action: 'write', content: 'b\n' }]), []);
+  assert.equal(readFileSync(join(cwd, 'src/a.txt'), 'utf8'), '$& 1\r\ntwo\r\n');
+  assert.equal(readFileSync(join(cwd, 'deep/er/b.txt'), 'utf8'), 'b\n');
+  assert.deepEqual(applyEdits(cwd, [{ path: 'deep/er/b.txt', action: 'delete' }]), []);
+  assert.ok(!existsSync(join(cwd, 'deep/er/b.txt')));
+});
+
+test('edits that do not fit go back to Antigravity, and a build that never fits is parked', async (t) => {
+  const wrong = { edits: [{ path: 'value.txt', action: 'change', changes: [{ find: 'missing', replace: 'good' }] }] };
+  const out = { edits: [{ path: '../escaped.txt', action: 'write', content: 'x' }] };
+  const only = { hosts: ['codex', 'agy'], settings: { platforms: ['agy'] } };
+  const s = setup(t, { ...only, script: { 'agy-build': [wrong, GOOD], 'agy-review': [{}] } });
+  assert.equal((await s.run()).code, 0);
+  assert.match(s.calls()[1].prompt, /none were made.*value\.txt has 0 places/s);
+  const never = setup(t, { ...only, script: { 'agy-build': Array(6).fill(out) } });
+  const { code, status } = await never.run();
+  assert.equal(code, 2);
+  assert.match(status.tasks[0].reason, /outside the project/);
+  assert.ok(!existsSync(join(never.repo, '.orchestration/worktrees/escaped.txt')));
 });
 
 test('a private email choice stops the run before any commit', async (t) => {
@@ -535,18 +611,17 @@ test('saved settings are read strictly', (t) => {
   mkdirSync(folder, { recursive: true });
   const write = (text) => writeFileSync(join(folder, 'preferences.json'), text);
   write('{"platforms":["codex","claude"],"gitPrivacy":"noreply","other":1}');
-  assert.deepEqual(readSettings(home), { platforms: ['codex', 'claude'], gitPrivacy: 'noreply' });
+  assert.deepEqual(readSettings(home), { platforms: ['codex', 'claude'], gitPrivacy: 'noreply', saved: true });
   for (const bad of ['{', '{}', '{"platforms":[]}', '{"platforms":["codex"],"gitPrivacy":"maybe"}']) { write(bad); assert.throws(() => readSettings(home), /not valid/); }
 });
 
 test('bad queues are refused', (t) => {
   const refuse = (options, pattern) => assert.throws(() => loadQueue(join(setup(t, options).root, 'queue.json')), pattern);
-  refuse({ queue: { builders: ['agy'] } }, /Antigravity/);
-  refuse({ queue: { builders: ['codex'], reviewers: ['codex'] } }, /different platform/);
+  refuse({ queue: { builders: [] } }, /at least one platform/);
+  refuse({ queue: { reviewers: ['other'] } }, /unknown platform/);
   refuse({ tasks: [{ id: 'one', after: ['two'] }, { id: 'two' }] }, /listed before/);
   refuse({ tasks: [{ id: '../x' }] }, /lowercase/);
   refuse({ queue: { pauseAt: { codex: 0 } } }, /pauseAt/);
-  refuse({ tasks: [{ id: 'one', risk: 'high' }], queue: { builders: ['claude'] } }, /high risk/);
   refuse({ tasks: [{ id: 'one', testsFirst: true }] }, /needs "proof"/);
 });
 

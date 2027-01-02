@@ -17,7 +17,7 @@ The first `node setup.cjs --install` asks which AI tools to allow, how to treat 
 
 ## Agent software
 
-Use the official instructions for the target computer. Desktop apps and CLI executables can be separate installations. Efficient needs Codex and Claude Code. Heavy needs Herdr and at least one AI tool. Antigravity is optional. Check the ones you need in the same shell that will run them.
+Use the official instructions for the target computer. Desktop apps and CLI executables can be separate installations. Each flow needs at least one of Codex, Claude Code and Antigravity. Two or more let a different AI review. Efficient also runs tests in the sandbox of the Codex CLI, even if Codex gets no work. Heavy needs Herdr. Check the ones you need in the same shell that will run them.
 
 | Software | Verification |
 | --- | --- |
@@ -30,7 +30,7 @@ Use the official instructions for the target computer. Desktop apps and CLI exec
 
 For Herdr, install the desktop app. Its installer also adds Core if there is none.
 
-On Windows, Efficient needs `codex.exe` and `claude.exe`. An npm install gives a `.cmd` wrapper that Efficient cannot start, so use the vendor's Windows installer. `node setup.cjs` points this out.
+On Windows, Efficient needs each tool as an `.exe`, such as `claude.exe`. An npm install gives a `.cmd` wrapper that Efficient cannot start, so use the vendor's Windows installer. `node setup.cjs` points this out.
 
 Prefer Core for desktop agent communication. Use the app CLI only for requested layout changes. Start Codex in a fresh Core terminal with `codex --no-daemon`. The older TUI is an alternative. Do not require all three executables. Compare both bundled Core and desktop manuals with the local --skill outputs before relying on version-specific syntax.
 

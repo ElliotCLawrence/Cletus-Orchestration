@@ -5,7 +5,15 @@ description: Cletus Orchestration Efficient (formerly autopilot), the flow for c
 
 # Cletus Orchestration Efficient
 
-You plan and write briefs. [run.mjs](scripts/run.mjs) does the coordinating without a model: Codex builds, Claude reviews (or the reverse when one is near its usage limit, with Gemini as a backup reviewer), and problems are parked for the user. Do not start other agents, relay messages between them or poll the run.
+You plan and write briefs. [run.mjs](scripts/run.mjs) does the coordinating without a model: one AI tool builds, another reviews, and problems are parked for the user. Do not start other agents, relay messages between them or poll the run.
+
+## Who does the work
+
+Any one, two or three of Codex, Claude Code and Antigravity (Gemini) can run a queue. It uses those the user turned on in setup and has installed.
+
+- **Two or three:** a different tool always reviews. Codex builds if it is there, otherwise Claude. Claude reviews if it is not building. They swap when one is near its limit, and Gemini is the backup reviewer. If no other tool has usage left, the run waits or pauses. A tool never reviews its own work to save time.
+- **One:** it builds, and a fresh session of it that did not see the work reviews. Tell the user before the run that this is weaker, because both can miss the same thing.
+- **Chosen by the user:** set `builders` and `reviewers` in the queue, such as `"builders": ["agy"]`.
 
 ## Start
 
@@ -49,8 +57,8 @@ Keep it in `<project>/.orchestration/queues/<name>/`, with one Markdown brief pe
 
 | Setting | Meaning |
 | --- | --- |
-| `risk` | `high` (sign-in, privacy, money, data changes): tests written first by a separate Claude session, always built by Codex and reviewed by Claude Opus, waiting if needed. `normal`: starts on a mid-range builder (GPT-6.2 Sol) and moves to your usual Codex model after a review finding or a second test failure. Reviewed by Opus. `low` (styles, tests, docs): the same, reviewed by Sonnet. |
-| `testsFirst` | Per task: `true` or `false` overrides whether a separate session writes the tests. It needs `proof` and a Codex builder. The builder cannot change those tests. If it disputes one, the tester looks once more, and a second dispute goes to the user. |
+| `risk` | `high` (sign-in, privacy, money, data changes): tests written first by a separate session. With Codex and Claude available, always built by Codex, and tested and reviewed by Claude Opus, waiting if needed. Otherwise by the tools there are. `normal`: a Codex build starts on a mid-range model (GPT-6.2 Sol) and moves to your usual one after a review finding or a second test failure. Reviewed by Opus. `low` (styles, tests, docs): the same, reviewed by Sonnet. |
+| `testsFirst` | Per task: `true` or `false` overrides whether a separate session writes the tests. It needs `proof`. Another tool writes them if one is free. The builder cannot change those tests. If it disputes one, the tester looks once more, and a second dispute goes to the user. |
 | `after` | Tasks this one needs. If one is parked, this one is not started. |
 | `pauseAt` | Percent used, in any of a platform's windows, at which it gets no new work. |
 | `maxWaitHours` | Longest wait for a reset, 6 by default. Beyond it the run pauses and can be resumed. |
@@ -59,7 +67,7 @@ Keep it in `<project>/.orchestration/queues/<name>/`, with one Markdown brief pe
 | `allowDelete`, `allowPackages` | Per task: permit deleted or renamed files, or changed packages, lockfiles and scripts. Tell the user. |
 | `setup` | Trusted command run in each new worktree, such as `npm ci`. Usually unneeded for Node: worktrees sit inside the project and find its `node_modules`. |
 | `view` | `false` stops the progress page from opening. |
-| `models` | Optional names per role: `codex` and `claude` build, `easyCodex` and `easyClaude` start the easier tasks, `testClaude` writes tests, `reviewClaude`, `reviewCodex` and `reviewGemini` review. Setting `codex` or `claude` also turns off the cheaper start for that platform, unless its `easy` name is set. |
+| `models` | Optional names per role: `codex` and `claude` build, `easyCodex` and `easyClaude` start the easier tasks, `testClaude` writes tests, and `reviewClaude` reviews. The same names exist for `Codex` and `Gemini`, and `gemini` builds. Setting `codex` or `claude` also turns off the cheaper start for that platform, unless its `easy` name is set. |
 | `env`, `builders`, `reviewers`, `maxTestFixes`, `maxReviewFixes` | Optional overrides. |
 
 ## 3. Run
@@ -71,7 +79,7 @@ node scripts/run.mjs <queue.json>         # runs or resumes
 node scripts/run.mjs <queue.json> --retry <task id>
 ```
 
-It needs Node.js 24, and `git`, `codex` and `claude` on PATH. On Windows each must be an `.exe`, not an npm `.cmd` wrapper. If your own command tool is sandboxed, as in Codex and Antigravity, ask the user to approve running this one command outside that sandbox (`BypassSandbox` in Antigravity). It creates Git worktrees and starts other signed-in tools, and still runs builders and tests in their own sandbox. Start the run in the background and end your turn. Tell the user to keep the computer awake. When it exits, read only `.orchestration/autopilot/<name>/summary.md`. Exit code 0 means everything passed, 2 means something needs the user, 3 means paused for usage.
+It needs Node.js 24, `git`, and at least one of `codex`, `claude` and `agy` on PATH. Tests run in Codex's sandbox, which uses no model, so it needs the Codex CLI even if Codex is turned off. Without it, ask the user to install it. Use `"sandbox": "none"` only if they accept that tests can then change files anywhere on the computer. On Windows each tool must be an `.exe`, not an npm `.cmd` wrapper. If your own command tool is sandboxed, as in Codex and Antigravity, ask the user to approve running this one command outside that sandbox (`BypassSandbox` in Antigravity). It creates Git worktrees and starts other signed-in tools, and still runs builders and tests in their own sandbox. Start the run in the background and end your turn. Tell the user to keep the computer awake. When it exits, read only `.orchestration/autopilot/<name>/summary.md`. Exit code 0 means everything passed, 2 means something needs the user, 3 means paused for usage.
 
 A run opens a local progress page in the browser and prints its address (normally `http://127.0.0.1:4717`). Give the user that address, unless the desktop app opened instead (see below). The page uses no tokens and shows every project that has used Efficient. Its Map view draws the run, its tasks, and each builder and reviewer with its model and current activity. There the user can answer a parked task and try it again, pause, stop, resume, or skip a task. Only the tab that opens by itself has these buttons. An address typed by hand gives a view-only tab with a button that opens one with controls. It stays up after the run and closes itself after 12 hours with no open tab and no active run. To reopen it, run `node scripts/view.mjs`. If the Cletus Orchestration desktop app has been opened on this computer, the run opens that instead of a browser tab. Set `"view": false` in the queue if the user does not want it.
 
@@ -86,7 +94,7 @@ For a parked task, read its reason and `open-problems.txt`, improve the brief or
 - The test sandbox blocks writes outside the worktree. A tool that writes into the project's shared `node_modules` fails there. For Vite, add `--configLoader native` to the build command in `tests` instead of changing the sandbox. Test commands can still read other files on the computer, and with `network` they can reach the internet. Variables that look like secrets are removed.
 - The project's Git hooks do not run on these commits, because a hook could run builder-written code outside the sandbox. Put any check a hook makes in `tests`.
 - A step already running can pass `pauseAt`, so leave some margin. Unreadable usage counts as unavailable.
-- Gemini (Antigravity, `agy`) only reviews, and only when it is installed and the usual reviewer is near its limit. It never builds or reviews `high` risk tasks: in testing it wrote outside the project even in its own sandbox. For reviews, explicit rules deny every write and command. Like the test commands, it can still read other files on the computer. It is never used if the user turned it off in setup. To leave it out of one queue, set `"reviewers": ["claude", "codex"]`.
-- The run follows the choices saved by `node configure.cjs`. It stops if they turn off Codex or Claude Code, if they keep the user's email private and Git would use another address, or if they say to ask about the email and nobody has decided for this project. Ask the user, and run the command it prints only with their answer. Tell the user which choice stopped it. Never change the settings or the Git email without that answer. If `--check` notes that commits will use the real email address, ask the user whether that is fine before the run.
+- Gemini (Antigravity, `agy`) is denied every write and command, because in testing it wrote outside the project even in its own sandbox. When it builds, it returns its edits, and the script checks each path and writes them only inside the worktree. Like the test commands, it can still read other files on the computer. To leave it out of one queue, set `"reviewers": ["claude", "codex"]`.
+- The run follows the choices saved by `node configure.cjs`. It stops if the queue names a tool they turned off, if they keep the user's email private and Git would use another address, or if they say to ask about the email and nobody has decided for this project. Ask the user, and run the command it prints only with their answer. Tell the user which choice stopped it. Never change the settings or the Git email without that answer. If `--check` notes that commits will use the real email address, ask the user whether that is fine before the run.
 - Report what passed, what is parked, and the tokens from the summary. Say what was not checked. Include the minor issues from the reviewers' notes, which can become the next queue.
 - After a merge the user approved, offer to delete the merged branch and to correct project notes that name an old commit.
