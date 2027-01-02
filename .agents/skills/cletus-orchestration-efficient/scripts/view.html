@@ -230,7 +230,8 @@ const agentIcon = (a) => mayWait(a) ? 'reply' : { blocked: 'parked', working: 'r
 const same = (folder) => { const f = folder.replaceAll('\\', '/').replace(/\/+$/, ''); return /^[a-z]:/i.test(f) ? f.toLowerCase() : f; };
 const folderOf = (r) => r.id.includes('|') ? r.id.slice(0, r.id.lastIndexOf('|')) : r.project;
 const baseName = (folder) => folder.split(/[\\/]/).filter(Boolean).at(-1) ?? folder;
-const openSpaces = () => new Map((agents?.list ?? []).filter((a) => a.spaceId && !a.computer).map((a) => [a.spaceId, a.space || 'Space']));
+// Also the ones with no agent in them, so that a project keeps its space when its last agent quits.
+const openSpaces = () => new Map([...(agents?.spaces ?? []).map((s) => [s.id, s.name]), ...(agents?.list ?? []).filter((a) => a.spaceId && !a.computer).map((a) => [a.spaceId, a.space || 'Space'])]);
 // A space that was closed is matched to an open one with its name. Otherwise it keeps its name.
 function spaceKey(id, name) {
   const open = openSpaces();
@@ -275,9 +276,9 @@ function projectName(folder) {
 // Open means a space that is open in Herdr, an agent or a run under way. Without Herdr's list nobody can tell, so nothing is called closed.
 function isOpen() {
   if (agents?.state !== 'ready') return () => true;
-  const keys = new Set([...agents.list.map((a) => projectOf(a)), ...runs.filter((r) => isActive(r) || r.starting).map(keyOf)].map(same));
-  const names = new Set((agents.spaces ?? []).map((n) => n.toLowerCase())); // also spaces with no agent in them
-  return (f) => keys.has(same(f)) || (!f.includes('/') || !f.startsWith('space:')) && names.has(plainName(f).toLowerCase());
+  const keys = new Set([...[...openSpaces().keys()].map((id) => 'space:' + id), ...agents.list.map((a) => projectOf(a)), ...runs.filter((r) => isActive(r) || r.starting).map(keyOf)].map(same));
+  const elsewhere = (f) => f.startsWith('space:') ? f[6] !== '~' && f.includes('/') : /^[^/\\:]{2,}:/.test(f);
+  return (f) => keys.has(same(f)) || (agents.others > 0 && !agents.showingOthers && elsewhere(f)); // an agent there may just be hidden
 }
 const here = (a) => !project || isProject(projectOf(a));
 const agentsHere = () => (agents?.list ?? []).filter(here);
@@ -598,7 +599,12 @@ function elsewhere(run) {
     button('Show', 'elsewhere|' + p.folder, () => { if (project) pickProject(p.folder); if (p.run) pickRun(p.run.id); projectMenu.focus(); }))));
 }
 function runList(all) {
-  const open = isOpen(), closed = project ? [] : all.filter((r) => !open(keyOf(r))), now = all.filter((r) => !closed.includes(r));
+  const open = isOpen(), waits = (r) => r.status.tasks.some((t) => t.status === 'parked');
+  // Something unfinished is never moved down with the history, and what waits for you comes first.
+  const closed = project ? [] : all.filter((r) => !open(keyOf(r)) && !isCurrent(r));
+  const now = all.filter((r) => !closed.includes(r)).sort((a, b) => (isCurrent(b) && waits(b)) - (isCurrent(a) && waits(a)));
+  const heavy = begun.filter((p) => p.flow === 'heavy' && (!project || isProject(folderKey(p.folder)))), isClosed = (p) => !project && !open(folderKey(p.folder));
+  const started = (list) => list.map((p) => el('p', { class: 'muted small', title: p.folder }, `${baseName(p.folder)}: Heavy project, started ${when(p.at)}`));
   const rows = (pool) => el('ul', { class: 'past box' }, pool.map((r) => {
     const tasks = r.status.tasks, parked = tasks.some((t) => t.status === 'parked');
     return el('li', {}, button([icon(isActive(r) ? 'running' : parked ? 'parked' : r.status.state === 'finished' ? 'passed' : 'pending'),
@@ -606,8 +612,8 @@ function runList(all) {
       el('div', { class: 'right small muted' }, el('div', {}, `${tasks.filter((t) => t.status === 'passed').length} of ${tasks.length} passed`), r.status.updatedAt && el('div', {}, when(r.status.updatedAt)))], 'open|' + r.id, () => { pickRun(r.id); runMenu.focus(); }));
   }));
   return el('section', {}, el('h2', {}, 'Runs'), now.length ? rows(now) : el('p', { class: 'muted small' }, project ? 'No Efficient runs in this project yet.' : 'No runs in the projects that are open.'),
-    closed.length > 0 && [el('h2', { class: 'later' }, 'Runs in projects that are not open'), rows(closed)],
-    begun.filter((p) => p.flow === 'heavy' && (!project || isProject(folderKey(p.folder)))).map((p) => el('p', { class: 'muted small', title: p.folder }, `${baseName(p.folder)}: Heavy project, started ${when(p.at)}`)));
+    started(heavy.filter((p) => !isClosed(p))),
+    (closed.length > 0 || heavy.some(isClosed)) && [el('h2', { class: 'later' }, 'Projects that are not open'), closed.length > 0 && rows(closed), ...started(heavy.filter(isClosed))]);
 }
 // Turns the run's log into short sentences. A step is mentioned only while it is the latest thing. After that, its result says enough.
 function story(events, tasks, active) {

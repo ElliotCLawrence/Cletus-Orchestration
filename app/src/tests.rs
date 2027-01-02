@@ -198,10 +198,15 @@ fn a_space_with_no_agent_in_it_still_counts_as_open() {
         { "address": "t2", "state": "live", "where": "Shop / 2", "agent": "codex", "status": "idle" },
         { "address": "t3", "state": "finished", "where": "Old / 1" },
         { "address": "t4", "state": "live", "where": "" },
+        { "address": "t5", "state": "live", "where": "Shop / 1" },
         { "address": "box/t1", "state": "live", "where": "Lab / 1" },
     ] });
-    let found = herdr::agents(&listing, true, |_| json!({ "shell": true }));
-    assert_eq!(found["spaces"], json!(["Shop"]));
+    // Two spaces can share a name, so they are told apart by their id.
+    let found = herdr::agents(&listing, true, |t| {
+        assert!(["t1", "t2", "t5"].contains(&t["address"].as_str().unwrap()), "only live terminals in a tab on this computer are asked about");
+        json!({ "shell": true, "space": if t["address"] == "t5" { "sp2" } else { "sp1" } })
+    });
+    assert_eq!(found["spaces"], json!([{ "id": "sp1", "name": "Shop" }, { "id": "sp2", "name": "Shop" }]));
     assert!(found["list"].as_array().is_some_and(|l| l.is_empty()));
 }
 
