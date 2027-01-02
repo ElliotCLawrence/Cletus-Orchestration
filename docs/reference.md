@@ -4,7 +4,15 @@ Details behind the [README](../README.md). Most of this page is about the Heavy 
 
 ## The skills
 
-This repository contains 12 portable Agent Skills. The six workers at the end can be used directly without starting a team.
+This repository contains 12 portable Agent Skills. You usually need only the first two rows of this map, because the flows use the others for you.
+
+```mermaid
+flowchart TD
+    Setup["<b>Set up</b><br/>agent-setup"] --> Eff["<b>Efficient</b>, for clear tasks<br/>cletus-orchestration-efficient"]
+    Setup --> Heavy["<b>Heavy</b>, for work that needs a design<br/>cletus-orchestration-heavy"]
+    Heavy -->|"gives out work"| Team["<b>The team</b>, which you can also call one at a time<br/>agent-designer<br/>agent-builder<br/>agent-reviewer<br/>agent-tester<br/>agent-release<br/>agent-learner"]
+    Heavy -->|"runs agents through"| Herdr["<b>Herdr</b><br/>herdr-core<br/>herdr-app<br/>herdr"]
+```
 
 | Skill | Purpose |
 | --- | --- |

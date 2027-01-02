@@ -4,31 +4,42 @@
 
 An orchestration layer for AI coding agents that is easy to set up, with a companion app that tracks what is getting done. **Codex, Claude Code and Google Antigravity (Gemini)** work on one software project together. One AI builds, another reviews, and you make the decisions. Use any one, two or all three.
 
+> [!WARNING]
+> **This is a work in progress.** It is a personal project that changes often, and commands and settings may change without notice. See [what works and what doesn't yet](#project-status) before you rely on it.
+
+## Why not just use one chat?
+
+**In short:** in one chat, the same AI writes the code and tells you it's good. Here, one AI builds, your tests run, and a different AI reviews the work before it counts as done. You approve the plan, then step in only when something needs you.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/why-dark.svg">
+  <img src="docs/why-light.svg" width="888" alt="Two ways of working. In one chat, you ask for a change, one AI writes the code, the same AI says it looks good, and you check all of it. With Cletus, you approve a plan, one AI builds it, your tests run, a different AI reviews it, and you look it over. Problems found by the tests or the review go back to the builder.">
+</picture>
+
+| | One chat | With Cletus |
+| --- | --- | --- |
+| **Who checks the work** | You, or the AI that wrote it | Your tests, then a different AI* |
+| **Several tasks** | You prompt them one at a time | You approve one list, and it works through it |
+| **Hitting a usage limit** | You stop, or move the work yourself | Another AI takes over when it can. Otherwise the work waits, and you can resume it later |
+| **Your main branch** | Often edited directly | Efficient works on a separate branch, and the agents are told to ask before they merge, push or publish |
+| **Best for** | Quick edits and questions | Work that is too big for one chat |
+| **The catch** | Mistakes are easier to miss | More to set up, and more tokens for each task |
+
+*\*With only one AI tool, a fresh session of it reviews. That is weaker, because both can miss the same thing.*
+
+It doesn't replace your own review or your repository's protections.
+
+## Two flows, one app
+
 Depending on the work, either **a script** or **an agent** runs the show:
 
 - **Cletus Orchestration Efficient** uses a script. It keeps to the basics: a builder, tests and a reviewer. Best for everyday tasks you can describe clearly.
 - **Cletus Orchestration Heavy** uses a lead agent, with more roles and explicit checkpoints. Best for work that still needs figuring out. It uses a lot more tokens, so save it for that.
 - **The companion app** works with both. It shows what the agents are doing and lets you answer the ones that need you.
 
-> [!WARNING]
-> **This is a work in progress.** It is a personal project that changes often, and commands and settings may change without notice. See [what works and what doesn't yet](#project-status) before you rely on it.
-
 <img src="docs/app-map.png" width="760" alt="The app's map with sample data. An Efficient run branches into five tasks, and the task in progress branches into its tester, builder, tests and reviewer. Below it are three Herdr agents. A task and an agent that need an answer are yellow, and an idle agent has a dashed outline.">
 
 *The companion app's map, with sample data. Yellow means something is waiting for you.*
-
-## What it's for
-
-Use it when you have a job that is too big for one chat, and a subscription to at least one of Codex, Claude Code and Antigravity. Two or more work best, because each can catch what another misses. It aims to:
-
-- **Catch more mistakes.** Work is reviewed by a different AI from the one that wrote it. With only one AI tool, a fresh session of it reviews, which can share the same blind spots.
-- **Work within your usage limits.** Work can move to another platform, or pause, as a limit gets close.
-- **Need less of your time.** You approve a plan, then answer only the questions that need you.
-- **Keep you in control.** The agents are told to ask before they merge, push or publish.
-
-It isn't meant for quick edits, where one agent is faster and cheaper. It also doesn't replace your own review or your repository's protections.
-
-## Two flows, one app
 
 | | Efficient: a script runs it | Heavy: a lead agent runs it |
 | --- | --- | --- |
@@ -116,7 +127,23 @@ Your agent reads the code and proposes a list of small tasks, each with what mus
 
 Riskier tasks get more care. For sign-in, privacy, money or data changes, a separate session first writes the tests from the requirements alone, and the builder cannot change them. This and step 3 need a command that runs single test files, which the agent adds to the plan if your project has one. Easier work starts on a cheaper model and moves to a stronger one if the review finds problems.
 
-With all three, Codex usually builds and Claude reviews. By default, a tool gets no new work once it reaches 80% of a usage limit. The others cover for it if they can, and Gemini can step in as a reviewer. Otherwise the run waits for the limit to reset, or pauses so you can resume later.
+### Which AI does what?
+
+Efficient picks from the tools you allowed in setup and have installed:
+
+| You have | Builds | Reviews | Near a usage limit |
+| --- | --- | --- | --- |
+| **Codex, Claude and Antigravity** | Codex | Claude | Codex and Claude can swap, and Antigravity can review |
+| **Codex and Claude** | Codex | Claude | They can swap |
+| **Codex and Antigravity** | Codex | Antigravity | Waits or pauses |
+| **Claude and Antigravity** | Claude | Antigravity | Waits or pauses |
+| **Only one** | That one | A fresh session of it | Waits or pauses |
+
+- **High-risk tasks:** if you have both Codex and Claude, Codex always builds and Claude always reviews. They wait instead of swapping.
+- **Usage limits:** by default, a tool gets no new work once it reaches 80% of a limit. A run that pauses can be resumed later.
+- **Your own choice:** ask your agent for other builders or reviewers when it plans the run.
+
+### While it runs
 
 A task that needs a decision is set aside for you while the others carry on, unless they depend on it. Finished work waits on a local branch. Look it over, then ask your agent to merge it.
 
