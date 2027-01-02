@@ -670,7 +670,9 @@ function render() {
   // A folder that was matched to a space only by its name is a folder again once that space is closed.
   if (project.startsWith('space:~') && agents?.state === 'ready') {
     const keys = [...runs.map(keyOf), ...begun.map((p) => folderKey(p.folder))], name = project.slice(7).toLowerCase();
-    if (!keys.some(isProject)) project = keys.find((k) => !k.startsWith('space:') && baseName(k).toLowerCase() === name) ?? project;
+    const fits = (k) => !k.startsWith('space:') && baseName(k).toLowerCase() === name, shownRun = runs.find((r) => r.id === chosen);
+    // Two folders can have that name, so the one with the run you were looking at goes first.
+    if (!keys.some(isProject)) project = (shownRun && fits(keyOf(shownRun)) ? keyOf(shownRun) : keys.find(fits)) ?? project;
   }
   // Stays on what you picked. Otherwise follows the active run, and keeps showing it when it finishes.
   const pool = runs.filter((r) => !project || isProject(keyOf(r)));
