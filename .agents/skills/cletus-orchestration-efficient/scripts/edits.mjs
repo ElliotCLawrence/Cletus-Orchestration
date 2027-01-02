@@ -113,6 +113,7 @@ export function applyEdits(folder, files) {
   const undo = [], kept = (i) => join(stage, `${i}.old`), made = (i) => join(stage, `${i}.new`);
   try {
     stage = mkdtempSync(join(root, '.cletus-edits-'));
+    writeFileSync(join(stage, '.gitignore'), '*\n'); // if it is ever left behind, Git must not take a private original from it
     for (const [i, { file, exists, text }] of work.entries()) {
       at = work[i];
       if (text === undefined) continue;
@@ -124,14 +125,15 @@ export function applyEdits(folder, files) {
       at = work[i];
       if (exists) {
         renameSync(file, kept(i));
-        undo.push(() => renameSync(kept(i), file));
+        undo.push(() => { if (stat(file)) throw Error('in use'); renameSync(kept(i), file); }); // never over something newer
       } else {
         for (const folder of missing(dirname(file))) { mkdirSync(folder); undo.push(() => rmdirSync(folder)); }
       }
       if (text === undefined) continue;
       if (stat(file)) throw Error('something else was created there');
+      const id = idOf(made(i));
       renameSync(made(i), file);
-      undo.push(() => rmSync(file));
+      undo.push(() => { if (idOf(file) === id) rmSync(file); });
     }
   } catch (e) {
     const left = undo.reverse().filter((back) => { try { back(); } catch { return true; } });

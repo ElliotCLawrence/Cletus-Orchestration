@@ -65,7 +65,7 @@ function setup(t, { tasks = [{ id: 'one' }], script = {}, queue = {}, usage, mod
     now: () => (clock.t += 1), sleep: async (until) => { clock.sleeps.push(until); clock.t = until; }, log: () => {},
   };
   return {
-    root, repo, git, clock,
+    root, repo, git, clock, settings,
     run: (options) => runQueue(file, { ...options, deps }),
     calls: () => (existsSync(join(root, 'calls.jsonl')) ? readFileSync(join(root, 'calls.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []),
     script: (name, replies) => writeFileSync(join(root, name + '.json'), JSON.stringify(replies)),
@@ -530,6 +530,15 @@ test('Antigravity is not asked to correct its edits after it was turned off, and
   assert.equal(changed.code, 3);
   assert.match(changed.status.reason, /email in commits changed/);
   assert.equal(e.calls().length, 1);
+  // The same for the choice saved in the project.
+  const own = setup(t, { settings: { platforms: ['codex', 'claude'], gitPrivacy: 'ask' }, script: { 'codex-build': [GOOD], 'claude-review': [{}] }, usage: () => { if (own?.calls().length) own.git('config', 'herdr.emailPolicy', 'noreply'); return CALM; } });
+  own.git('config', 'herdr.emailPolicy', 'existing');
+  assert.match((await own.run()).status.reason, /email in commits changed/);
+  assert.equal(own.calls().length, 1);
+  // Turned off while its usage was being read.
+  const late = setup(t, { settings: { platforms: ['codex', 'claude'] }, script: { 'codex-build': [GOOD] }, usage: () => { late.settings.platforms = ['claude']; return CALM; } });
+  assert.match((await late.run()).status.reason, /Codex was turned off/);
+  assert.equal(late.calls().length, 0);
 });
 
 test('a run that stops while a test is disputed goes on from there', async (t) => {
@@ -675,6 +684,16 @@ test('edits that cannot be written are refused or undone, and line endings stay 
   assert.match(r.join(), /late\.txt could not be written/);
   assert.deepEqual([readdirSync(cwd), read('value.txt'), read('late.txt/keep')], [['late.txt', 'value.txt'], 'old', 'keep']);
   rmSync(join(cwd, 'late.txt'), { recursive: true });
+  // If the originals cannot be put back, they are kept, newer files stay, and Git ignores the folder.
+  execFileSync('git', ['init', '-q'], { cwd });
+  const stuck = { path: 'z.txt', action: 'write', get content() { mkdirSync(join(cwd, 'late.txt'), { recursive: true }); return 'z'; } };
+  rmSync(join(cwd, 'value.txt')); writeFileSync(join(cwd, 'value.txt'), 'private');
+  const { reverse } = Array.prototype; // called once, just before undoing: that is when another program saves the file
+  Array.prototype.reverse = function () { writeFileSync(join(cwd, 'value.txt'), 'newer'); return reverse.call(this); };
+  try { assert.throws(() => applyEdits(cwd, [{ path: 'value.txt', action: 'delete' }, write('late.txt'), stuck]), /original files are in/); } finally { Array.prototype.reverse = reverse; }
+  const left = readdirSync(cwd).find((f) => f.startsWith('.cletus-edits-'));
+  assert.deepEqual([read('value.txt'), read(join(left, '0.old'))], ['newer', 'private']);
+  assert.doesNotMatch(execFileSync('git', ['status', '--porcelain', '-uall'], { cwd, encoding: 'utf8' }), /cletus-edits/);
 
   const change = (find, replace) => applyEdits(cwd, [{ path: 'mixed.txt', action: 'change', changes: [{ find, replace }] }]);
   writeFileSync(join(cwd, 'mixed.txt'), 'a\nb\r\nc\nd\n');

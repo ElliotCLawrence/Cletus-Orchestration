@@ -282,25 +282,26 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
     saveStatus();
   }
   // A run can take hours, so the choices may have changed since it started. Checked before every model call.
-  const privacy = settings.gitPrivacy;
-  function permitted(hosts) {
+  const emailChoice = async (from) => `${from.gitPrivacy} ${await git(q.repo, 'config', '--local', '--default', '', '--get', 'herdr.emailPolicy')}`;
+  let emailChosen; // set by preflight
+  async function permitted(hosts) {
     let latest;
     try { latest = deps.settings ?? readSettings(); } catch (e) { throw new Halt(e.message, 3); }
     const off = hosts.find((h) => !latest.platforms.includes(h));
     if (off) throw new Halt(`${NAMES[off]} was turned off in your settings during the run. ${[...q.chosen.builders ?? [], ...q.chosen.reviewers ?? []].includes(off) ? `Take "${off}" out of the queue, then run it again` : 'Run the queue again to go on with the tools you allow'}`, 3);
-    if (latest.gitPrivacy !== privacy) throw new Halt('Your choice about your email in commits changed during the run. Run the queue again to go on with the new one', 3);
+    if (emailChosen !== undefined && await emailChoice(latest) !== emailChosen) throw new Halt('Your choice about your email in commits changed during the run. Run the queue again to go on with the new one', 3);
   }
   // Returns the first platform below its limit, or waits for the earliest reset.
   async function available(hosts, task) {
     for (let unknown = 0, fresh = false; ; fresh = true) {
-      permitted(hosts);
+      await permitted(hosts);
       const waits = [];
       for (const host of hosts) {
         const windows = await usage(host, fresh);
         if (!windows && host === 'agy' && hosts.length > 1) continue; // only a backup, so never wait for it
         if (!windows) { waits.push({ host, until: now() + 10 * 60_000, why: 'usage could not be read', unknown: true }); continue; }
         const over = windows.filter((w) => w.used >= q.pauseAt[host] && !(w.resetsAt && w.resetsAt <= now()));
-        if (!over.length) return host;
+        if (!over.length) { await permitted([host]); return host; } // reading the usage can take a while
         waits.push({ host, until: Math.max(...over.map((w) => w.resetsAt ?? now() + 30 * 60_000)), why: over.map((w) => `${w.name} at ${Math.round(w.used)}%`).join(', ') });
       }
       const next = waits.reduce((a, b) => (b.until < a.until ? b : a));
@@ -319,6 +320,7 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
       await available([host], task);
       const r = await attempt();
       if (r.ok) return r.value;
+      await permitted([host]); // Claude's usage may be read with a small request
       const windows = await usage(host, true);
       const over = windows?.some((w) => w.used >= q.pauseAt[host]);
       if ((over || LIMIT_TEXT.test(r.error)) && ++limited <= 3) {
@@ -362,7 +364,7 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
       let problems = [];
       // Edits that do not fit are sent back. Nothing is written until all of them do.
       try { for (let n = 0; n < (edit ? 3 : 1); n++) {
-        permitted([host]);
+        await permitted([host]);
         const r = await exec(cmd, [...pre, '-p=', '--mode', 'accept-edits', '--sandbox', '--disable-slash-commands', '--settings', JSON.stringify(settings), '--json-schema', JSON.stringify(edit ? EDITS : VERDICT),
           '--input-format', 'stream-json', '--output-format', 'stream-json', ...(model ? ['--model', model] : [])],
         { cwd: empty, input: JSON.stringify({ event: 'user', message: { role: 'user', content: `The project is in ${cwd}. Use full paths to read its files.\n\n${edit ? `${HOW}\n\n` : ''}${prompt}${problems.length ? `\n\nYou already returned edits for this, but none were made, because of these problems. Return all of them again, corrected:\n${problems.join('\n')}` : ''}` } }) + '\n', minutes: 60, onEvent });
@@ -695,7 +697,7 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
           // The tool that wrote the tests may have been turned off or removed since.
           const allowed = people.testers(task, builder);
           if (!allowed.includes(t.tester)) t.tester = await available(allowed, task);
-          permitted([t.tester]);
+          await permitted([t.tester]);
           t.disputes = 1;
           // The tester must not see the builder's work, so set that aside while it looks.
           await git(cwd, 'commit', '-q', '--allow-empty', '-m', 'Unfinished work');
@@ -819,6 +821,7 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
     if (real.length && policy === 'noreply') throw new Halt('You chose to keep your email private, but Git would put a different address than your GitHub noreply one in these commits. Set user.email in this project to the noreply address from https://github.com/settings/emails, or change the choice with node configure.cjs --privacy in the Cletus checkout');
     if (real.length && policy === 'ask') throw new Halt('You are to be asked about your email for each project, and these commits would show your real address. If that is fine here, run git config --local herdr.emailPolicy existing in the project. Otherwise set user.email there to the noreply address from https://github.com/settings/emails');
     if (real.length && !policy) log('note', { detail: 'Commits will use your real Git email address' });
+    emailChosen = await emailChoice(settings);
     identity = checked; // Git settings can depend on the branch, so the run's own branches must not get another address
     const fresh = !await has(`refs/heads/${branch}`);
     await clearLocks();
