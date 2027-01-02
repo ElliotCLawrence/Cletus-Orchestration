@@ -14,7 +14,24 @@ Use the herdr-core skill and its official manual. For visible window requests se
    Begin each assignment with the runtime, ticket, role and resolved root. Ask the worker to load herdr-core and its assigned agent-* role skill, confirm the root, return evidence and outstanding jobs, and never launch or retire sessions or approve another agent's prompts. Prefer an answer in its own terminal, which you collect with `hc read`. Include the verified lead address literally for a final `hc send` only when needed and permitted. Do not direct reports to an unverified terminal.
 3. Record the [slot reservation](profile.md#counting-slots) before launch, then the launch receipt, parent, PID, creation time, address and name. Check `first_message.sent` (and `reason` when `false`) where present, and run `hc read --lines 0 <address>` early after launch to confirm the prompt submitted and advanced the turn (not left as a pasted draft or blocked on a prompt). Do not resend a possibly delivered task.
 4. Follow the [bounded check-ins and stall handling](#bounded-check-ins-and-stall-handling) procedure below during active work, after every send and at handoffs. Before any `hc send <address> "<message>"`, verify identity, readiness and absence of unsent drafts or interactive prompts, then run `hc read --lines 0 <address>` early after sending to confirm the message submitted and advanced the turn. Never use force. Verify a new response on that same worker. For visible tabs use the exact terminal address, never assume a parent relationship. Wait for actual test evidence even if the host looks idle.
-5. To retire an owned session, recheck ownership and outstanding work first. For these workers only, follow the Core manual to release them with `hc kill <address>` and then `hc rm <address>` after confirming exit. Verify cleanup, mark `closed` in `run.json` only after verified retirement, and report any retained jobs. Do not alter user windows or unrelated terminals.
+5. When a worker's work is accepted, [close it](#closing-a-worker).
+
+## Closing a worker
+
+This is the one rule for when and how a worker ends. Only the lead does it, and only for workers this run launched.
+
+**When.** Close a worker as soon as its handoff is accepted and no fix pass or retest for that ticket is waiting for it. Keep a Builder until its change clears review and testing, because fixes go back to the same session. Close a Reviewer or Tester once its final verdict is recorded. Idle is not finished: a worker that stopped without a handoff needs a [check-in](#bounded-check-ins-and-stall-handling) first. Close a replaced or canceled worker after saving what it has. If the user wants one to stay, record their words as `keepOpen` on its entry in `run.json`.
+
+**How.**
+
+1. Save its handoff and confirm it has no unfinished jobs, unsaved edits or open prompt.
+2. Compare the launch receipt with `hc get <address> --json`: PID, creation time, parent and name. For a tab, check that it still holds only this worker. If anything differs, leave it open and tell the user.
+3. Run `hc kill <address>`, confirm that it exited, then run `hc rm <address>`. An agent that quit by itself can leave its shell open, so do this even if the client has already exited.
+4. Confirm that `hc get <address>` says `not_found` and, for a tab, that `herdr-app ls` no longer lists it. Only then set `closed` in `run.json` and free the slot.
+
+If a step fails, leave the entry as it is and report the worker. Never close user windows or unrelated terminals.
+
+**Before finishing.** From this skill's folder, `node scripts/closing.cjs ROOT` compares `run.json` with what Herdr has open. It changes nothing. Exit 0 means nothing is left open, 1 means the workers under `open` still need closing or checking, and 2 means the input is invalid. `notRecorded` lists other agents in the project folder. They may be the user's own, so mention them and never close them without asking.
 
 ## Bounded check-ins and stall handling
 

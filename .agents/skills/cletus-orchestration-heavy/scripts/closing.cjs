@@ -1,0 +1,80 @@
+'use strict';
+// Read-only. Compares the run's workers with what Herdr really has open, before a run finishes and when one resumes.
+// It never closes, messages or starts anything, and prints no command lines or screens.
+const fs=require('node:fs');
+const path=require('node:path');
+const {execFileSync}=require('node:child_process');
+const {ADDRESS_RE}=require('./status.cjs');
+const text=v=>typeof v==='string' && !!v.trim();
+const isRecord=v=>!!v && typeof v==='object' && !Array.isArray(v);
+
+function hc(args){
+  return JSON.parse(execFileSync('hc',args,{encoding:'utf8',timeout:8000,windowsHide:true,stdio:['ignore','pipe','pipe']}));
+}
+// The terminal, null when Herdr says there is none, or undefined when it did not answer.
+function get(address){
+  try{const r=hc(['get',address,'--json']);return isRecord(r.terminal)?r.terminal:r;}
+  catch(e){
+    try{if(JSON.parse(String(e.stdout||e.stderr)).error.kind==='not_found') return null;}catch{/* no clear answer */}
+    return e.status===3?null:undefined;
+  }
+}
+function list(){
+  // Asking for the list could start Herdr, so check first that it is running.
+  try{return Number.isInteger(hc(['server','status','--json']).pid)?hc(['ls','--json']).terminals:undefined;}
+  catch{return undefined;}
+}
+function inside(root,folder){
+  if(!text(folder)) return false;
+  const rel=path.relative(path.resolve(root),path.resolve(folder));
+  return rel===''||(rel!=='..'&&!rel.startsWith('..'+path.sep)&&!path.isAbsolute(rel));
+}
+function check(run,{root,lead,terminals,lookup}){
+  if(!isRecord(run)||!Array.isArray(run.workers)||!run.workers.every(isRecord)) throw Error('run.json needs a list of workers');
+  const open=[],kept=[],running=Array.isArray(terminals);
+  for(const w of run.workers){
+    const label={...(text(w.ticket)&&{ticket:w.ticket}),...(text(w.role)&&{role:w.role}),...(text(w.address)&&{address:w.address}),...((text(w.tab)||text(w.name))&&{tab:text(w.tab)?w.tab:w.name})};
+    const add=(why,next)=>open.push({...label,why,next});
+    const closed=w.status==='closed', reachable=text(w.address)&&ADDRESS_RE.test(w.address);
+    if(!reachable){
+      if(closed) continue;
+      if(w.status==='pending') add('reserved but never launched','Check that no such tab exists, then release the reservation.');
+      else add('cannot be looked up without a local Core address','Confirm by hand that it ended, then mark it closed.');
+      continue;
+    }
+    const t=running?lookup(w.address):undefined;
+    if(t===undefined){ add('Herdr did not answer, so this is unknown','Try again once Herdr is running. Do not assume it is closed.'); continue; }
+    if(t===null||t.state!=='live'){
+      if(!closed) add('ended, but not recorded as closed','Save its handoff if there is one, remove the finished terminal, then mark it closed.');
+      else if(t&&t.created_ms===w.created_ms) add('ended, but its terminal is still listed','Remove the finished terminal.');
+      continue;
+    }
+    const known=Number.isFinite(w.created_ms)&&Number.isInteger(w.pid);
+    if(!known) add('open, but there is no complete launch record to compare','Ask the user before touching it.');
+    else if(t.created_ms===w.created_ms&&t.pid!==w.pid) add('open, but its program was restarted since launch','Look at what it is doing and ask the user before touching it.');
+    else if(t.created_ms!==w.created_ms){
+      // The address now belongs to something else, so the worker itself is gone.
+      if(!closed) add('this address no longer matches the launch record','Leave that terminal alone. Find out what happened to the worker, then correct the record.');
+    }
+    else if(text(w.keepOpen)) kept.push({...label,reason:w.keepOpen});
+    else if(closed) add('recorded as closed, but still open','Close it with the closing steps.');
+    else add('still open','Close it with the closing steps, or record keepOpen if the user wants it to stay.');
+  }
+  const ours=new Set([lead,...run.workers.map(w=>w.address)]);
+  const notRecorded=(terminals??[]).filter(t=>isRecord(t)&&t.state==='live'&&text(t.agent)&&ADDRESS_RE.test(t.address)&&!ours.has(t.address)&&inside(root,t.cwd))
+    .map(t=>({address:t.address,agent:t.agent,where:t.where}));
+  return {ready:!open.length,herdr:running?'checked':'not running or not reachable',open,kept,notRecorded,
+    note:'Read-only. Agents under notRecorded are in this project folder but not in this run. They may be the user\'s own, so never close them without asking.'};
+}
+if(require.main===module){
+  try{
+    const args=process.argv.slice(2);
+    if(args.length!==1||args[0].startsWith('-')) throw Error('Usage: node closing.cjs PROJECT_ROOT\nExit: 0 nothing left open, 1 something to close or check, 2 invalid input');
+    const root=path.resolve(args[0]);
+    const run=JSON.parse(fs.readFileSync(path.join(root,'.orchestration','run.json'),'utf8'));
+    const result=check(run,{root,lead:process.env.HC_TERMINAL_ID,terminals:list(),lookup:get});
+    console.log(JSON.stringify(result,null,2));
+    if(!result.ready) process.exitCode=1;
+  }catch(e){console.error(e instanceof SyntaxError?'run.json is not valid JSON.':e.message);process.exitCode=2;}
+}
+module.exports={check};

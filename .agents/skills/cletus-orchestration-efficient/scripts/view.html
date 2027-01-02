@@ -477,7 +477,7 @@ function agentCard(a) {
   const stuck = a.status === 'blocked', seen = screens[a.address], id = 'agent|' + a.address;
   const box = el('div', { class: 'box agent' + (stuck ? ' need' : '') },
     el('div', { class: 'top' }, el('div', {}, el('h3', {}, a.name || a.where || a.folder || a.address), el('div', { class: 'small muted' }, who(AGENT[a.agent] ?? a.agent, a.model), ' · ', stuck && a.since ? ticking(a.since, 'Waiting for ') : statusOf(a))),
-      !stuck && button('Close', 'close|' + a.address, () => { agentChosen = ''; render(); focusOn('node|' + a.address); })),
+      !stuck && button('Hide', 'close|' + a.address, () => { agentChosen = ''; render(); focusOn('node|' + a.address); })),
     el('pre', { class: 'screen', tabindex: 0, role: 'group', 'aria-label': 'Its screen', 'data-key': 'screen|' + a.address }, seen?.error ?? (seen ? seen.text || 'Its screen is empty.' : 'Reading its screen…')));
   const show = button('Open in Herdr', 'herdr|' + a.address, () => agentAct(a, 'open'));
   if (stuck) {
