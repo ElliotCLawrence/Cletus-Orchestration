@@ -64,6 +64,8 @@ test('reservations and workers outside Herdr are listed until they are settled',
   const far=run([{status:'closed',address:'vps/t3',closedEvidence:'hc ls --all on vps no longer lists t3'}]);
   assert.equal(far.ready,true);
   assert.match(far.byHand[0].evidence,/no longer lists/);
+  assert.equal(run([{status:'closed',address:'vps/t3',closedEvidence:'x'}],[live('vps/t3',5,9)]).ready,false,'nor what it says about another computer');
+  assert.equal(run([{status:'idle',address:'vps/t3',keepOpen:'User still uses it'}],[live('vps/t3',5,9)]).kept.length,1);
   assert.equal(run([{status:'working',address:'vps/t3',closedEvidence:'x'}]).ready,false);
   assert.equal(run([{status:'closed',address:'t2',pid:5,created_ms:9,closedEvidence:'x'}],[live('t2',5,9)]).ready,false,'a note never outweighs what Herdr says');
   assert.equal(run([{status:'idle',transport:'tui',keepOpen:'User still uses it'}]).kept.length,1);
