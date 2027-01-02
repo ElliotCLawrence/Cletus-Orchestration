@@ -178,6 +178,20 @@ fn the_tray_ignores_older_runs_of_a_project() {
 }
 
 #[test]
+fn a_terminal_whose_agent_quit_is_not_listed() {
+    let t = |address: &str, agent: &str, status: Value| json!({ "address": address, "agent": agent, "cwd": "C:\\git\\shop", "state": "live", "status": status, "where": "shop / 1" });
+    let listing = json!({ "terminals": [t("t1", "claude-code", "working".into()), t("t2", "powershell.exe", Value::Null), t("t3", "claude-code", "done".into()), t("t4", "codex", "working".into())] });
+    let front = |name: &str, pid: u64| herdr::detail(&json!({ "pid": 7, "foreground": { "name": name, "pid": pid } }));
+    let found = herdr::agents(&listing, false, |t| match t["address"].as_str() {
+        Some("t1") => front("claude.exe", 9),
+        Some("t3") => front("powershell.exe", 7),
+        _ => front("powershell.exe", 9), // a tool the agent is running
+    });
+    let left: Vec<&str> = found["list"].as_array().unwrap().iter().filter_map(|a| a["address"].as_str()).collect();
+    assert_eq!(left, ["t1", "t4"]);
+}
+
+#[test]
 fn agents_on_other_computers_stay_hidden_until_asked_for() {
     let listing = json!({ "terminals": [
         { "address": "t1", "agent": "codex", "cwd": "C:\\git\\shop", "state": "live", "status": "working", "where": "shop / 1", "argv": ["secret prompt"] },

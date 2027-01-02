@@ -118,7 +118,7 @@ pub fn act(cache: &Path, address: &str, action: &str, value: &str, seen: &str) -
     }
     let got = ask(&hc, &["get", address, "--json"]).ok_or("That agent is gone.")?;
     let t = if got["terminal"].is_object() { &got["terminal"] } else { &got };
-    let status = t["status"]["state"].as_str().filter(|_| t["state"] == "live").ok_or("That agent is gone.")?;
+    let status = t["status"]["state"].as_str().filter(|_| t["state"] == "live" && !only_shell(t)).ok_or("That agent is gone.")?;
     let screen = ask(&hc, &["read", address, "--lines", "0", "--json"]).and_then(|r| r["text"].as_str().map(tidy)).ok_or("Its screen could not be read.")?;
     if action == "screen" {
         return Ok(json!({ "text": screen, "status": status }));
@@ -141,12 +141,19 @@ fn tidy(screen: &str) -> String {
     lines[first..].join("\n").trim_end().to_owned()
 }
 
-/// Keeps only what the page shows. Agents on other computers are counted but not named unless asked for.
+/// Only the shell the terminal was opened with is left, so the agent has quit. On Windows, Herdr keeps showing its last status.
+pub fn only_shell(t: &Value) -> bool {
+    let front = &t["foreground"];
+    let name = front["name"].as_str().unwrap_or("").to_lowercase();
+    front["pid"].is_u64() && front["pid"] == t["pid"] && ["powershell", "pwsh", "cmd", "bash", "zsh", "sh", "fish", "nu"].contains(&name.trim_end_matches(".exe"))
+}
+
+/// Keeps only what the page shows. A terminal without a status is a plain program, not an agent. Agents on other computers are counted but not named unless asked for.
 pub fn agents(listing: &Value, others: bool, detail: impl Fn(&Value) -> Value) -> Value {
-    let all: Vec<&Value> = listing["terminals"].as_array().into_iter().flatten().filter(|t| t["agent"].is_string() && t["state"] == "live").collect();
+    let all: Vec<&Value> = listing["terminals"].as_array().into_iter().flatten().filter(|t| t["agent"].is_string() && t["status"].is_string() && t["state"] == "live").collect();
     let remote = |t: &Value| t["address"].as_str().is_some_and(|a| a.contains('/'));
     let hidden = all.iter().filter(|t| remote(t)).count();
-    let shown: Vec<Value> = all.iter().filter(|t| others || !remote(t)).map(|t| {
+    let shown: Vec<Value> = all.iter().filter(|t| others || !remote(t)).filter_map(|t| {
         let cwd = t["cwd"].as_str().unwrap_or("");
         let mut agent = json!({
             "address": t["address"], "agent": t["agent"], "status": t["status"], "where": t["where"], "name": t["name"],
@@ -157,13 +164,16 @@ pub fn agents(listing: &Value, others: bool, detail: impl Fn(&Value) -> Value) -
         // Asking another computer about each agent would be slow, so only this one's are looked at closely.
         if !remote(t) {
             let more = detail(t);
+            if more["shell"] == true {
+                return None;
+            }
             agent["parent"] = more["parent"].clone();
             agent["spaceId"] = more["space"].clone();
             agent["model"] = more["model"].clone();
             agent["jobs"] = more["jobs"].clone();
             agent["since"] = more["since"].clone();
         }
-        agent
+        Some(agent)
     }).collect();
     json!({ "state": "ready", "list": shown, "others": hidden, "showingOthers": others })
 }
@@ -182,7 +192,7 @@ pub fn detail(terminal: &Value) -> Value {
     let jobs: Vec<Value> = t["records"].as_object().into_iter().flatten()
         .filter(|(_, r)| matches!(r["state"].as_str(), Some("working" | "blocked")))
         .take(8).map(|(id, r)| json!({ "id": id, "state": r["state"], "title": r["title"] })).collect();
-    json!({ "parent": t["parent"], "space": t["labels"]["herdr.space"], "model": model, "jobs": jobs, "since": t["status_ms"], "created": t["created_ms"], "pid": t["foreground"]["pid"] })
+    json!({ "shell": only_shell(t), "parent": t["parent"], "space": t["labels"]["herdr.space"], "model": model, "jobs": jobs, "since": t["status_ms"], "created": t["created_ms"], "pid": t["foreground"]["pid"] })
 }
 
 fn tail(file: &Path, bytes: u64) -> Option<String> {
