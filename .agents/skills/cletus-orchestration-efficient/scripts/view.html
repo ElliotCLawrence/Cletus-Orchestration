@@ -122,6 +122,14 @@ ul.agents button { align-self: start; }
 .first { margin-top: 28px; }
 ol.log { list-style: none; margin: 0; padding: 0; }
 ol.log li { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; padding: 3px 0; overflow-wrap: anywhere; }
+ol.log li.day { display: block; margin-top: 8px; font-weight: 600; }
+ol.log li.day:first-child { margin-top: 0; }
+.pick { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 20px; }
+.pick label { max-width: 100%; }
+.past { list-style: none; margin: 0; padding: 0; }
+.past li + li { border-top: 1px solid var(--line); }
+.past button { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; width: 100%; padding: 12px 16px; text-align: left; font-weight: 400; border: 0; border-radius: 10px; overflow-wrap: anywhere; }
+.elsewhere { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; padding: 10px 16px; margin-bottom: 20px; border-color: var(--warn); }
 footer { max-width: 1080px; margin: 0 auto; padding: 0 20px 28px; }
 #offline { background: var(--warn); color: #0b0b0b; padding: 8px 20px; text-align: center; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -149,6 +157,7 @@ useTheme(localStorage.getItem('theme'));
 theme.addEventListener('change', () => { localStorage.setItem('theme', theme.value); useTheme(theme.value); });
 let agents, others = localStorage.getItem('others') === 'yes', confirming = false, view = localStorage.getItem('view') === 'map' ? 'map' : 'tasks';
 let usage = {}, runs = [], chosen = '', picked = false, last = 0, busy = false, problem = '', shown = '', said = '';
+let project = localStorage.getItem('project') ?? ''; // the project you picked, or empty for all of them
 let stuckSaid = '', screens = {}, agentChosen = '', agentSaid = {}; // the last seen screens of stuck and chosen agents, and what came of your last click
 
 // The viewer opens this tab with a one-time code, which is swapped for a key kept only by this tab.
@@ -191,6 +200,9 @@ const canUse = (a) => desktop && !a.computer;
 // Herdr cannot tell a question in a finished turn from a finished job. A helper reports to the agent that started it, not to you.
 const mayWait = (a) => a.status === 'done' && !agents.list.some((b) => b.address === a.parent);
 const agentIcon = (a) => mayWait(a) ? 'reply' : { blocked: 'parked', working: 'running', done: 'passed', idle: 'idle' }[a.status] ?? 'pending';
+// An agent belongs to the project whose folder it works in.
+const here = (a) => !project || a.folder === project;
+const agentsHere = () => (agents?.list ?? []).filter(here);
 const stuckAgents = () => (agents?.list ?? []).filter((a) => a.status === 'blocked' && canUse(a));
 async function readScreens() {
   const wanted = new Set([...stuckAgents().slice(0, 8).map((a) => a.address), ...(agents?.list ?? []).filter((a) => a.address === agentChosen && canUse(a)).map((a) => a.address)]);
@@ -361,7 +373,7 @@ function runTree(run) {
   ]);
 }
 function agentTrees() {
-  const list = agents?.list ?? [], ids = new Set(list.map((a) => a.address)), placed = new Set();
+  const list = agentsHere(), ids = new Set(list.map((a) => a.address)), placed = new Set();
   const kind = (s) => ({ blocked: 'parked', working: 'running' }[s] ?? 'pending');
   const draw = (a) => {
     placed.add(a.address);
@@ -402,8 +414,8 @@ function agentCard(a) {
 }
 // One place for everything that waits for you, from the run and from Herdr, and for the agent you picked.
 function attention(run) {
-  const stuck = stuckAgents(), parked = run?.status.tasks.filter((t) => t.status === 'parked') ?? [], picked = agents?.list?.find((a) => a.address === agentChosen && a.status !== 'blocked' && canUse(a));
-  const replies = (agents?.list ?? []).filter((a) => mayWait(a) && canUse(a) && a !== picked);
+  const stuck = stuckAgents().filter(here), parked = run?.status.tasks.filter((t) => t.status === 'parked') ?? [], picked = agentsHere().find((a) => a.address === agentChosen && a.status !== 'blocked' && canUse(a));
+  const replies = agentsHere().filter((a) => mayWait(a) && canUse(a) && a !== picked);
   return [
     stuck.length + parked.length > 0 && el('section', {}, el('h2', {}, 'Needs you'), stuck.map(agentCard), parked.map((t) => needCard(run, t))),
     replies.length > 0 && el('section', {}, el('h2', {}, 'Finished'), replies.map((a) => el('div', { class: 'box reply' }, el('div', {}, el('h3', {}, a.name || a.where || a.folder || a.address), el('div', { class: 'small muted' }, who(AGENT[a.agent] ?? a.agent, a.model), ' · ', statusOf(a))), button('Read and reply', 'reply|' + a.address, () => chooseAgent(a))))),
@@ -411,7 +423,7 @@ function attention(run) {
   ];
 }
 function tally() {
-  const n = (s) => (agents?.list ?? []).filter((a) => a.status === s).length;
+  const n = (s) => agentsHere().filter((a) => a.status === s).length;
   return [n('blocked') && n('blocked') + (n('blocked') === 1 ? ' needs you' : ' need you'), n('working') && n('working') + ' working', n('done') && n('done') + ' finished', n('idle') && n('idle') + ' idle'].filter(Boolean).join(' · ');
 }
 function mapView(run) {
@@ -420,7 +432,7 @@ function mapView(run) {
     run && el('section', {}, el('h2', {}, 'This run'), el('div', { class: 'scroll', tabindex: 0, role: 'region', 'aria-label': 'Map of this run', 'data-key': 'map-run' }, el('ul', { class: 'tree' }, runTree(run)))),
     agents && el('section', {}, el('h2', {}, 'Herdr agents'), tally() && el('p', { class: 'small muted' }, tally()), trees.length ? el('div', { class: 'scroll', tabindex: 0, role: 'region', 'aria-label': 'Map of Herdr agents', 'data-key': 'map-agents' }, el('ul', { class: 'tree' }, trees)) : el('p', { class: 'muted small' }, herdrNote()), othersBox()));
 }
-const herdrNote = () => ({ loading: 'Looking for Herdr…', missing: 'Herdr Core was not found on this computer.', closed: 'Herdr is not running.', ready: 'No agents are open.' }[agents.state] ?? 'Unknown');
+const herdrNote = () => ({ loading: 'Looking for Herdr…', missing: 'Herdr Core was not found on this computer.', closed: 'Herdr is not running.', ready: project ? 'No agents are open in this project.' : 'No agents are open.' }[agents.state] ?? 'Unknown');
 function othersBox() {
   if (!(agents.others > 0)) return false;
   const check = el('input', { type: 'checkbox', 'data-key': 'others', on: { change: (e) => { others = e.target.checked; localStorage.setItem('others', others ? 'yes' : 'no'); refresh().catch(() => {}); } } });
@@ -438,21 +450,108 @@ function agentList() {
   if (agents.state !== 'ready') box.append(el('p', { class: 'muted' }, herdrNote()));
   else {
     const order = Object.keys(DOING), rank = (a) => order.indexOf(a.status) < 0 ? 9 : order.indexOf(a.status);
-    if (!agents.list.length) box.append(el('p', { class: 'muted' }, herdrNote()));
-    else box.append(el('ul', { class: 'agents' }, [...agents.list].sort((a, b) => rank(a) - rank(b)).map((a) => el('li', {}, icon(agentIcon(a)),
-      el('div', {}, el('strong', {}, a.name || a.where || a.folder || a.address), el('p', { class: 'muted' }, [who(AGENT[a.agent] ?? a.agent, a.model), a.computer && 'on ' + a.computer].filter(Boolean).join(' ')), el('p', { class: 'muted' }, statusOf(a))),
+    if (!agentsHere().length) box.append(el('p', { class: 'muted' }, herdrNote()));
+    else box.append(el('ul', { class: 'agents' }, agentsHere().sort((a, b) => rank(a) - rank(b)).map((a) => el('li', {}, icon(agentIcon(a)),
+      el('div', {}, el('strong', {}, a.name || a.where || a.folder || a.address), el('p', { class: 'muted' }, [who(AGENT[a.agent] ?? a.agent, a.model), a.computer && 'on ' + a.computer].filter(Boolean).join(' ')), !project && a.folder && el('p', { class: 'muted' }, 'In ' + a.folder), el('p', { class: 'muted' }, statusOf(a))),
       canUse(a) && a.status !== 'blocked' && button(agentChosen === a.address ? 'Hide' : 'Show', 'node|' + a.address, () => chooseAgent(a))))));
     const more = othersBox();
     if (more) box.append(more);
   }
   return el('section', {}, el('h2', {}, 'Herdr agents'), box);
 }
+const folderOf = (r) => r.id.slice(0, r.id.lastIndexOf('|'));
+// Worth showing without being asked: under way, or the newest run of its project and not done. Finished runs are history.
+const isCurrent = (r) => isActive(r) || r.starting || (runs.find((x) => folderOf(x) === folderOf(r)) === r && (r.status.state !== 'finished' || r.status.tasks.some((t) => t.status === 'parked')));
+function pickProject(name) {
+  project = name; localStorage.setItem('project', name);
+  chosen = ''; picked = false; problem = ''; confirming = false; agentChosen = '';
+  render();
+}
+function pickRun(id) { chosen = id; picked = true; problem = ''; confirming = false; render(); }
+function pickers(pool, run) {
+  const names = [...new Set([...runs.map((r) => r.project), ...(agents?.list ?? []).map((a) => a.folder), project])].filter(Boolean).sort((a, b) => a.localeCompare(b));
+  return el('div', { class: 'pick small' },
+    el('label', {}, el('span', { class: 'muted' }, 'Project '), el('select', { 'data-key': 'project', on: { change: (e) => pickProject(e.target.value) } },
+      el('option', { value: '', selected: !project }, 'All projects'), names.map((n) => el('option', { value: n, selected: n === project }, n)))),
+    pool.length > 0 && el('label', {}, el('span', { class: 'muted' }, 'Run '), el('select', { 'data-key': 'run', on: { change: (e) => pickRun(e.target.value) } },
+      el('option', { value: '', selected: !run }, 'Overview'), pool.map((r) => el('option', { value: r.id, selected: r === run }, project ? r.status.name : `${r.project} / ${r.status.name}`)))));
+}
+// A filter must not hide that something waits for you.
+function elsewhere() {
+  if (!project) return false;
+  const n = stuckAgents().filter((a) => !here(a)).length + runs.filter((r) => r.project !== project && isCurrent(r)).reduce((sum, r) => sum + r.status.tasks.filter((t) => t.status === 'parked').length, 0);
+  return n > 0 && el('div', { class: 'box elsewhere small' }, el('span', {}, n === 1 ? '1 thing needs you in another project.' : n + ' things need you in other projects.'), button('Show all projects', 'all-projects', () => { pickProject(''); focusOn('project'); }));
+}
+function runList(pool) {
+  return el('section', {}, el('h2', {}, 'Runs'), pool.length ? el('ul', { class: 'past box' }, pool.map((r) => {
+    const tasks = r.status.tasks, parked = tasks.some((t) => t.status === 'parked');
+    return el('li', {}, button([icon(isActive(r) ? 'running' : parked ? 'parked' : r.status.state === 'finished' ? 'passed' : 'pending'),
+      el('div', {}, el('strong', {}, r.status.name), el('div', { class: 'small muted' }, [!project && r.project, stateText(r)].filter(Boolean).join(' · '))),
+      el('div', { class: 'right small muted' }, el('div', {}, `${tasks.filter((t) => t.status === 'passed').length} of ${tasks.length} passed`), r.status.updatedAt && el('div', {}, when(r.status.updatedAt)))], 'open|' + r.id, () => { pickRun(r.id); focusOn('run'); }));
+  })) : el('p', { class: 'muted small' }, 'No Efficient runs in this project yet.'));
+}
+// Turns the run's log into short sentences. A step is mentioned only while it is the latest thing. After that, its result says enough.
+function story(events, tasks) {
+  const STARTED = { 'writing tests': 'Writing tests for', 'trying the tests': 'Checking the new tests for', building: 'Building', fixing: 'Fixing', testing: 'Testing', reviewing: 'Reviewing' };
+  const lines = [];
+  events.forEach((e, i) => {
+    const title = tasks.find((t) => t.id === e.task)?.title ?? e.task, it = title ? `“${title}”` : 'the project', on = title ? ' on ' + it : '';
+    const detail = e.detail ?? '', host = { codex: 'Codex', claude: 'Claude', agy: 'Gemini' }[detail.split(':')[0]];
+    let text;
+    if (e.event in STARTED) { if (i < events.length - 1) return; text = `${STARTED[e.event]} ${it} now`; }
+    else if (e.event === 'reviewed') {
+      if (detail.startsWith('pass')) return; // "Finished" follows
+      const n = Number(/(\d+) blockers/.exec(detail)?.[1] ?? 0);
+      text = `The review of ${it} found ${n ? n + (n === 1 ? ' problem' : ' problems') : 'something'} to fix`;
+    } else text = {
+      passed: `Finished ${it}`,
+      parked: `${it} needs you${detail ? ': ' + detail.replace(/^\W*BLOCKED\W*/, '') : ''}`,
+      skipped: `Skipped ${it}`,
+      'tests failed': `Tests failed${on}`,
+      'trying again': `Trying ${it} again${detail ? ' ' + detail : ''}`,
+      retrying: `${host ?? 'An agent'} had a problem${on} and is trying again`,
+      'usage limit reached': `${host ?? 'An agent'} reached its usage limit`,
+      'waiting for usage': 'Waiting for usage to reset',
+      'continuing earlier work': `Picked up earlier work${on}`,
+      'model not available': `The model ${detail} was not available`,
+      'undid changes to locked tests': `Undid changes to the locked tests${on}`,
+      'blocked by an earlier task': `${it} is held back by an earlier task`,
+      'sandbox works': 'Checked that tests run safely in a sandbox',
+      'testing the starting point': 'Ran the tests before changing anything',
+      paused: `Paused${detail ? ': ' + detail : ''}`,
+      stopped: `Stopped${detail ? ': ' + detail : ''}`,
+      note: detail,
+    }[e.event] ?? [title, e.event].filter(Boolean).join(': ') + (detail ? ` (${detail})` : '');
+    const before = lines.at(-1);
+    if (before?.text === text) { before.count++; before.at = e.at; before.raw = detail; } else lines.push({ at: e.at, text, count: 1, raw: detail });
+  });
+  return lines;
+}
+function activityLog(run) {
+  const items = [];
+  let day = '';
+  for (const e of story(run.events, run.status.tasks).slice(-12).reverse()) {
+    const d = new Date(e.at), name = d.toDateString() === new Date().toDateString() ? 'Today' : d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
+    if (name !== day) items.push(el('li', { class: 'day' }, day = name));
+    items.push(el('li', {}, el('time', { class: 'muted num', datetime: e.at }, clock(e.at)), el('span', { title: e.raw || undefined }, e.text + (e.count > 1 ? ` (${e.count} times)` : ''))));
+  }
+  return items.length > 0 && el('section', {}, el('h2', {}, 'Recent activity'), el('ol', { class: 'log small' }, items));
+}
 function render() {
-  // Stays on the run you picked. Otherwise follows the active one, without jumping between two active runs.
-  let run = runs.find((r) => r.id === chosen);
-  if (!run || (!picked && !isActive(run))) run = runs[0];
+  // Stays on what you picked. Otherwise follows the active run, and keeps showing it when it finishes.
+  const pool = runs.filter((r) => !project || r.project === project);
+  let run = pool.find((r) => r.id === chosen);
+  if (chosen && !run) picked = false;
+  if (!picked && !(run && isActive(run))) run = pool.find(isActive) ?? run ?? pool.find(isCurrent);
   chosen = run?.id ?? '';
-  if (!run) return paint(el('h1', {}, 'No Efficient runs yet'), el('p', { class: 'state muted' }, 'Ask Codex, Claude Code or Gemini (Antigravity) to “use efficient orchestration” in a project, and the run will show up here.'), el('div', { class: 'first' }, attention(), agents && mapView(), usageBox()));
+  if (!run && (runs.length || project)) {
+    document.title = (project || 'All projects') + ' · Efficient';
+    const active = pool.filter(isActive).length;
+    return paint(pickers(pool), elsewhere(), el('header', {}, el('div', {}, el('h1', {}, project || 'All projects'), el('p', { class: 'state' }, active ? active + (active === 1 ? ' run' : ' runs') + ' under way' : 'No run under way'))),
+      agents && el('div', { class: 'progress' }, viewSwitch()), attention(),
+      agents && view === 'map' && mapView(), el('div', { class: 'cols' }, el('div', {}, runList(pool)), el('div', {}, usageBox(), view === 'tasks' && agentList())));
+  }
+  if (!run) return paint(agents?.list?.length > 0 && pickers(pool), el('h1', {}, 'No Efficient runs yet'), el('p', { class: 'state muted' }, 'Ask Codex, Claude Code or Gemini (Antigravity) to “use efficient orchestration” in a project, and the run will show up here.'), el('div', { class: 'first' }, attention(), agents && mapView(), usageBox()));
   const s = run.status, tasks = s.tasks;
   const done = tasks.filter((t) => t.status === 'passed').length, sum = total(tasks);
   document.title = `${done}/${tasks.length} ${s.name} · Efficient`;
@@ -461,10 +560,9 @@ function render() {
   if (now !== said) live.textContent = said = now;
   const fill = el('i'); fill.style.width = (tasks.length ? 100 * done / tasks.length : 0) + '%';
   paint(
+    pickers(pool, run), elsewhere(),
     el('header', {},
-      el('div', {}, el('h1', {}, s.name), el('p', { class: 'state' }, text), s.reason && el('p', { class: 'reason muted small' }, s.reason), runButtons(run), (problem || run.problem) && el('p', { class: 'error small', role: 'alert' }, problem || run.problem)),
-      runs.length > 1 && el('label', { class: 'small' }, el('span', { class: 'muted' }, 'Run '), el('select', { 'data-key': 'run', on: { change: (e) => { chosen = e.target.value; picked = true; problem = ''; confirming = false; render(); } } },
-        runs.map((r) => el('option', { value: r.id, selected: r === run }, `${r.project} / ${r.status.name}`))))),
+      el('div', {}, el('p', { class: 'small muted' }, run.project), el('h1', {}, s.name), el('p', { class: 'state' }, text), s.reason && el('p', { class: 'reason muted small' }, s.reason), runButtons(run), (problem || run.problem) && el('p', { class: 'error small', role: 'alert' }, problem || run.problem))),
     el('div', { class: 'progress' },
       el('p', {}, el('span', {}, el('strong', {}, `${done} of ${tasks.length}`), ' tasks passed'), sum.input > 0 && el('span', { class: 'muted' }, `${big(sum.input)} tokens in (${Math.round(100 * sum.cached / sum.input)}% cached), ${big(sum.output)} out`)),
       el('div', { class: 'bar', role: 'img', 'aria-label': `${done} of ${tasks.length} tasks passed` }, fill)),
@@ -474,8 +572,7 @@ function render() {
     el('div', { class: 'cols' },
       el('div', {},
         view === 'tasks' && el('section', {}, el('h2', {}, 'Tasks'), el('div', { class: 'box' }, tasks.map((t) => taskRow(run, t)))),
-        run.events.length > 0 && el('section', {}, el('h2', {}, 'Recent activity'), el('ol', { class: 'log small' }, run.events.slice(-15).reverse().map((e) =>
-          el('li', {}, el('time', { class: 'muted num', datetime: e.at }, clock(e.at)), el('span', {}, [tasks.find((t) => t.id === e.task)?.title, e.event].filter(Boolean).join(': '), e.detail && el('span', { class: 'muted' }, ' (' + (HOST[e.detail] ?? e.detail) + ')'))))))),
+        activityLog(run)),
       el('div', {},
         usageBox(run),
         view === 'tasks' && agentList(),
