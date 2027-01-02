@@ -156,7 +156,7 @@ function useTheme(value) {
 useTheme(localStorage.getItem('theme'));
 theme.addEventListener('change', () => { localStorage.setItem('theme', theme.value); useTheme(theme.value); });
 let agents, others = localStorage.getItem('others') === 'yes', confirming = false, view = localStorage.getItem('view') === 'map' ? 'map' : 'tasks';
-let usage = {}, runs = [], chosen = '', picked = false, last = 0, busy = false, problem = '', shown = '', said = '';
+let usage = {}, checking = [], usageProblem = '', runs = [], chosen = '', picked = false, last = 0, busy = false, problem = '', shown = '', said = '';
 let project = localStorage.getItem('project') ?? ''; // the project you picked, or empty for all of them
 let stuckSaid = '', screens = {}, agentChosen = '', agentSaid = {}; // the last seen screens of stuck and chosen agents, and what came of your last click
 
@@ -324,13 +324,25 @@ function platform(id, p) {
       el('p', { class: 'muted' }, el('span', {}, over ? el('strong', {}, p.pauseAt ? '⚠ No new work until it resets' : '⚠ Limit reached') : p.pauseAt ? `Pauses at ${p.pauseAt}%` : ''), !past && w.resetsAt && el('span', {}, 'Resets ' + when(w.resetsAt)))));
   }
   box.append(el('p', { class: 'small muted' }, ticking(p.checkedAt, 'Checked ', ' ago')));
+  if (usage[id]?.missed > new Date(p.checkedAt).getTime()) box.append(el('p', { class: 'small' }, 'The last check did not work, so these are older numbers.'));
   return box;
+}
+// Only the desktop app can look by itself. In the browser, the numbers come from the run.
+async function refreshUsage(hosts) {
+  usageProblem = '';
+  try { await desktop.invoke('refresh_usage', { hosts }); await refresh(); } catch { usageProblem = 'Usage could not be refreshed.'; }
+  render();
+}
+function refreshButton(hosts) {
+  const now = checking.length > 0, b = button(now ? 'Checking…' : 'Refresh', 'refresh-usage', () => now || refreshUsage(hosts));
+  if (now) b.setAttribute('aria-disabled', 'true');
+  return el('div', { class: 'actions' }, b, usageProblem && el('span', { class: 'small', role: 'alert' }, usageProblem));
 }
 // The run's own numbers, and in the desktop app newer ones for every platform in use.
 function usageBox(run) {
   const all = Object.fromEntries(Object.entries(run?.status.platforms ?? {}).filter(([id]) => !desktop || isActive(run) || !usage[id]));
   for (const [id, u] of Object.entries(usage)) if (!all[id] || (u.windows && u.checkedAt > new Date(all[id].checkedAt).getTime())) all[id] = { ...u, pauseAt: all[id]?.pauseAt };
-  return Object.keys(all).length > 0 && el('section', {}, el('h2', {}, 'Usage'), el('div', { class: 'box side' }, Object.entries(all).map(([id, p]) => platform(id, p))));
+  return Object.keys(all).length > 0 && el('section', {}, el('h2', {}, 'Usage'), el('div', { class: 'box side' }, Object.entries(all).map(([id, p]) => platform(id, p))), desktop && refreshButton(Object.keys(all)));
 }
 const focusOn = (id) => { const n = app.querySelector(`[data-key="${id}"]`); n?.focus(); return !!n; };
 // "claude-sonnet-5-6" becomes "Sonnet 5.6". Anything unfamiliar is shown as it is.
@@ -600,7 +612,7 @@ async function refresh() {
   }
   offline.hidden = true;
   const next = JSON.parse(text);
-  if (desktop) { agents = next.agents; usage = next.usage ?? {}; screens = await readScreens(); text += JSON.stringify(screens); }
+  if (desktop) { agents = next.agents; usage = next.usage ?? {}; checking = next.checking ?? []; screens = await readScreens(); text += JSON.stringify(screens); }
   if (text !== shown) { ({ runs, agents } = next); render(); shown = text; }
 }
 async function load() {

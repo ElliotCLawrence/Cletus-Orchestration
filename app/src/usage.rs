@@ -8,6 +8,11 @@ use std::time::{Duration, Instant};
 const READER: &str = include_str!("../../.agents/skills/cletus-orchestration-efficient/scripts/usage.mjs");
 const EVERY: Duration = Duration::from_secs(5 * 60);
 
+/// The platforms named by the page, if they are ones this app can read.
+pub fn known_hosts(names: &[String]) -> Vec<&'static str> {
+    ["codex", "claude", "agy"].into_iter().filter(|h| names.iter().any(|n| n == h)).collect()
+}
+
 /// The platforms of the agents open on this computer and of the runs under way.
 pub fn in_use(runs: &[Value], agents: &Value) -> Vec<&'static str> {
     let open = |kind: &str| agents["list"].as_array().into_iter().flatten().any(|a| a["agent"] == kind && a["computer"].is_null());
@@ -32,17 +37,28 @@ fn ask(cache: &Path, script: &Path, host: &str) -> Value {
 #[derive(Default)]
 pub struct Usage {
     known: HashMap<&'static str, (Instant, Value)>,
+    asked: Vec<&'static str>, // stay on the page after you refreshed them, even when not in use
 }
 impl Usage {
     /// Asks again only when an answer is five minutes old, and asks one platform at a time so the others need not wait for it. A failed look keeps the last good numbers, with their age.
-    pub fn look(&mut self, wanted: &[&'static str], now: u64, read: impl Fn(&str) -> Value) -> Value {
-        if let Some(host) = wanted.iter().find(|h| self.known.get(*h).is_none_or(|(at, _)| at.elapsed() >= EVERY)) {
+    /// `asked` is a platform you chose to refresh, which is read at once.
+    pub fn look(&mut self, wanted: &[&'static str], asked: Option<&'static str>, now: u64, read: impl Fn(&str) -> Value) -> Value {
+        if let Some(host) = asked.filter(|h| !self.asked.contains(h)) {
+            self.asked.push(host);
+        }
+        if let Some(host) = asked.or_else(|| wanted.iter().copied().find(|h| self.known.get(h).is_none_or(|(at, _)| at.elapsed() >= EVERY))) {
             let windows = read(host);
-            let old = self.known.remove(host).map(|(_, v)| v);
-            let value = if windows.is_array() { json!({ "windows": windows, "checkedAt": now }) } else { old.unwrap_or(json!({ "windows": null, "checkedAt": now })) };
+            let old = self.known.remove(&host).map(|(_, v)| v);
+            let value = if windows.is_array() {
+                json!({ "windows": windows, "checkedAt": now })
+            } else {
+                let mut kept = old.unwrap_or(json!({ "windows": null, "checkedAt": now }));
+                kept["missed"] = now.into();
+                kept
+            };
             self.known.insert(host, (Instant::now(), value));
         }
-        Value::Object(wanted.iter().filter_map(|h| Some((h.to_string(), self.known.get(h)?.1.clone()))).collect::<Map<_, _>>())
+        Value::Object(wanted.iter().chain(self.asked.iter().filter(|h| !wanted.contains(h))).filter_map(|h| Some((h.to_string(), self.known.get(h)?.1.clone()))).collect::<Map<_, _>>())
     }
 }
 

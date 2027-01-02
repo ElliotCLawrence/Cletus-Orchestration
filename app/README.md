@@ -2,7 +2,7 @@
 
 The companion app for both flows in this suite: a window and tray icon for watching and steering [Efficient runs](../.agents/skills/cletus-orchestration-efficient/SKILL.md). It also shows the agents open in Herdr, which the [Heavy flow](../.agents/skills/cletus-orchestration-heavy/SKILL.md) uses, if Herdr Core is running, and lets you answer them. The app itself uses no tokens.
 
-- **Usage:** how much of your Claude, Codex or Antigravity limits is used, for each platform with an agent open on this computer or a run under way. Checked every five minutes while the window is open. This uses no tokens.
+- **Usage:** how much of your Claude, Codex or Antigravity limits is used, for each platform with an agent open on this computer or a run under way. Checked every five minutes while the window is open, or when you choose **Refresh**. This uses no tokens.
 - **Runs:** progress, usage limits and stuck tasks. Answer a task, pause, stop, resume or skip.
 - **Projects:** choose one at the top to see only its runs and agents. An agent belongs to the folder it works in, so a project without runs is listed while an agent is open there. Finished runs move to the overview. If something needs you in another project, a line at the top says so.
 - **Tray icon:** a ring when idle, a dot in a ring while working, a solid disc when a task needs you.
