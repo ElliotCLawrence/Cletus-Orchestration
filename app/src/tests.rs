@@ -192,6 +192,20 @@ fn a_terminal_whose_agent_quit_is_not_listed() {
 }
 
 #[test]
+fn a_space_with_no_agent_in_it_still_counts_as_open() {
+    let listing = json!({ "terminals": [
+        { "address": "t1", "state": "live", "where": "Shop / 1" },
+        { "address": "t2", "state": "live", "where": "Shop / 2", "agent": "codex", "status": "idle" },
+        { "address": "t3", "state": "finished", "where": "Old / 1" },
+        { "address": "t4", "state": "live", "where": "" },
+        { "address": "box/t1", "state": "live", "where": "Lab / 1" },
+    ] });
+    let found = herdr::agents(&listing, true, |_| json!({ "shell": true }));
+    assert_eq!(found["spaces"], json!(["Shop"]));
+    assert!(found["list"].as_array().is_some_and(|l| l.is_empty()));
+}
+
+#[test]
 fn agents_on_other_computers_stay_hidden_until_asked_for() {
     let listing = json!({ "terminals": [
         { "address": "t1", "agent": "codex", "cwd": "C:\\git\\shop", "state": "live", "status": "working", "where": "shop / 1", "argv": ["secret prompt"] },

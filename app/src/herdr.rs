@@ -178,7 +178,10 @@ pub fn agents(listing: &Value, others: bool, detail: impl Fn(&Value) -> Value) -
         }
         Some(agent)
     }).collect();
-    json!({ "state": "ready", "list": shown, "others": hidden, "showingOthers": others })
+    // A space can be open with no agent in it. Only its name is known here.
+    let spaces: std::collections::BTreeSet<&str> = listing["terminals"].as_array().into_iter().flatten().filter(|t| t["state"] == "live" && !remote(t))
+        .filter_map(|t| t["where"].as_str()?.split_once(" / ")).map(|(space, _)| space).collect();
+    json!({ "state": "ready", "spaces": spaces, "list": shown, "others": hidden, "showingOthers": others })
 }
 
 /// Who started this agent, the model on its command line, and the helpers it reports. The rest of the command line,

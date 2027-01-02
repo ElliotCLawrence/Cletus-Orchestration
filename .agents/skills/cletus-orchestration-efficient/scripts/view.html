@@ -94,6 +94,7 @@ button.node:hover { background: var(--page); }
 .node.reply .muted { color: inherit; }
 .box.reply { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; margin-bottom: 10px; border: 2px solid var(--blue); background: color-mix(in srgb, var(--blue) 14%, var(--surface)); }
 .box.reply .muted { color: inherit; }
+h2.later { margin-top: 24px; }
 .heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
 .heading h2 { margin: 0; }
 .box.reply .actions { margin-top: 0; justify-content: flex-end; }
@@ -270,6 +271,13 @@ function projectName(folder) {
   if (folder.startsWith('space:')) return `${name(folder)} (${folder.includes('/') ? 'on ' + folder.slice(6, folder.indexOf('/')) : 'space ' + ([folder, ...twins].sort().indexOf(folder) + 1)})`;
   const parent = parts(folder).at(-2);
   return `${name(folder)} (${parent && !twins.some((f) => parts(f).at(-2) === parent) ? parent : folder})`;
+}
+// Open means a space that is open in Herdr, an agent or a run under way. Without Herdr's list nobody can tell, so nothing is called closed.
+function isOpen() {
+  if (agents?.state !== 'ready') return () => true;
+  const keys = new Set([...agents.list.map((a) => projectOf(a)), ...runs.filter((r) => isActive(r) || r.starting).map(keyOf)].map(same));
+  const names = new Set((agents.spaces ?? []).map((n) => n.toLowerCase())); // also spaces with no agent in them
+  return (f) => keys.has(same(f)) || (!f.includes('/') || !f.startsWith('space:')) && names.has(plainName(f).toLowerCase());
 }
 const here = (a) => !project || isProject(projectOf(a));
 const agentsHere = () => (agents?.list ?? []).filter(here);
@@ -556,13 +564,19 @@ projectMenu.addEventListener('change', () => pickProject(projectMenu.value));
 runMenu.addEventListener('change', () => pickRun(runMenu.value));
 function fillMenu(menu, options, value) {
   const now = JSON.stringify(options);
-  if (menu.dataset.options !== now) { menu.replaceChildren(...options.map(([v, text]) => el('option', { value: v }, text))); menu.dataset.options = now; }
+  if (menu.dataset.options !== now) {
+    const groups = new Map();
+    for (const [v, text, group = ''] of options) groups.set(group, [...groups.get(group) ?? [], el('option', { value: v }, text)]);
+    menu.replaceChildren(...[...groups].flatMap(([label, items]) => label ? [el('optgroup', { label }, items)] : items));
+    menu.dataset.options = now;
+  }
   if (menu.value !== value) menu.value = value;
 }
 function pickers(pool, run) {
-  const list = projects();
+  const list = projects(), open = isOpen(), split = list.some(open) && !list.every(open);
+  const named = list.map((f) => [f, projectName(f), split ? (open(f) ? 'Open now' : 'Not open') : '']).sort((a, b) => b[2].localeCompare(a[2]) || a[1].localeCompare(b[1]));
   pick.hidden = !list.length;
-  fillMenu(projectMenu, [['', 'All projects'], ...list.map((f) => [f, projectName(f)]).sort((a, b) => a[1].localeCompare(b[1]))], list.find(isProject) ?? '');
+  fillMenu(projectMenu, [['', 'All projects'], ...named], list.find(isProject) ?? '');
   runMenu.parentElement.hidden = !pool.length;
   fillMenu(runMenu, [['', 'Overview'], ...pool.map((r) => [r.id, project ? r.status.name : `${projectName(keyOf(r))} / ${r.status.name}`])], run?.id ?? '');
 }
@@ -583,13 +597,16 @@ function elsewhere(run) {
     el('span', {}, el('strong', {}, projectName(p.folder)), ': ' + [count(p.needs, 'thing needs you', 'things need you'), count(p.replies, 'agent may be waiting for your reply', 'agents may be waiting for your reply'), count(p.active, 'run under way', 'runs under way')].filter(Boolean).join(', ')),
     button('Show', 'elsewhere|' + p.folder, () => { if (project) pickProject(p.folder); if (p.run) pickRun(p.run.id); projectMenu.focus(); }))));
 }
-function runList(pool) {
-  return el('section', {}, el('h2', {}, 'Runs'), pool.length ? el('ul', { class: 'past box' }, pool.map((r) => {
+function runList(all) {
+  const open = isOpen(), closed = project ? [] : all.filter((r) => !open(keyOf(r))), now = all.filter((r) => !closed.includes(r));
+  const rows = (pool) => el('ul', { class: 'past box' }, pool.map((r) => {
     const tasks = r.status.tasks, parked = tasks.some((t) => t.status === 'parked');
     return el('li', {}, button([icon(isActive(r) ? 'running' : parked ? 'parked' : r.status.state === 'finished' ? 'passed' : 'pending'),
       el('div', {}, el('strong', {}, r.status.name), el('div', { class: 'small muted' }, [!project && projectName(keyOf(r)), stateText(r)].filter(Boolean).join(' · '))),
       el('div', { class: 'right small muted' }, el('div', {}, `${tasks.filter((t) => t.status === 'passed').length} of ${tasks.length} passed`), r.status.updatedAt && el('div', {}, when(r.status.updatedAt)))], 'open|' + r.id, () => { pickRun(r.id); runMenu.focus(); }));
-  })) : el('p', { class: 'muted small' }, 'No Efficient runs in this project yet.'),
+  }));
+  return el('section', {}, el('h2', {}, 'Runs'), now.length ? rows(now) : el('p', { class: 'muted small' }, project ? 'No Efficient runs in this project yet.' : 'No runs in the projects that are open.'),
+    closed.length > 0 && [el('h2', { class: 'later' }, 'Runs in projects that are not open'), rows(closed)],
     begun.filter((p) => p.flow === 'heavy' && (!project || isProject(folderKey(p.folder)))).map((p) => el('p', { class: 'muted small', title: p.folder }, `${baseName(p.folder)}: Heavy project, started ${when(p.at)}`)));
 }
 // Turns the run's log into short sentences. A step is mentioned only while it is the latest thing. After that, its result says enough.
