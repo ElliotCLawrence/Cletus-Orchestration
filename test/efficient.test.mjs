@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
@@ -518,6 +518,38 @@ test('a tool turned off during a run gets no more work', async (t) => {
   assert.deepEqual(s.calls().map((c) => c.host), ['codex', 'agy']);
 });
 
+test('Antigravity is not asked to correct its edits after it was turned off, and a new email choice pauses the run', async (t) => {
+  const wrong = { edits: [{ path: 'value.txt', action: 'change', changes: [{ find: 'missing', replace: 'good' }] }] };
+  const s = setup(t, { hosts: ['agy'], settings: { get platforms() { return s?.calls().length ? ['codex'] : ['agy']; } }, script: { 'agy-build': [wrong, GOOD] } });
+  const off = await s.run();
+  assert.equal(off.code, 3);
+  assert.match(off.status.reason, /Antigravity was turned off/);
+  assert.equal(s.calls().length, 1);
+  const e = setup(t, { settings: { platforms: ['codex', 'claude'], get gitPrivacy() { return e?.calls().length ? 'noreply' : 'existing'; } }, script: { 'codex-build': [GOOD], 'claude-review': [{}] } });
+  const changed = await e.run();
+  assert.equal(changed.code, 3);
+  assert.match(changed.status.reason, /email in commits changed/);
+  assert.equal(e.calls().length, 1);
+});
+
+test('a run that stops while a test is disputed goes on from there', async (t) => {
+  let limited = true;
+  const s = locked(t, {
+    'claude-build': [writes('goood'), {}, { fail: 'usage limit reached', files: {} }, writes('good'), {}],
+    'codex-build': [{ files: { 'value.txt': 'good', 'c.txt': 'kept' }, say: 'TEST WRONG: wants goood' }, { say: 'TEST WRONG: wants goood' }, {}],
+    'claude-review': [{}],
+  }, { usage: (h, clock) => (h === 'claude' && limited && s?.calls().length > 3 ? [{ name: 'weekly', used: 95, resetsAt: clock.t + 5 * 86_400_000 }] : CALM) });
+  assert.equal((await s.run()).code, 3);
+  assert.equal(s.calls().length, 4);
+  limited = false;
+  const { code, status } = await s.run();
+  assert.equal(code, 0, status.tasks[0].reason ?? status.reason);
+  assert.deepEqual(s.calls().slice(4).map((c) => c.host + (c.edit ? '' : ' review')), ['codex', 'claude', 'claude', 'codex', 'claude review']);
+  assert.equal(s.show('c.txt'), 'kept');
+  assert.equal(s.show('a.test.cjs'), wants('good'));
+  assert.doesNotMatch(s.git('log', '--format=%s', 'autopilot/demo'), /Unfinished/);
+});
+
 test('a queue cannot make one tool review itself when another is allowed', async (t) => {
   const s = setup(t, { queue: { builders: ['codex'], reviewers: ['codex'] } });
   await assert.rejects(s.run(), /both build and review/);
@@ -621,13 +653,22 @@ test('edits that cannot be written are refused or undone, and line endings stay 
   assert.equal(applyEdits(cwd, [write('caf\u00e9.txt'), write('cafe\u0301.txt')]).length, 1);
   assert.deepEqual(readdirSync(cwd), ['value.txt']);
   // A hard link shares its contents with a file elsewhere, which must stay as it is.
-  const shared = join(realpathSync.native(tmpdir()), `shared-${process.pid}.txt`);
-  t.after(() => rmSync(shared, { force: true }));
+  const elsewhere = realpathSync.native(mkdtempSync(join(tmpdir(), 'shared-'))), shared = join(elsewhere, 'shared.txt');
+  t.after(() => rmSync(elsewhere, { recursive: true, force: true }));
   writeFileSync(shared, 'mine');
   linkSync(shared, join(cwd, 'linked.txt'));
   assert.deepEqual(applyEdits(cwd, [write('linked.txt', 'new')]), []);
   assert.deepEqual([read('linked.txt'), readFileSync(shared, 'utf8')], ['new', 'mine']);
   rmSync(join(cwd, 'linked.txt'));
+  if (existsSync(join(cwd, 'VALUE.TXT'))) { // names ignore case here
+    assert.deepEqual(applyEdits(cwd, [write('VALUE.TXT', 'old')]), []);
+    assert.deepEqual(readdirSync(cwd), ['value.txt']);
+  }
+  if (process.platform !== 'win32') {
+    chmodSync(join(cwd, 'value.txt'), 0o700);
+    assert.deepEqual(applyEdits(cwd, [write('value.txt', 'old')]), []);
+    assert.equal(lstatSync(join(cwd, 'value.txt')).mode & 0o777, 0o700);
+  }
   // Something else makes a folder where a new file should go, after that name was checked.
   const late = { path: 'z.txt', action: 'write', get content() { mkdirSync(join(cwd, 'late.txt'), { recursive: true }); writeFileSync(join(cwd, 'late.txt/keep'), 'keep'); return 'z'; } };
   const r = applyEdits(cwd, [write('value.txt', 'new'), write('deep/er/b.txt'), write('late.txt'), late]);

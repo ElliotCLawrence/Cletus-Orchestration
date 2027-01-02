@@ -1,6 +1,6 @@
 // Antigravity's own sandbox and folder rules let it write anywhere, but its rules against all writing hold.
 // So it only reads, returns its edits, and this script writes them, never outside the given folder.
-import { chmodSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 export const EDITS = {
@@ -21,14 +21,6 @@ Leave "files" empty if nothing should change. Never shorten code with comments s
 const stat = (p) => lstatSync(p, { throwIfNoEntry: false });
 // The same file can have several names, for example on a Mac, so files are also compared by their number on the disk.
 const idOf = (p) => { const s = lstatSync(p, { throwIfNoEntry: false, bigint: true }); return s?.ino ? `${s.dev}:${s.ino}` : undefined; };
-// Creates a file, and never follows or replaces something that appeared there in the meantime.
-function put(file, data, mode) {
-  try { writeFileSync(file, data, { flag: 'wx' }); } catch (e) {
-    if (e.code !== 'EEXIST') try { rmSync(file, { force: true }); } catch { /* not a file, so not from here */ } // half written, such as on a full disk
-    throw e;
-  }
-  if (mode !== undefined) chmodSync(file, mode);
-}
 const missing = (folder) => (stat(folder) ? [] : [...missing(dirname(folder)), folder]);
 // Windows treats some names as other files: streams (a:b), trailing dots, short names and devices.
 // A Mac ignores invisible characters, so ".git" could hide behind one.
@@ -52,7 +44,8 @@ function target(root, path) {
   }
   const s = stat(join(root, rel));
   if (s && !s.isFile()) throw Error('is not a file');
-  return { file: join(root, rel), exists: Boolean(s) };
+  // An existing file keeps its own spelling, such as README.md when asked for readme.md on Windows or a Mac.
+  return { file: s ? realpathSync.native(join(root, rel)) : join(root, rel), exists: Boolean(s) };
 }
 
 // Replaces text written with \n, and keeps the line endings the file already has, even if they are mixed.
@@ -114,25 +107,39 @@ export function applyEdits(folder, files) {
     } catch (e) { problems.push(`${f.path} ${e.message}`); }
   }
   if (problems.length) return problems;
-  const undo = [];
-  for (const { path, file, exists, text } of work) {
-    try {
-      const old = exists && { bytes: readFileSync(file), mode: stat(file).mode };
+  // New contents are written in full first. Then files are only moved, so a full disk cannot lose one. Nothing is
+  // written in place, because a file may share its contents with one outside the project (a hard link).
+  let stage, at;
+  const undo = [], kept = (i) => join(stage, `${i}.old`), made = (i) => join(stage, `${i}.new`);
+  try {
+    stage = mkdtempSync(join(root, '.cletus-edits-'));
+    for (const [i, { file, exists, text }] of work.entries()) {
+      at = work[i];
+      if (text === undefined) continue;
+      const mode = exists ? stat(file).mode & 0o777 : undefined;
+      writeFileSync(made(i), text, { mode });
+      if (exists) chmodSync(made(i), mode);
+    }
+    for (const [i, { file, exists, text }] of work.entries()) {
+      at = work[i];
       if (exists) {
-        rmSync(file); // never written in place, because it may share its contents with a file outside (a hard link)
-        undo.push(() => put(file, old.bytes, old.mode));
+        renameSync(file, kept(i));
+        undo.push(() => renameSync(kept(i), file));
       } else {
         for (const folder of missing(dirname(file))) { mkdirSync(folder); undo.push(() => rmdirSync(folder)); }
       }
       if (text === undefined) continue;
-      put(file, text, old?.mode);
+      if (stat(file)) throw Error('something else was created there');
+      renameSync(made(i), file);
       undo.push(() => rmSync(file));
-    } catch (e) {
-      const left = undo.reverse().filter((back) => { try { back(); } catch { return true; } });
-      const what = `${path} could not be ${text === undefined ? 'deleted' : 'written'} (${e.code ?? e.message})`;
-      if (left.length) throw Error(`${what}, and some of the other edits could not be undone`);
-      return [what];
     }
+  } catch (e) {
+    const left = undo.reverse().filter((back) => { try { back(); } catch { return true; } });
+    const what = `${at?.path ?? 'The project'} could not be ${at && at.text === undefined ? 'deleted' : 'written'} (${e.code ?? e.message})`;
+    if (left.length) throw Error(`${what}, and some edits could not be undone. The original files are in ${stage}`);
+    if (stage) rmSync(stage, { recursive: true, force: true });
+    return [what];
   }
+  rmSync(stage, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   return [];
 }

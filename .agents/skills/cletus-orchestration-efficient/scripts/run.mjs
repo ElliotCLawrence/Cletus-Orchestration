@@ -281,14 +281,19 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
     status.platforms[host] = { pauseAt: q.pauseAt[host], windows, checkedAt: new Date(now()).toISOString() };
     saveStatus();
   }
+  // A run can take hours, so the choices may have changed since it started. Checked before every model call.
+  const privacy = settings.gitPrivacy;
+  function permitted(hosts) {
+    let latest;
+    try { latest = deps.settings ?? readSettings(); } catch (e) { throw new Halt(e.message, 3); }
+    const off = hosts.find((h) => !latest.platforms.includes(h));
+    if (off) throw new Halt(`${NAMES[off]} was turned off in your settings during the run. ${[...q.chosen.builders ?? [], ...q.chosen.reviewers ?? []].includes(off) ? `Take "${off}" out of the queue, then run it again` : 'Run the queue again to go on with the tools you allow'}`, 3);
+    if (latest.gitPrivacy !== privacy) throw new Halt('Your choice about your email in commits changed during the run. Run the queue again to go on with the new one', 3);
+  }
   // Returns the first platform below its limit, or waits for the earliest reset.
   async function available(hosts, task) {
     for (let unknown = 0, fresh = false; ; fresh = true) {
-      // A run can take hours, so a tool may have been turned off since it started.
-      let platforms;
-      try { ({ platforms } = deps.settings ?? readSettings()); } catch (e) { throw new Halt(e.message, 3); }
-      const off = hosts.find((h) => !platforms.includes(h));
-      if (off) throw new Halt(`${NAMES[off]} was turned off in your settings during the run. Run the queue again to go on with the tools you allow`, 3);
+      permitted(hosts);
       const waits = [];
       for (const host of hosts) {
         const windows = await usage(host, fresh);
@@ -357,6 +362,7 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
       let problems = [];
       // Edits that do not fit are sent back. Nothing is written until all of them do.
       try { for (let n = 0; n < (edit ? 3 : 1); n++) {
+        permitted([host]);
         const r = await exec(cmd, [...pre, '-p=', '--mode', 'accept-edits', '--sandbox', '--disable-slash-commands', '--settings', JSON.stringify(settings), '--json-schema', JSON.stringify(edit ? EDITS : VERDICT),
           '--input-format', 'stream-json', '--output-format', 'stream-json', ...(model ? ['--model', model] : [])],
         { cwd: empty, input: JSON.stringify({ event: 'user', message: { role: 'user', content: `The project is in ${cwd}. Use full paths to read its files.\n\n${edit ? `${HOW}\n\n` : ''}${prompt}${problems.length ? `\n\nYou already returned edits for this, but none were made, because of these problems. Return all of them again, corrected:\n${problems.join('\n')}` : ''}` } }) + '\n', minutes: 60, onEvent });
@@ -689,11 +695,20 @@ export async function runQueue(file, { mode = 'run', retry, design, deps = {} } 
           // The tool that wrote the tests may have been turned off or removed since.
           const allowed = people.testers(task, builder);
           if (!allowed.includes(t.tester)) t.tester = await available(allowed, task);
+          permitted([t.tester]);
           t.disputes = 1;
           // The tester must not see the builder's work, so set that aside while it looks.
           await git(cwd, 'commit', '-q', '--allow-empty', '-m', 'Unfinished work');
           await git(cwd, 'checkout', '-q', '--detach', tests.sha);
-          const again = await writeTests(task, t, cwd, folder, { ...testing, wrong: built.text.slice(0, 2000) });
+          const again = await writeTests(task, t, cwd, folder, { ...testing, wrong: built.text.slice(0, 2000) }).catch(async (e) => {
+            if (e instanceof Halt) { // the run stops here, so bring the builder's work back for when it resumes
+              await git(cwd, 'add', '-A');
+              await git(cwd, 'checkout', '-q', '-f', taskBranch(task.id));
+              await git(cwd, 'reset', '-q', '--soft', 'HEAD~1');
+              t.disputes = 0;
+            }
+            throw e;
+          });
           const corrected = await git(cwd, 'rev-parse', 'HEAD');
           await git(cwd, 'checkout', '-q', '-f', taskBranch(task.id));
           await git(cwd, 'reset', '-q', '--soft', 'HEAD~1');
