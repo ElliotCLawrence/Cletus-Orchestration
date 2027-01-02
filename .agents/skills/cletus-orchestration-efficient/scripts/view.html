@@ -672,7 +672,8 @@ function render() {
     const keys = [...runs.map(keyOf), ...begun.map((p) => folderKey(p.folder))], name = project.slice(7).toLowerCase();
     const fits = (k) => !k.startsWith('space:') && baseName(k).toLowerCase() === name, shownRun = runs.find((r) => r.id === chosen);
     // Two folders can have that name, so the one with the run you were looking at goes first.
-    if (!keys.some(isProject)) project = (shownRun && fits(keyOf(shownRun)) ? keyOf(shownRun) : keys.find(fits)) ?? project;
+    if (shownRun && fits(keyOf(shownRun))) project = keyOf(shownRun);
+    else if (!keys.some(isProject)) project = keys.find(fits) ?? project;
   }
   // Stays on what you picked. Otherwise follows the active run, and keeps showing it when it finishes.
   const pool = runs.filter((r) => !project || isProject(keyOf(r)));

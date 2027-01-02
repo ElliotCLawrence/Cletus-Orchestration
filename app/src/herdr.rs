@@ -292,7 +292,7 @@ pub fn read(cache: &Path, others: bool, models: &mut Models) -> Value {
         let (address, kind, cwd) = (listed["address"].as_str().unwrap_or(""), &listed["agent"], &listed["cwd"]);
         let Some(mut d) = ask(&hc, &["get", address, "--json"]).map(|t| detail(&t)) else { return Value::Null };
         // A plain terminal is only asked for its space.
-        if kind.is_string() && d["model"].is_null() {
+        if kind.is_string() && listed["status"].is_string() && d["model"].is_null() {
             let mut known = known.borrow_mut();
             let fresh = known.0.get(address).filter(|(at, _)| at.elapsed() < Duration::from_secs(20)).map(|(_, m)| m.clone());
             let model = fresh.unwrap_or_else(|| {
